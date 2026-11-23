@@ -831,7 +831,7 @@ Remove the second card with its `−` button.
 
 ### Ask a screening query
 
-The query pane is on the left, above the chart. Type the query of step 9 into **Query Expression**:
+The query pane is at the top of the view. Type the query of step 9 into **Query Expression**:
 
 ```
 Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))

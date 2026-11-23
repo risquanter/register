@@ -212,6 +212,54 @@ object CompareStateSpec extends ZIOSpecDefault:
       )
     },
 
+    test("an observer sampling a slot's target sees the value now() gives, when the target is written before or after the event in one emission") {
+      val owner   = new ManualOwner
+      val slot    = new CompareSlotState(PaletteData.Purple)
+      val chosen  = CompareTarget.Target(coord(BranchChoice.Main, None))
+      val trigger = new EventBus[Int]
+      var seen    = Vector.empty[(CompareTarget, CompareTarget)]
+      trigger.events.withCurrentValueOf(slot.target.signal).foreach { case (_, sampled) =>
+        seen :+= (sampled -> slot.target.now())
+      }(using owner)
+      trigger.emit(0)
+      val writeThenEmit = new EventBus[Unit]
+      writeThenEmit.events.foreach { _ => slot.target.set(chosen); trigger.emit(1) }(using owner)
+      writeThenEmit.emit(())
+      slot.target.set(CompareTarget.NotChosen)
+      val emitThenWrite = new EventBus[Unit]
+      emitThenWrite.events.foreach { _ => trigger.emit(2); slot.target.set(chosen) }(using owner)
+      emitThenWrite.emit(())
+      owner.killSubscriptions()
+      assertTrue(
+        seen.size == 3,
+        seen.forall((sampled, now) => sampled == now),
+        seen(1)._1 == chosen
+      )
+    },
+
+    test("an observer sampling a signal combined from several Vars sees each Var's now(), when one is written before or after the event") {
+      val owner   = new ManualOwner
+      val slot    = new CompareSlotState(PaletteData.Purple)
+      val chosen  = CompareTarget.Target(coord(BranchChoice.Main, None))
+      val trigger = new EventBus[Int]
+      var seen    = Vector.empty[((CompareTarget, Boolean), (CompareTarget, Boolean))]
+      trigger.events.withCurrentValueOf(slot.target.signal.combineWith(slot.mirror.signal)).foreach {
+        case (_, target, mirror) => seen :+= ((target, mirror) -> (slot.target.now(), slot.mirror.now()))
+      }(using owner)
+      val writeThenEmit = new EventBus[Unit]
+      writeThenEmit.events.foreach { _ => slot.target.set(chosen); slot.mirror.set(true); trigger.emit(1) }(using owner)
+      writeThenEmit.emit(())
+      val emitThenWrite = new EventBus[Unit]
+      emitThenWrite.events.foreach { _ => trigger.emit(2); slot.mirror.set(false) }(using owner)
+      emitThenWrite.emit(())
+      owner.killSubscriptions()
+      assertTrue(
+        seen.size == 2,
+        seen.forall((sampled, now) => sampled == now),
+        seen.head._1 == (chosen, true)
+      )
+    },
+
     test("the cards start side by side, and the card layout is independent of the chart layout") {
       val state = new CompareState
       val startsSideBySide = state.cardLayout.now() == CardLayout.SideBySide

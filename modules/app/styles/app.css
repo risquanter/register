@@ -761,7 +761,7 @@ body {
    foreground text — the browser default was unreadable on the dark theme). */
 /* ── Load Trees panel: one control system ──
    Every control in the panel — selects, refresh, eye, mirror, remove, and the
-   layout toggle — shares --lt-control-h so they line up on a single baseline.
+   two layout toggles — shares --lt-control-h so they line up on a single baseline.
    Icon buttons are identical bordered squares of that height. */
 .saved-tree-panel {
   --lt-control-h: 32px;
@@ -804,7 +804,7 @@ body {
   cursor: not-allowed;
 }
 
-/* ── Load Trees panel: comparand picker, eye/mirror toggles, layout toggle ── */
+/* ── Load Trees panel: comparand picker, eye/mirror toggles, layout toggles ── */
 /* The branch + tree selects of a comparand card header. */
 .slot-select-pair {
   display: flex;
@@ -1004,7 +1004,7 @@ body {
 
 /* The panel is a flex row: the native control column on the left, the chart
    area (single surface or side-by-side grid) filling the rest. It absorbs the
-   left column's leftover viewport height (grow, never shrink below content),
+   Analyze column's leftover viewport height (grow, never shrink below content),
    so the single/overlay chart reaches the bottom of the screen. */
 .analyze-lec-panel {
   flex: 1 0 auto;
@@ -1140,7 +1140,7 @@ body {
   min-height: 3.5rem;
 }
 
-/* Client-side parse error (T3.1b) */
+/* Client-side parse error */
 .query-parse-error {
   margin-top: calc(-1 * var(--sp-1));
   margin-bottom: var(--sp-2);
@@ -1474,15 +1474,6 @@ body {
     height: auto;
     min-height: 50vh;
   }
-
-  /* A phone has no width to share: side by side falls back to stacked. */
-  .slot-card-stack--side-by-side {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .slot-card-stack--side-by-side > .slot-card {
-    min-width: 0;
-  }
 }
 
 /* =============================================
@@ -1615,6 +1606,7 @@ body {
 }
 
 @media (max-width: 1024px) {
+  .analyze-panel,
   .split-left,
   .split-top,
   .split-bottom {
@@ -2632,9 +2624,22 @@ button.summary-list-entry:hover {
   min-width: var(--slot-card-min-w, 28rem);
 }
 
-/* Each card sizes to its own content (collapsed = header only; expanded =
-   header + its tree, capped below) — never flex:1, so adding/removing a slot
-   doesn't resize the others. */
+/* A phone has no width to share: side by side falls back to stacked. This
+   block follows the rules above so it wins the cascade at equal specificity. */
+@media (max-width: 768px) {
+  .slot-card-stack--side-by-side {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .slot-card-stack--side-by-side > .slot-card {
+    min-width: 0;
+  }
+}
+
+/* Each card is as tall as its own content (collapsed = header only; expanded =
+   header + its tree, capped below). Stacked, a card never grows, so adding or
+   removing a slot doesn't resize the others; side by side, the cards share
+   the row's width (above). */
 .slot-card {
   display: flex;
   flex-direction: column;

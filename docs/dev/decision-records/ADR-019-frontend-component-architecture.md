@@ -262,9 +262,10 @@ parentVar.signal.combineWith(options) --> { (sel, opts) =>
 ```scala
 // GOOD: correction triggers only off the external signal that actually
 // invalidates the value, never off the value's own changes — cannot
-// self-trigger, cannot race a caller's own write to the same Var
-options --> { opts =>
-  if !opts.contains(parentVar.now()) then parentVar.set(opts.head)
+// self-trigger, cannot race a caller's own write to the same Var. The
+// value it corrects is sampled with the trigger, not read by snapshot.
+options.changes.withCurrentValueOf(parentVar.signal) --> { (opts, sel) =>
+  if !opts.contains(sel) then parentVar.set(opts.head)
 }
 ```
 

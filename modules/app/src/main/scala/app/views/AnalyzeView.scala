@@ -46,6 +46,15 @@ object AnalyzeView:
     * card's curves and its diff are requested for the same state. */
   private val FetchDebounceMillis: Int = 100
 
+  /** How long keystroke validation of the query waits for further typing, in
+    * milliseconds. Chosen by this project. */
+  private val QueryValidateDebounceMillis: Int = 300
+
+  /** The size of one side-by-side panel's chart, in pixels. Chosen by this
+    * project. */
+  private val PanelChartWidth: Int  = 460
+  private val PanelChartHeight: Int = 340
+
   /** The tooltips of a card's action buttons. */
   private val CopyTooltip: String          = "Copy into a new comparison"
   private val RemoveTooltip: String        = "Remove this comparison"
@@ -273,6 +282,11 @@ object AnalyzeView:
         }
 
     // ── Node lookup for name resolution in QueryResultCard ───────
+    /** Per slot, what seeding its card reads, sampled by the two seeding
+      * subscriptions. */
+    val seedInputs: Vector[Signal[SeedInput]] =
+      compareSlots.map(seedInput(treeViewState, _, compareState, scenarioState))
+
     val nodeLookup: Signal[Map[NodeId, RiskNode]] =
       treeViewState.selectedTree.map {
         case LoadState.Loaded(tree) => tree.nodes.map(n => n.id -> n).toMap
@@ -406,10 +420,11 @@ object AnalyzeView:
       // A tree switch empties the baseline's grid: the other tree holds other
       // nodes and other mitigations. A slot following the active tree switched
       // tree with it, and is emptied the same way. A rewind keeps every grid.
-      treeViewState.selectedTreeId.signal.changes --> { _ =>
+      treeViewState.selectedTreeId.signal.changes
+        .withCurrentValueOf(Signal.combineSeq(compareSlots.map(_.state.target.signal))) --> { (_, targets) =>
         treeViewState.chartState.clearGrid()
-        compareSlots.foreach { slot =>
-          slot.state.target.now().toCoordinate.foreach { c =>
+        compareSlots.zip(targets).foreach { (slot, target) =>
+          target.toCoordinate.foreach { c =>
             c.treeOverride match
               case None    => slot.treeViewState.chartState.clearGrid()
               case Some(_) => ()
@@ -489,22 +504,24 @@ object AnalyzeView:
       // caused by switching the active tree onto the slot leaves the slot
       // chosen but disengaged (the effective-tree subscription handles that)
       // and re-engages when the tree moves away — reversible, never destroyed.
-      // Each reads its own value and the tab's selected tree via now()
-      // (ADR-019 Pattern 6).
+      // Each samples its own target and the tab's selected tree with the
+      // trigger, and is triggered only by the external signal (ADR-019,
+      // Self-Correcting Reactive Var).
       compareSlots.map { slot =>
-        scenarioState.activeBranch.signal.changes --> { active =>
-          slot.state.target.now() match
-            // Reads the baseline pin via now() but is NOT triggered by it — a
-            // rewind must never clear a comparand's chosen target.
-            case CompareTarget.Target(coord)
-                if coord.collidesWith(active, treeViewState.selectedTreeId.now(), compareState.baselineAt.now()) =>
+        // Samples the baseline pin but is NOT triggered by it — a rewind must
+        // never clear a comparand's chosen target.
+        scenarioState.activeBranch.signal.changes
+          .withCurrentValueOf(slot.state.target.signal, treeViewState.selectedTreeId.signal,
+            compareState.baselineAt.signal) --> {
+            case (active, CompareTarget.Target(coord), activeTid, baselineAt)
+                if coord.collidesWith(active, activeTid, baselineAt) =>
               slot.state.target.set(CompareTarget.NotChosen)
             case _ => ()
-        }
+          }
       },
       compareSlots.map { slot =>
-        scenarioState.scenarios.changes --> { list =>
-          (slot.state.target.now(), list) match
+        scenarioState.scenarios.changes.withCurrentValueOf(slot.state.target.signal) --> { (list, target) =>
+          (target, list) match
             case (CompareTarget.Target(SlotCoordinate(BranchChoice.Scenario(name), _, _)), LoadState.Loaded(l))
                 if !l.exists(_.name == name) =>
               slot.state.target.set(CompareTarget.NotChosen)
@@ -520,8 +537,8 @@ object AnalyzeView:
       // tree the active tab browses to that is missing on the slot's branch
       // disengages reversibly rather than invalidating the choice.
       compareSlots.map { slot =>
-        slot.treeViewState.availableTrees.changes --> { list =>
-          (slot.state.target.now(), list) match
+        slot.treeViewState.availableTrees.changes.withCurrentValueOf(slot.state.target.signal) --> { (list, target) =>
+          (target, list) match
             case (CompareTarget.Target(SlotCoordinate(_, Some(tid), _)), LoadState.Loaded(trees))
                 if !trees.exists(_.id == tid) =>
               slot.state.target.set(CompareTarget.NotChosen)
@@ -543,14 +560,13 @@ object AnalyzeView:
       compareSlots.map { slot =>
         treeViewState.selectedTreeId.signal
           .combineWith(slot.state.target.signal)
-          .changes --> {
-            case (activeTid, CompareTarget.Target(coord)) =>
+          .changes
+          .withCurrentValueOf(slot.treeViewState.selectedTreeId.signal) --> {
+            case (activeTid, CompareTarget.Target(coord), current) =>
               coord.effectiveTree(activeTid) match
-                case Some(tid) =>
-                  if !slot.treeViewState.selectedTreeId.now().contains(tid) then
-                    slot.treeViewState.selectTree(tid)
-                case None =>
-                  slot.treeViewState.deselectTree()
+                case Some(tid) if !current.contains(tid) => slot.treeViewState.selectTree(tid)
+                case Some(_)                             => ()
+                case None                                => slot.treeViewState.deselectTree()
             case _ =>
               slot.treeViewState.deselectTree()
           }
@@ -567,21 +583,21 @@ object AnalyzeView:
       // checked box on the active card. The active tree's own Loaded transition
       // triggers the same check for the case where its (re)load settles
       // after a card's.
-      compareSlots.map { slot =>
+      compareSlots.zip(seedInputs).map { (slot, inputs) =>
         slot.treeViewState.selectedTree.changes
-          .collect { case LoadState.Loaded(compareTree) => compareTree } --> { compareTree =>
-            seedCompareCard(treeViewState, slot, compareState, scenarioState, compareTree)
+          .collect { case LoadState.Loaded(compareTree) => compareTree }
+          .withCurrentValueOf(inputs) --> { (compareTree, in) =>
+            seedCompareCard(treeViewState, slot, compareTree, in)
           }
       },
-      treeViewState.selectedTree.changes
-        .collect { case LoadState.Loaded(_) => () } --> { _ =>
-          compareSlots.foreach { slot =>
-            slot.treeViewState.selectedTree.now() match
-              case LoadState.Loaded(compareTree) =>
-                seedCompareCard(treeViewState, slot, compareState, scenarioState, compareTree)
-              case _ => ()
+      compareSlots.zip(seedInputs).map { (slot, inputs) =>
+        treeViewState.selectedTree.changes
+          .collect { case LoadState.Loaded(_) => () }
+          .withCurrentValueOf(slot.treeViewState.selectedTree, inputs) --> {
+            case (LoadState.Loaded(compareTree), in) => seedCompareCard(treeViewState, slot, compareTree, in)
+            case _                                   => ()
           }
-        },
+      },
       // Per slot: fetch its branch's curves for its own grid — the
       // counterpart of the tab's own Auto-LEC subscription above.
       compareSlots.map { slot =>
@@ -638,8 +654,9 @@ object AnalyzeView:
           ),
           // Debounced keystroke validation — active only when instant validate is on
           queryState.queryInput.signal.changes
-            .debounce(300)
-            .filter(_ => queryState.instantValidate.now()) --> { _ => queryState.validateNow() }
+            .debounce(QueryValidateDebounceMillis)
+            .withCurrentValueOf(queryState.instantValidate.signal)
+            .collect { case (_, true) => () } --> { _ => queryState.validateNow() }
         ),
         // Instant validation checkbox
         div(
@@ -824,7 +841,7 @@ object AnalyzeView:
     origin: Option[String]
   ): LoadState[js.Dynamic] =
     if visible.isEmpty then LoadState.Idle
-    else cacheState.map(_ => LECSpecBuilder.build(pairs, origin = origin, width = 460, height = 340, pinned = pinned))
+    else cacheState.map(_ => LECSpecBuilder.build(pairs, origin = origin, width = PanelChartWidth, height = PanelChartHeight, pinned = pinned))
 
   /** One tile of the side-by-side grid: swatch + branch name header over
     * that branch's own chart. */
@@ -891,6 +908,7 @@ object AnalyzeView:
       div(
         cls := "slot-card-actions",
         renderCopyButton(compareState, () =>
+          // The baseline as it is at the user's copy click.
           val chart = treeViewState.chartState
           Some(SideSnapshot(
             SlotCoordinate.activeTab(scenarioState.activeBranch.now(), compareState.baselineAt.now()),
@@ -903,7 +921,7 @@ object AnalyzeView:
 
   /** Header for a comparand slot card: picker row (swatch + tree/branch picker)
     * over an action row (copy, mirror, eye, remove) so the buttons never crowd
-    * the selects in the narrow panel. Mirror makes this slot's grid follow the
+    * the selects in a narrow card. Mirror makes this slot's grid follow the
     * baseline's; eye hides only its chart contribution; remove tears it down. */
   private def renderComparandHead(
     scenarioState: ScenarioState,
@@ -941,6 +959,7 @@ object AnalyzeView:
       div(
         cls := "slot-card-actions",
         renderCopyButton(compareState, () =>
+          // The slot as it is at the user's copy click.
           slot.state.target.now().toCoordinate.map(c =>
             SideSnapshot(c, slot.treeViewState.chartState.grid.now()))
         ),
@@ -1118,6 +1137,37 @@ object AnalyzeView:
       case LoadState.Loaded(tree) => copySeed(baseline.withInherentChecked(query), tree.nodes.map(_.id).toSet)
       case _                      => baseline.withNoneChecked
 
+  /** What seeding one comparand card reads, sampled with the event that seeds
+    * it: the slot's target, pending copy grid, Mirror flag and grid, and the
+    * tab's branch, tree id, pin, query matches, grid and loaded tree. */
+  private final case class SeedInput(
+    target:       CompareTarget,
+    pendingSeed:  Option[CurveGrid],
+    mirror:       Boolean,
+    slotGrid:     CurveGrid,
+    activeBranch: BranchChoice,
+    activeTreeId: Option[TreeId],
+    baselineAt:   Option[CommitHash],
+    query:        Set[NodeId],
+    baselineGrid: CurveGrid,
+    activeTree:   LoadState[RiskTree]
+  )
+
+  /** The values `seedCompareCard` decides on for `slot`, combined into one
+    * signal so a seeding subscription samples them with its trigger. */
+  private def seedInput(
+    treeViewState: TreeViewState,
+    slot:          CompareSlot,
+    compareState:  CompareState,
+    scenarioState: ScenarioState
+  ): Signal[SeedInput] =
+    slot.state.target.signal
+      .combineWith(slot.state.pendingSeed.signal, slot.state.mirror.signal, slot.treeViewState.chartState.grid,
+        scenarioState.activeBranch.signal, treeViewState.selectedTreeId.signal)
+      .combineWith(compareState.baselineAt.signal, treeViewState.chartState.satisfyingNodeIds.signal,
+        treeViewState.chartState.grid, treeViewState.selectedTree)
+      .map(SeedInput.apply.tupled)
+
   /** One entry-time seeding pass for a slot's card. No-op unless the slot
     * holds a chosen target and its card has no node checked — an entry event
     * always clears the checked boxes first, and preserved or deliberately removed
@@ -1135,26 +1185,24 @@ object AnalyzeView:
     */
   private def seedCompareCard(
     treeViewState: TreeViewState,
-    slot: CompareSlot,
-    compareState: CompareState,
-    scenarioState: ScenarioState,
-    compareTree: RiskTree
+    slot:          CompareSlot,
+    compareTree:   RiskTree,
+    in:            SeedInput
   ): Unit =
     val compareIds = compareTree.nodes.map(_.id).toSet
     val slotChart  = slot.treeViewState.chartState
-    (slot.state.target.now(), slot.state.pendingSeed.now(), slot.state.mirror.now()) match
+    (in.target, in.pendingSeed, in.mirror) match
       case (CompareTarget.Target(_), Some(_), true) =>
         slot.state.pendingSeed.set(None)
-      case (CompareTarget.Target(_), Some(seed), false) if slotChart.grid.now().checkedNodes.isEmpty =>
+      case (CompareTarget.Target(_), Some(seed), false) if in.slotGrid.checkedNodes.isEmpty =>
         slot.state.pendingSeed.set(None)
         slotChart.setGrid(copySeed(seed, compareIds))
       case (CompareTarget.Target(coord), None, false)
-          if slotChart.grid.now().checkedNodes.isEmpty &&
-             !coord.collidesWith(scenarioState.activeBranch.now(), treeViewState.selectedTreeId.now(),
-               compareState.baselineAt.now()) =>
+          if in.slotGrid.checkedNodes.isEmpty &&
+             !coord.collidesWith(in.activeBranch, in.activeTreeId, in.baselineAt) =>
         val active = treeViewState.chartState
-        val baseline = active.satisfyingNodeIds.now() ++ active.grid.now().checkedNodes
-        val activeRoot = treeViewState.selectedTree.now() match
+        val baseline = in.query ++ in.baselineGrid.checkedNodes
+        val activeRoot = in.activeTree match
           case LoadState.Loaded(activeTree) => Some(activeTree.rootId)
           case _                            => None
         val (rootToSelect, seeds) =
@@ -1189,6 +1237,7 @@ object AnalyzeView:
     // branch is read at its head: the pin named a version of the branch left
     // behind. The card keeps its columns, and its checked boxes go with the reload.
     def parseBranch(raw: String): CompareTarget =
+      // The slot's tree override as it is at the user's branch choice.
       val existingOverride = slot.state.target.now().toCoordinate.flatMap(_.treeOverride)
       def onBranch(branch: BranchChoice): CompareTarget =
         CompareTarget.Target(SlotCoordinate(branch, existingOverride, None))
@@ -1205,6 +1254,7 @@ object AnalyzeView:
     // (cross-tree compare). Only meaningful once a branch is chosen. A tree
     // switch empties the slot's grid, as it does the baseline's.
     def applyTreeOverride(raw: String): Unit =
+      // The slot's coordinate as it is at the user's tree choice.
       slot.state.target.now() match
         case CompareTarget.Target(coord) =>
           val over = raw match

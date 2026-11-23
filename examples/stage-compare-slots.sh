@@ -180,7 +180,7 @@ fi
 
 cat <<EOF
 
-TEST LIST — Analyze tab. The right "Load Trees" panel holds the baseline row
+TEST LIST — Analyze tab. The "Load Trees" band between the query and the chart holds the baseline row
 (row 0) plus comparand rows added with "+ Compare tree"; each comparand row
 has an eye (hide) and a "-" (remove); the baseline row has only an eye. A
 binary Overlay / Side-by-side toggle sits in the panel. Comparison is
