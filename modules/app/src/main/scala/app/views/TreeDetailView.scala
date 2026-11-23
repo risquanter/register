@@ -43,8 +43,9 @@ import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureRe
   * @param changedNodeIds    Signal of node IDs the Compare diff reports changed
   *                          (renders the ✎ marker).
   * @param selectionLocked   When true (the card mirrors the baseline), every
-  *                          box and column control is disabled, and a header
-  *                          hint marks the mirrored state.
+  *                          box, the add button and the remove buttons are
+  *                          disabled, and a header hint marks the mirrored
+  *                          state. The column titles stay enabled.
   * @param structure         The structure read the tree is rendered from, with
   *                          each mitigation's resolved scope and the stale ids.
   * @param staleAction       What a stale statement's badge offers on this card.
@@ -368,7 +369,6 @@ object TreeDetailView:
         cls("tree-grid-col-title--hidden") <-- isHidden,
         tpe := "button",
         title <-- isHidden.map(if _ then ShowColumnTooltip else HideColumnTooltip),
-        disabled <-- view.selectionLocked,
         span(cls := "tree-grid-col-glyph", GridColumn.glyph(column)),
         span(GridColumn.label(column)),
         onClick --> (_ => chart.toggleHidden(column))

@@ -45,6 +45,14 @@ object AnalyzeView:
     * card's curves and its diff are requested for the same state. */
   private val FetchDebounceMillis: Int = 100
 
+  /** The tooltips of a card's action buttons. */
+  private val CopyTooltip: String          = "Copy into a new comparison"
+  private val RemoveTooltip: String        = "Remove this comparison"
+  private val MirrorOnTooltip: String      = "Stop mirroring the baseline's ticks"
+  private val MirrorOffTooltip: String     = "Mirror the baseline's ticks"
+  private val ShowInChartTooltip: String   = "Show in chart"
+  private val HideFromChartTooltip: String = "Hide from chart"
+
   /** One comparand slot's Overlay-chart inputs, combined per emission: the
     * curves its card draws, the nodes its card holds a tick for, its chosen
     * target, its palette family, its legend origin ("branch · tree"), and its
@@ -475,24 +483,25 @@ object AnalyzeView:
             slot.treeViewState.chartState.reloadCurrentCurves()
           }
       },
-      // Per slot: while its Mirror is on, keep the slot's grid equal to the
-      // baseline's — its columns, their selections and its hidden marks, with
-      // the query's matches ticked under Inherent — its ticks kept to the
-      // nodes present in the slot's own tree (a cross-tree slot shares none,
-      // so it charts nothing). Re-syncs on a baseline change or slot-tree
-      // change and fires immediately on toggle-on. Mirror off leaves the
-      // current grid as it is and enables the card's boxes again.
+      // Per slot: turning its Mirror on sets the slot's grid to the mirror
+      // source, hidden marks included.
       compareSlots.map { slot =>
-        slot.state.mirror.signal
-          .combineWith(treeViewState.chartState.grid, treeViewState.chartState.satisfyingNodeIds.signal,
-            slot.treeViewState.selectedTree)
-          .changes --> {
-            case (true, baselineGrid, query, LoadState.Loaded(tree)) =>
-              slot.treeViewState.chartState.setGrid(
-                copySeed(baselineGrid.withInherentTicks(query), tree.nodes.map(_.id).toSet))
-            case (true, baselineGrid, _, _) =>
-              slot.treeViewState.chartState.setGrid(baselineGrid.withoutTicks)
-            case (false, _, _, _) => ()
+        slot.state.mirror.signal.changes.filter(identity) --> { _ =>
+          slot.treeViewState.chartState.setGrid(
+            mirrorSource(treeViewState.chartState.grid.now(), treeViewState.chartState.satisfyingNodeIds.now(),
+              slot.treeViewState.selectedTree.now()))
+        }
+      },
+      // Per slot: while its Mirror is on, a change of the baseline's grid, of
+      // the query's matches or of the slot's tree makes the slot's grid follow
+      // the mirror source. The slot keeps its own hidden marks. Mirror off
+      // leaves the grid as it is and enables the card's boxes again.
+      compareSlots.map { slot =>
+        treeViewState.chartState.grid
+          .combineWith(treeViewState.chartState.satisfyingNodeIds.signal, slot.treeViewState.selectedTree)
+          .changes.filter(_ => slot.state.mirror.now()) --> { (baselineGrid, query, slotTree) =>
+            val slotChart = slot.treeViewState.chartState
+            slotChart.setGrid(slotChart.grid.now().following(mirrorSource(baselineGrid, query, slotTree)))
           }
       },
       // ── Query input panel ───────────────────────────────────────
@@ -772,7 +781,7 @@ object AnalyzeView:
       button(
         cls := "slot-card-copy",
         tpe := "button",
-        title := "Copy into a new comparison",
+        title := CopyTooltip,
         "⧉",
         onClick --> (_ => snapshot().foreach(compareState.copyToNextFree))
       ),
@@ -884,7 +893,7 @@ object AnalyzeView:
 
   /** Header for a comparand slot card: picker row (swatch + tree/branch picker)
     * over an action row (copy, mirror, eye, remove) so the buttons never crowd
-    * the selects in the narrow panel. Mirror syncs this slot's grid to the
+    * the selects in the narrow panel. Mirror makes this slot's grid follow the
     * baseline's; eye hides only its chart contribution; remove tears it down. */
   private def renderComparandHead(
     scenarioState: ScenarioState,
@@ -930,23 +939,25 @@ object AnalyzeView:
         button(
           cls := "slot-card-remove",
           tpe := "button",
-          title := "Remove this comparison",
+          title := RemoveTooltip,
           "−",
           onClick --> (_ => compareState.removeRow(poolIdx))
         )
       )
     )
 
-  /** Mirror toggle: while on, this row's grid tracks the baseline's (its ticks
-    * kept to the nodes in this row's tree) and the row's boxes are disabled. */
+  /** Mirror toggle: while on, this row's grid follows the baseline's columns,
+    * selections and ticks (its ticks kept to the nodes in this row's tree),
+    * and the row's boxes are disabled. The row hides and shows its own
+    * columns. */
   private def renderMirrorToggle(mirror: Var[Boolean]): HtmlElement =
     button(
       cls := "mirror-toggle",
       cls("mirror-toggle--on") <-- mirror.signal,
       tpe := "button",
       title <-- mirror.signal.map {
-        case true  => "Stop mirroring the baseline's ticks"
-        case false => "Mirror the baseline's ticks"
+        case true  => MirrorOnTooltip
+        case false => MirrorOffTooltip
       },
       Icons.mirror("mirror-icon"),
       onClick --> (_ => mirror.update(!_))
@@ -960,8 +971,8 @@ object AnalyzeView:
       cls("eye-toggle--hidden") <-- hidden.signal,
       tpe := "button",
       title <-- hidden.signal.map {
-        case true  => "Show in chart"
-        case false => "Hide from chart"
+        case true  => ShowInChartTooltip
+        case false => HideFromChartTooltip
       },
       child <-- hidden.signal.map {
         case true  => Icons.eyeOff("eye-icon")
@@ -1083,6 +1094,16 @@ object AnalyzeView:
     * derive. */
   private[views] def copySeed(pending: CurveGrid, compareTreeNodeIds: Set[NodeId]): CurveGrid =
     pending.restrictedTo(compareTreeNodeIds)
+
+  /** The grid a mirroring slot follows: the baseline's, with the query's
+    * matches ticked under Inherent and its ticks kept to the nodes the slot's
+    * tree holds. A slot on another tree shares no node, so it has no tick.
+    * While the slot's tree is not loaded it is the baseline's grid without
+    * ticks. */
+  private def mirrorSource(baseline: CurveGrid, query: Set[NodeId], slotTree: LoadState[RiskTree]): CurveGrid =
+    slotTree match
+      case LoadState.Loaded(tree) => copySeed(baseline.withInherentTicks(query), tree.nodes.map(_.id).toSet)
+      case _                      => baseline.withoutTicks
 
   /** One entry-time seeding pass for a slot's card. No-op unless the slot
     * holds a chosen target and its card has no node ticked — an entry event

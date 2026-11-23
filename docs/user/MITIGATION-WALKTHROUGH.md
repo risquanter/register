@@ -823,7 +823,7 @@ Click **+ Compare tree** at the bottom of **Load Trees**. A second card appears.
 
 The chart now draws both cards. The toggle at the bottom of **Load Trees** chooses **Overlay**, with both cards on one chart, or **Side by side**, with one chart per card. A node that differs between the two cards carries a `✎` mark. On this tree that is `Regulatory Fine`, whose maximum loss step 10 changed on the scenario, and `Compliance` and `Enterprise` above it.
 
-The second card starts with the **Inherent** and **Residual** columns, and with the baseline's ticked nodes ticked under **Inherent**. It has no mitigation lines on `main`. Its mirror button makes the card follow the baseline card: it takes the baseline's columns and ticks, and its boxes cannot be changed while it mirrors.
+The second card starts with the **Inherent** and **Residual** columns, and with the baseline's ticked nodes ticked under **Inherent**. It has no mitigation lines on `main`. Its mirror button makes the card follow the baseline card: it takes the baseline's columns and ticks, and its boxes cannot be changed while it mirrors. A column hidden on the baseline starts hidden on the card. After that, a click on a column title hides or shows that column on that card only.
 
 **Check:** the baseline's `Enterprise (Residual)` curve lies below the `main` card's `Enterprise` curve.
 

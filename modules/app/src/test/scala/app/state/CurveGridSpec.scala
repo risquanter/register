@@ -8,7 +8,7 @@ import com.risquanter.register.domain.data.MitigationSelection
 import com.risquanter.register.domain.data.iron.{MitigationId, NodeId}
 
 /** Pure tests for a card's grid: its columns, its ticks and their limit, its
-  * hidden marks, and what it asks for. */
+  * hidden marks, following another grid, and what it asks for. */
 object CurveGridSpec extends ZIOSpecDefault:
 
   private def node(i: Int): NodeId = NodeId.fromString(f"01HX9ABCDE00000000000000$i%02d").toOption.get
@@ -140,6 +140,32 @@ object CurveGridSpec extends ZIOSpecDefault:
     test("withInherentTicks adds nodes to the Inherent column past the limit") {
       val many = (1 to cap + 2).map(node).toSet
       assertTrue(CurveGrid.empty.withInherentTicks(many).tickedNodes == many)
+    },
+
+    test("following takes the source's columns, selections and ticks, and keeps this grid's own hidden marks") {
+      val source = ticked(
+        withColumns(CurveGrid.empty, 2).get
+          .editSelection(UserColumn.A, _ => Validation.succeed(selectingM)).toOption.get,
+        columnA, n1
+      ).toggleHidden(columnA)
+      val own      = ticked(withA, GridColumn.Inherent, n2).toggleHidden(GridColumn.Residual)
+      val followed = own.following(source)
+      assertTrue(
+        followed.columns == source.columns,
+        followed.userSelection(UserColumn.A) == selectingM,
+        followed.isTicked(columnA, n1),
+        !followed.isTicked(GridColumn.Inherent, n2),
+        followed.isHidden(GridColumn.Residual),
+        !followed.isHidden(columnA)
+      )
+    },
+
+    test("following drops the hidden mark of a column the source does not hold") {
+      val own = withA.toggleHidden(columnA).toggleHidden(GridColumn.Inherent)
+      assertTrue(
+        own.following(CurveGrid.empty) == CurveGrid.empty.toggleHidden(GridColumn.Inherent),
+        own.following(CurveGrid.empty).following(withA) == withA.toggleHidden(GridColumn.Inherent)
+      )
     },
 
     test("requested gives each ticked column its selection and nodes, adds the query's matches to Inherent, and leaves out a column with no tick") {

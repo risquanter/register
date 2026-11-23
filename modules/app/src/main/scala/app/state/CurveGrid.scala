@@ -107,6 +107,17 @@ final case class CurveGrid private (
   def withInherentTicks(nodes: Set[NodeId]): CurveGrid =
     copy(ticks = ticksWith(GridColumn.Inherent, ticksIn(GridColumn.Inherent) ++ nodes))
 
+  /** `source`'s columns, selections and ticks, with this grid's hidden marks
+    * kept for the columns `source` holds.
+    *
+    * {{{
+    * // this hides Residual and A; source holds Inherent and Residual only
+    * this.following(source)   // source's columns and ticks, Residual hidden
+    * }}}
+    */
+  def following(source: CurveGrid): CurveGrid =
+    source.copy(hidden = hidden.filter(source.holds))
+
   /** What the card asks for: each column holding a tick, with its selection
     * and its nodes. `query` counts as ticks in the Inherent column. */
   def requested(query: Set[NodeId]): Map[GridColumn, (MitigationSelection, Set[NodeId])] =
