@@ -260,6 +260,32 @@ object CompareStateSpec extends ZIOSpecDefault:
       )
     },
 
+    test("an observer triggered by a Var's changes and sampling a signal combined from that same Var sees the Var's new value") {
+      val owner   = new ManualOwner
+      val slot    = new CompareSlotState(PaletteData.Purple)
+      val source  = Var(0)
+      val other   = Var(0)
+      val combined: Signal[(CompareTarget, Boolean, Int)] =
+        slot.target.signal
+          .combineWith(slot.mirror.signal)
+          .combineWith(source.signal)
+          .map((target, mirror, s) => (target, mirror, s))
+      var seen    = Vector.empty[(Int, Int)]
+      source.signal.changes
+        .collect { case s if s > 0 => s }
+        .withCurrentValueOf(other.signal, combined)
+        .foreach { (_, _, sampled) => seen = seen :+ (sampled._3 -> source.now()) }(using owner)
+      source.set(1)
+      val writeInObserver = new EventBus[Unit]
+      writeInObserver.events.foreach { _ => source.set(2) }(using owner)
+      writeInObserver.emit(())
+      owner.killSubscriptions()
+      assertTrue(
+        seen.map(_._2) == Vector(1, 2),
+        seen.forall((sampled, now) => sampled == now)
+      )
+    },
+
     test("the cards start side by side, and the card layout is independent of the chart layout") {
       val state = new CompareState
       val startsSideBySide = state.cardLayout.now() == CardLayout.SideBySide

@@ -84,6 +84,26 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
       assertTrue(rootToSelect.isEmpty, seeds.isEmpty)
     },
 
+    test("a baseline holding only the active root counts as empty: a cross-tree card falls back to its own root and the root is not checked again") {
+      val (rootToSelect, seeds) = AnalyzeView.computeSeed(
+        baseline           = Set(root),
+        activeRoot         = Some(root),
+        compareTreeNodeIds = Set(leaf2, croot),
+        compareRoot        = Some(croot)
+      )
+      assertTrue(rootToSelect.isEmpty, seeds == List(croot))
+    },
+
+    test("a baseline holding the root and another node seeds the counterparts of both") {
+      val (rootToSelect, seeds) = AnalyzeView.computeSeed(
+        baseline           = Set(root, leaf2),
+        activeRoot         = Some(root),
+        compareTreeNodeIds = Set(root, leaf2),
+        compareRoot        = Some(croot)
+      )
+      assertTrue(rootToSelect.isEmpty, seeds == List(leaf2, root))
+    },
+
     test("no active tree loaded and empty baseline seeds nothing") {
       val (rootToSelect, seeds) = AnalyzeView.computeSeed(
         baseline           = Set.empty,

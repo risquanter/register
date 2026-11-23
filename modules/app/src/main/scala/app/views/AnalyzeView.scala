@@ -208,10 +208,8 @@ object AnalyzeView:
             val visibleComparands =
               engagedPoolSlots(rowTs, activeBranch, activeTid, baselineAt).collect { case (pi, _) if !hidden(pi) => pi }
             (layout, visibleComparands.isEmpty) match
-              case (_, true) =>
-                if baselineHidden then LoadState.Idle else singleSpec
-              case (CompareLayout.SideBySide, false) =>
-                // The panel grid renders these; this signal isn't mounted then.
+              // With comparands in side by side, the panel grid renders them and this signal isn't mounted.
+              case (_, true) | (CompareLayout.SideBySide, false) =>
                 if baselineHidden then LoadState.Idle else singleSpec
               case (CompareLayout.Overlay, false) =>
                 val baselineSide =
@@ -578,11 +576,11 @@ object AnalyzeView:
       // fetch, while a toggle off/on with unchanged target+tree reloads
       // nothing, so preserved checked boxes are never re-seeded. The seed is
       // the baseline's counterparts on the compared branch (same node id
-      // present in its tree), checked under Inherent; an empty baseline falls
-      // back to the active tree's root, which becomes a real, persistent
-      // checked box on the active card. The active tree's own Loaded transition
-      // triggers the same check for the case where its (re)load settles
-      // after a card's.
+      // present in its tree), checked under Inherent. A baseline that is empty,
+      // or holds only the active root, falls back to the active tree's root,
+      // which becomes a real, persistent checked box on the active card. A card
+      // whose tree loads first waits, and the active tree's own Loaded
+      // transition seeds it.
       compareSlots.zip(seedInputs).map { (slot, inputs) =>
         slot.treeViewState.selectedTree.changes
           .collect { case LoadState.Loaded(compareTree) => compareTree }
@@ -1098,14 +1096,17 @@ object AnalyzeView:
 
   /** Pure seeding rule for a branch entering the comparison.
     *
-    * Baseline nonempty → its counterparts on the compared branch (same node
-    * id present in that branch's tree), in deterministic id order, capped.
-    * Baseline empty → the active tree's root: it is returned as the node to
-    * checked box on the ACTIVE card (a real, persistent one), and seeds the
-    * compare side with the active root where its counterpart exists, otherwise
-    * with the compare tree's own root — so a cross-tree slot, whose node ids
-    * are disjoint from the active tree's, still gets a root-vs-root two-sided
-    * comparison instead of a blank compare side.
+    * Baseline holding a node other than the active root → the counterparts of
+    * the whole baseline on the compared branch (same node id present in that
+    * branch's tree), in deterministic id order, capped.
+    * Baseline empty, or holding only the active root → the active tree's root:
+    * it is returned as the node to check on the ACTIVE card (a real, persistent
+    * checked box) unless the baseline already holds it, and seeds the compare
+    * side with the active root where its counterpart exists, otherwise with the
+    * compare tree's own root — so a cross-tree slot, whose node ids are
+    * disjoint from the active tree's, still gets a root-vs-root two-sided
+    * comparison instead of a blank compare side, whichever slot's pass checked
+    * the active root first.
     *
     * @return (node to check on the active card, nodes to check on the compare
     *         card)
@@ -1117,9 +1118,9 @@ object AnalyzeView:
     compareRoot: Option[NodeId],
     cap: Int = LECChartState.MaxCheckedNodes
   ): (Option[NodeId], List[NodeId]) =
-    NonEmptyChunk.fromIterableOption(baseline) match
-      case Some(charted) => (None, charted.toList.filter(compareTreeNodeIds.contains).sortBy(_.value).take(cap))
-      case None          => (activeRoot, activeRoot.filter(compareTreeNodeIds.contains).orElse(compareRoot).toList)
+    NonEmptyChunk.fromIterableOption(baseline -- activeRoot) match
+      case Some(_) => (None, baseline.toList.filter(compareTreeNodeIds.contains).sortBy(_.value).take(cap))
+      case None    => (activeRoot.filterNot(baseline.contains), activeRoot.filter(compareTreeNodeIds.contains).orElse(compareRoot).toList)
 
   /** The grid a copied slot takes: the source's, with its checked boxes kept to the
     * nodes the slot's tree holds. It replaces the seed `computeSeed` would
@@ -1177,11 +1178,14 @@ object AnalyzeView:
     * grid is driven by the baseline sync, which supersedes entry seeding (and
     * must not check the active root on the baseline through the empty-baseline
     * fallback). So is a slot whose
-    * coordinate equals the tab's, which charts nothing. The derived seed is
-    * checked under Inherent through `setChecked`, so the limit applies; the
-    * baseline read includes the active card's current checked boxes, so a root checked
-    * by an earlier pass (another slot's, or the same tree settling twice) is a
-    * nonempty baseline on the next one.
+    * coordinate equals the tab's, which charts nothing. The derived seed waits
+    * for the tab's tree to load, and the tab's own load seeds every waiting
+    * card. It is checked under Inherent through `setChecked`, so the limit
+    * applies. The
+    * baseline read includes the active card's checked boxes as they were when
+    * the seeding event fired. A root checked by a pass on an earlier event is a
+    * nonempty baseline. A root checked by another slot's pass on the same event
+    * is not, because that write runs after the event.
     */
   private def seedCompareCard(
     treeViewState: TreeViewState,
@@ -1191,22 +1195,19 @@ object AnalyzeView:
   ): Unit =
     val compareIds = compareTree.nodes.map(_.id).toSet
     val slotChart  = slot.treeViewState.chartState
-    (in.target, in.pendingSeed, in.mirror) match
-      case (CompareTarget.Target(_), Some(_), true) =>
+    (in.target, in.pendingSeed, in.mirror, in.activeTree) match
+      case (CompareTarget.Target(_), Some(_), true, _) =>
         slot.state.pendingSeed.set(None)
-      case (CompareTarget.Target(_), Some(seed), false) if in.slotGrid.checkedNodes.isEmpty =>
+      case (CompareTarget.Target(_), Some(seed), false, _) if in.slotGrid.checkedNodes.isEmpty =>
         slot.state.pendingSeed.set(None)
         slotChart.setGrid(copySeed(seed, compareIds))
-      case (CompareTarget.Target(coord), None, false)
+      case (CompareTarget.Target(coord), None, false, LoadState.Loaded(activeTree))
           if in.slotGrid.checkedNodes.isEmpty &&
              !coord.collidesWith(in.activeBranch, in.activeTreeId, in.baselineAt) =>
         val active = treeViewState.chartState
         val baseline = in.query ++ in.baselineGrid.checkedNodes
-        val activeRoot = in.activeTree match
-          case LoadState.Loaded(activeTree) => Some(activeTree.rootId)
-          case _                            => None
         val (rootToSelect, seeds) =
-          computeSeed(baseline, activeRoot, compareIds, Some(compareTree.rootId))
+          computeSeed(baseline, Some(activeTree.rootId), compareIds, Some(compareTree.rootId))
         rootToSelect.foreach(active.setChecked(GridColumn.Inherent, _, on = true))
         seeds.foreach(slotChart.setChecked(GridColumn.Inherent, _, on = true))
       case _ => ()
