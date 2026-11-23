@@ -124,13 +124,14 @@ def mitigation(cls: String = "node-icon"): SvgElement =
 
 ### `AnalyzeView.computeSeed` — the same rule as a `match`
 
-The body is a match on whether the baseline holds a node, in the form
-`MitigationReadout.badgeAt` uses:
+The body is a match on whether the baseline holds a node other than the active
+root, in the form `MitigationReadout.badgeAt` uses. A baseline holding only the
+active root falls back as an empty one does, and the root is not checked again:
 
 ```scala
-NonEmptyChunk.fromIterableOption(baseline) match
-  case Some(charted) => (None, charted.toList.filter(compareTreeNodeIds.contains).sortBy(_.value).take(cap))
-  case None          => (activeRoot, activeRoot.filter(compareTreeNodeIds.contains).orElse(compareRoot).toList)
+NonEmptyChunk.fromIterableOption(baseline -- activeRoot) match
+  case Some(_) => (None, baseline.toList.filter(compareTreeNodeIds.contains).sortBy(_.value).take(cap))
+  case None    => (activeRoot.filterNot(baseline.contains), activeRoot.filter(compareTreeNodeIds.contains).orElse(compareRoot).toList)
 ```
 
 `AnalyzeView.scala` imports `zio.NonEmptyChunk`.

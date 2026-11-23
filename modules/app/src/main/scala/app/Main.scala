@@ -98,8 +98,8 @@ object Main:
     val analyzeQueryState = new AnalyzeQueryState(
       keySignal = wsState.keySignal,
       selectedTreeId = analyzeTreeViewState.selectedTreeId.signal,
-      userIdAccessor = () => wsState.currentUserId,
-      branchAccessor = () => analyzeScenarioState.activeBranch.now()
+      branchAccessor = () => analyzeScenarioState.activeBranch.now(),
+      sendQuery = AnalyzeQueryState.overHttp(() => wsState.currentUserId)
     )
 
     // Register the global error observer at the ZJS chokepoint. Every API call

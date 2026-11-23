@@ -218,7 +218,7 @@ object AnalyzeView:
                     thisExplicitColors))
                 val comparandSides = visibleComparands.map(pi => (pi, slotInputs(pi)))
                 val curvesToCheck =
-                  (if baselineHidden then Vector.empty else Vector(thisCurves)) ++ comparandSides.map(_._2.curves)
+                  Option.unless(baselineHidden)(thisCurves).toVector ++ comparandSides.map(_._2.curves)
                 curvesToCheck.collectFirst { case LoadState.Failed(failure) => failure } match
                   case Some(failure) => LoadState.Failed(failure)
                   case None =>
@@ -279,12 +279,12 @@ object AnalyzeView:
             (panelSpec(thisCurves, thisVisible, thisPairs, pinned, thisOrigin), slotSpecs)
         }
 
-    // ── Node lookup for name resolution in QueryResultCard ───────
     /** Per slot, what seeding its card reads, sampled by the two seeding
       * subscriptions. */
     val seedInputs: Vector[Signal[SeedInput]] =
       compareSlots.map(seedInput(treeViewState, _, compareState, scenarioState))
 
+    // ── Node lookup for name resolution in QueryResultCard ───────
     val nodeLookup: Signal[Map[NodeId, RiskNode]] =
       treeViewState.selectedTree.map {
         case LoadState.Loaded(tree) => tree.nodes.map(n => n.id -> n).toMap
@@ -391,10 +391,7 @@ object AnalyzeView:
             "+ Compare tree",
             onClick --> (_ => compareState.addRow())
           ),
-          compareState.rows.signal.map { rows =>
-            if rows.size >= CompareState.ComparedSlotCount then List(BlockedMessages.compareFull(CompareState.ComparedSlotCount))
-            else Nil
-          }
+          compareFullBlockers(compareState)
         ),
         renderSlidingToggle(compareState.layout.signal, CompareLayout.values.toSeq, _.label, compareState.layout.set)
       )
@@ -816,11 +813,15 @@ object AnalyzeView:
         "⧉",
         onClick --> (_ => snapshot().foreach(compareState.copyToNextFree))
       ),
-      compareState.rows.signal.map { rows =>
-        if rows.size >= CompareState.ComparedSlotCount then List(BlockedMessages.compareFull(CompareState.ComparedSlotCount))
-        else Nil
-      }
+      compareFullBlockers(compareState)
     )
+
+  /** Why adding or copying a tree is blocked: every comparand slot is in use. */
+  private def compareFullBlockers(compareState: CompareState): Signal[List[String]] =
+    compareState.rows.signal.map { rows =>
+      if rows.size >= CompareState.ComparedSlotCount then List(BlockedMessages.compareFull(CompareState.ComparedSlotCount))
+      else Nil
+    }
 
   /** A slot's failed load, shown in the slot's card where its result would
     * be, with a retry when one is offered. */

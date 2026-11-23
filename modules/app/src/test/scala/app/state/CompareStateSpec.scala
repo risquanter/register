@@ -7,9 +7,10 @@ import com.raquo.airstream.ownership.ManualOwner
 import app.chart.{GridColumn, PaletteData}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, NodeId, TreeId, ScenarioName}
 
-/** Pure tests for the Compare slot coordinate model: the target projections,
-  * the branch signal derived from the target, slot-identity stability, and
-  * copy-for-compare. */
+/** Tests for the Compare slot model: the target projections, the branch
+  * signal derived from the target, slot-identity stability, copy-for-compare,
+  * row and slot defaults, the card layout, and what an observer sampling a
+  * slot's state sees when the state is written around its trigger. */
 object CompareStateSpec extends ZIOSpecDefault:
 
   private val scenarioA = ScenarioName.fromString("scenario-a").toOption.get

@@ -19,24 +19,23 @@ import vql.logic.ParsedQuery
   * validation → server-side evaluation → result display.
   *
   * Views receive this as a constructor argument (ADR-019 Pattern 2).
-  * Extends `WorkspaceQueryEndpoints` for Tapir endpoint access via ZJS.
+  * The query is sent through `sendQuery`; the app passes `AnalyzeQueryState.overHttp`.
   *
   * @param keySignal      Read-only signal providing the active workspace key.
   * @param selectedTreeId Signal for the currently selected tree ID.
-  * @param userIdAccessor Returns the current user identity (None in capability-only mode).
   * @param branchAccessor Returns this tab's active branch (BranchChoice) — BranchBar.
+  * @param sendQuery      Starts one query for a workspace, tree, request and branch, and gives its answer.
   */
 final class AnalyzeQueryState(
   keySignal: StrictSignal[Option[WorkspaceKeySecret]],
   selectedTreeId: StrictSignal[Option[TreeId]],
-  userIdAccessor: () => Option[UserId.Authenticated],
-  branchAccessor: () => BranchChoice
-) extends WorkspaceQueryEndpoints:
+  branchAccessor: () => BranchChoice,
+  sendQuery: (WorkspaceKeySecret, TreeId, QueryRequest, BranchChoice) => EventStream[Either[RequestFailure, QueryResponse]]
+):
 
   // ── Query input ───────────────────────────────────────────────
-  // Default query for development — comment out the next line to start with an empty field
-  private val defaultQuery = "Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, \"inherent\"), 50))" //
-  // private val defaultQuery = "" //
+  /** The text the query box starts with: an example screening query. */
+  private val defaultQuery = "Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, \"inherent\"), 50))"
   val queryInput: Var[String] = Var(defaultQuery)
 
   // ── Client-side parse validation ──────────────────────────────
@@ -73,10 +72,7 @@ final class AnalyzeQueryState(
     * typed last. */
   def validateNow(): Unit =
     val text = queryInput.now()
-    parseResult.set(
-      if text.trim.isEmpty then None
-      else Some(checked(text).map((_, parsed) => parsed))
-    )
+    parseResult.set(Option.unless(text.trim.isEmpty)(checked(text).map((_, parsed) => parsed)))
 
   /** The refusal's sentence for display, None when not yet validated or valid. */
   val parseError: Signal[Option[String]] =
@@ -192,7 +188,7 @@ final class AnalyzeQueryState(
       EventStream.merge(triggerBus.events, reloads).map {
         case Trigger.Reset => None
         case Trigger.Run(key, treeId, request, branch) =>
-          Some(() => queryWorkspaceTreeEndpoint((userIdAccessor(), key, treeId, request, branch)).toOutcomeEventStream)
+          Some(() => sendQuery(key, treeId, request, branch))
       },
       idle    = Outcome.Idle,
       loading = Outcome.Loading,
@@ -263,6 +259,7 @@ final class AnalyzeQueryState(
     *   - any other failure → `queryResult` as `LoadState.Failed`, in the result card
     */
   def executeQuery(): Unit =
+    // The input, workspace, tree and branch as they are at the user's run.
     val queryText = queryInput.now()
     if queryText.trim.isEmpty then ()
     else
@@ -276,3 +273,12 @@ final class AnalyzeQueryState(
             case (Some(key), Some(treeId)) =>
               triggerBus.emit(Trigger.Run(key, treeId, request, branchAccessor()))
             case _ => () // No workspace or tree selected
+
+object AnalyzeQueryState extends WorkspaceQueryEndpoints:
+  /** The send the app uses: the workspace query endpoint, called as the user
+    * `userIdAccessor` returns when the send starts. */
+  def overHttp(
+    userIdAccessor: () => Option[UserId.Authenticated]
+  ): (WorkspaceKeySecret, TreeId, QueryRequest, BranchChoice) => EventStream[Either[RequestFailure, QueryResponse]] =
+    (key, treeId, request, branch) =>
+      queryWorkspaceTreeEndpoint((userIdAccessor(), key, treeId, request, branch)).toOutcomeEventStream
