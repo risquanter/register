@@ -87,7 +87,7 @@ final class CompareSlotState(val defaultPalette: Vector[HexColor]):
   val hidden: Var[Boolean] = Var(false)
 
   /** Mirror state: while true this row's grid continuously tracks the
-    * baseline's (its ticks kept to the nodes present in this row's tree), and
+    * baseline's (its checked boxes kept to the nodes present in this row's tree), and
     * the row's boxes are disabled. */
   val mirror: Var[Boolean] = Var(false)
 

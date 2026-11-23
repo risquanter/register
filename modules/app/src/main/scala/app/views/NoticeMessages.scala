@@ -5,7 +5,7 @@ package app.views
   * failed; a notice is neither. */
 object NoticeMessages:
 
-  /** Ticked nodes the tree at the pinned commit does not hold. */
+  /** Checked nodes the tree at the pinned commit does not hold. */
   def droppedSelections(count: Int): String =
     s"$count selected node(s) not present at this point in time"
 
@@ -14,7 +14,7 @@ object NoticeMessages:
     s"$count selected mitigation(s) not present at this point in time"
 
   /** A card whose grid follows the baseline's. */
-  val SelectionMirrored: String = "Ticks mirror the baseline — turn Mirror off to edit them."
+  val SelectionMirrored: String = "Checked boxes mirror the baseline — turn Mirror off to edit them."
 
-  /** A cell the query's match keeps ticked. */
+  /** A cell the query's match keeps checked. */
   val MatchedByQuery: String = "Matched by the query."

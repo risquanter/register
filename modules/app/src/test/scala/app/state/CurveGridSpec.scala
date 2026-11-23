@@ -7,7 +7,7 @@ import app.chart.{GridColumn, UserColumn}
 import com.risquanter.register.domain.data.MitigationSelection
 import com.risquanter.register.domain.data.iron.{MitigationId, NodeId}
 
-/** Pure tests for a card's grid: its columns, its ticks and their limit, its
+/** Pure tests for a card's grid: its columns, its checked boxes and their limit, its
   * hidden marks, following another grid, and what it asks for. */
 object CurveGridSpec extends ZIOSpecDefault:
 
@@ -28,18 +28,18 @@ object CurveGridSpec extends ZIOSpecDefault:
   private def withColumns(grid: CurveGrid, count: Int): Option[CurveGrid] =
     (1 to count).foldLeft(Option(grid))((acc, _) => acc.flatMap(_.addColumn))
 
-  /** `grid` with `nodes` ticked in `column`, all within the limit. */
-  private def ticked(grid: CurveGrid, column: GridColumn, nodes: NodeId*): CurveGrid =
-    nodes.foldLeft(grid)((acc, n) => acc.tick(column, n, cap).get)
+  /** `grid` with `nodes` checked in `column`, all within the limit. */
+  private def checked(grid: CurveGrid, column: GridColumn, nodes: NodeId*): CurveGrid =
+    nodes.foldLeft(grid)((acc, n) => acc.check(column, n, cap).get)
 
   private val withA: CurveGrid = CurveGrid.empty.addColumn.get
 
   def spec = suite("CurveGrid")(
 
-    test("empty holds Inherent and Residual, with nothing ticked and nothing hidden") {
+    test("empty holds Inherent and Residual, with nothing checked and nothing hidden") {
       assertTrue(
         CurveGrid.empty.columns == List(GridColumn.Inherent, GridColumn.Residual),
-        CurveGrid.empty.tickedNodes.isEmpty,
+        CurveGrid.empty.checkedNodes.isEmpty,
         !CurveGrid.empty.isHidden(GridColumn.Inherent),
         CurveGrid.empty.requested(Set.empty).isEmpty
       )
@@ -64,12 +64,12 @@ object CurveGridSpec extends ZIOSpecDefault:
       )
     },
 
-    test("removeColumn drops the column's selection, its ticks and its hidden mark") {
+    test("removeColumn drops the column's selection, its checked boxes and its hidden mark") {
       val edited  = withA.editSelection(UserColumn.A, _ => Validation.succeed(selectingM)).toOption.get
-      val used    = ticked(edited, columnA, n1).toggleHidden(columnA)
+      val used    = checked(edited, columnA, n1).toggleHidden(columnA)
       val removed = used.removeColumn(UserColumn.A)
       assertTrue(
-        used.isTicked(columnA, n1),
+        used.isChecked(columnA, n1),
         used.isHidden(columnA),
         removed == CurveGrid.empty,
         removed.userSelection(UserColumn.A) == MitigationSelection.Inherent
@@ -85,26 +85,26 @@ object CurveGridSpec extends ZIOSpecDefault:
       )
     },
 
-    test("a tick is refused for a node past the limit, and accepted for a second column of a ticked node") {
-      val full = ticked(CurveGrid.empty, GridColumn.Inherent, (1 to cap).map(node)*)
+    test("a check is refused for a node past the limit, and accepted for a second column of a checked node") {
+      val full = checked(CurveGrid.empty, GridColumn.Inherent, (1 to cap).map(node)*)
       assertTrue(
-        full.tickedNodes.size == cap,
-        full.tick(GridColumn.Inherent, node(cap + 1), cap).isEmpty,
-        full.tick(GridColumn.Residual, node(cap + 1), cap).isEmpty,
-        full.tick(GridColumn.Residual, n1, cap).exists(_.isTicked(GridColumn.Residual, n1))
+        full.checkedNodes.size == cap,
+        full.check(GridColumn.Inherent, node(cap + 1), cap).isEmpty,
+        full.check(GridColumn.Residual, node(cap + 1), cap).isEmpty,
+        full.check(GridColumn.Residual, n1, cap).exists(_.isChecked(GridColumn.Residual, n1))
       )
     },
 
-    test("a tick in a column the grid does not hold changes nothing") {
-      assertTrue(CurveGrid.empty.tick(columnA, n1, cap) == Some(CurveGrid.empty))
+    test("a check in a column the grid does not hold changes nothing") {
+      assertTrue(CurveGrid.empty.check(columnA, n1, cap) == Some(CurveGrid.empty))
     },
 
-    test("untick removes the tick, and a grid left with none equals one never ticked") {
-      val one = ticked(withA, columnA, n1)
+    test("uncheck clears the box, and a grid left with none checked equals one never checked") {
+      val one = checked(withA, columnA, n1)
       assertTrue(
-        one.isTicked(columnA, n1),
-        !one.isTicked(GridColumn.Inherent, n1),
-        one.untick(columnA, n1) == withA
+        one.isChecked(columnA, n1),
+        !one.isChecked(GridColumn.Inherent, n1),
+        one.uncheck(columnA, n1) == withA
       )
     },
 
@@ -117,44 +117,44 @@ object CurveGridSpec extends ZIOSpecDefault:
       )
     },
 
-    test("withoutTicks keeps the columns, their selections and the hidden marks") {
+    test("withNoneChecked keeps the columns, their selections and the hidden marks") {
       val edited = withA.editSelection(UserColumn.A, _ => Validation.succeed(selectingM)).toOption.get.toggleHidden(columnA)
-      val used   = ticked(ticked(edited, GridColumn.Inherent, n1), columnA, n2)
+      val used   = checked(checked(edited, GridColumn.Inherent, n1), columnA, n2)
       assertTrue(
-        used.withoutTicks == edited,
-        used.withoutTicks.tickedNodes.isEmpty
+        used.withNoneChecked == edited,
+        used.withNoneChecked.checkedNodes.isEmpty
       )
     },
 
-    test("restrictedTo keeps only the ticks of the given nodes") {
-      val used = ticked(ticked(withA, GridColumn.Inherent, n1, n2), columnA, n2, n3)
+    test("restrictedTo keeps only the checked boxes of the given nodes") {
+      val used = checked(checked(withA, GridColumn.Inherent, n1, n2), columnA, n2, n3)
       val kept = used.restrictedTo(Set(n1, n3))
       assertTrue(
-        kept.tickedNodes == Set(n1, n3),
-        kept.isTicked(GridColumn.Inherent, n1),
-        kept.isTicked(columnA, n3),
+        kept.checkedNodes == Set(n1, n3),
+        kept.isChecked(GridColumn.Inherent, n1),
+        kept.isChecked(columnA, n3),
         used.restrictedTo(Set.empty) == withA
       )
     },
 
-    test("withInherentTicks adds nodes to the Inherent column past the limit") {
+    test("withInherentChecked adds nodes to the Inherent column past the limit") {
       val many = (1 to cap + 2).map(node).toSet
-      assertTrue(CurveGrid.empty.withInherentTicks(many).tickedNodes == many)
+      assertTrue(CurveGrid.empty.withInherentChecked(many).checkedNodes == many)
     },
 
-    test("following takes the source's columns, selections and ticks, and keeps this grid's own hidden marks") {
-      val source = ticked(
+    test("following takes the source's columns, selections and checked boxes, and keeps this grid's own hidden marks") {
+      val source = checked(
         withColumns(CurveGrid.empty, 2).get
           .editSelection(UserColumn.A, _ => Validation.succeed(selectingM)).toOption.get,
         columnA, n1
       ).toggleHidden(columnA)
-      val own      = ticked(withA, GridColumn.Inherent, n2).toggleHidden(GridColumn.Residual)
+      val own      = checked(withA, GridColumn.Inherent, n2).toggleHidden(GridColumn.Residual)
       val followed = own.following(source)
       assertTrue(
         followed.columns == source.columns,
         followed.userSelection(UserColumn.A) == selectingM,
-        followed.isTicked(columnA, n1),
-        !followed.isTicked(GridColumn.Inherent, n2),
+        followed.isChecked(columnA, n1),
+        !followed.isChecked(GridColumn.Inherent, n2),
         followed.isHidden(GridColumn.Residual),
         !followed.isHidden(columnA)
       )
@@ -168,10 +168,10 @@ object CurveGridSpec extends ZIOSpecDefault:
       )
     },
 
-    test("requested gives each ticked column its selection and nodes, adds the query's matches to Inherent, and leaves out a column with no tick") {
+    test("requested gives each checked column its selection and nodes, adds the query's matches to Inherent, and leaves out a column with no checked box") {
       val edited = withColumns(CurveGrid.empty, 2).get
         .editSelection(UserColumn.A, _ => Validation.succeed(selectingM)).toOption.get
-      val used   = ticked(ticked(edited, GridColumn.Residual, n1), columnA, n2)
+      val used   = checked(checked(edited, GridColumn.Residual, n1), columnA, n2)
       assertTrue(
         used.requested(Set.empty) == Map(
           GridColumn.Residual -> (MitigationSelection.Residual, Set(n1)),

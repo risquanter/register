@@ -48,13 +48,13 @@ object AnalyzeView:
   /** The tooltips of a card's action buttons. */
   private val CopyTooltip: String          = "Copy into a new comparison"
   private val RemoveTooltip: String        = "Remove this comparison"
-  private val MirrorOnTooltip: String      = "Stop mirroring the baseline's ticks"
-  private val MirrorOffTooltip: String     = "Mirror the baseline's ticks"
+  private val MirrorOnTooltip: String      = "Stop mirroring the baseline's checked boxes"
+  private val MirrorOffTooltip: String     = "Mirror the baseline's checked boxes"
   private val ShowInChartTooltip: String   = "Show in chart"
   private val HideFromChartTooltip: String = "Hide from chart"
 
   /** One comparand slot's Overlay-chart inputs, combined per emission: the
-    * curves its card draws, the nodes its card holds a tick for, its chosen
+    * curves its card draws, the nodes its card holds a checked box for, its chosen
     * target, its palette family, its legend origin ("branch · tree"), and its
     * explicit per-node colour picks. */
   private final case class SlotOverlayInput(
@@ -72,7 +72,7 @@ object AnalyzeView:
     *                     grid on the slot's chosen branch — its own hash-diff
     *                     state, and its palette family. A pool slot is live
     *                     only while its index is in `compareState.rows`. A
-    *                     tick's identity across branches is the card and the
+    *                     checked box's identity across branches is the card and the
     *                     cell.
     * @param openOverride Opens the Design view's override edit popup on one
     *                     absolute statement of the tree at the head of the
@@ -117,7 +117,7 @@ object AnalyzeView:
     val chartParams = new ChartParamStore
 
     // ── Compare slots ──────────────────────────────────────────────
-    // The baseline's nodes with a curve: the query's matches and the ticked
+    // The baseline's nodes with a curve: the query's matches and the checked
     // nodes, as `chartState` derives them.
     val visibleNodeIds: Signal[Set[NodeId]] = treeViewState.chartState.visibleCurves
 
@@ -146,7 +146,7 @@ object AnalyzeView:
 
     /** Per-slot Overlay inputs (`SlotOverlayInput`): the curves the slot's
       * card draws (deduplicated at their producer), the nodes its card holds
-      * a tick for — independent of the tab's own (the query pane runs against
+      * a checked box for — independent of the tab's own (the query pane runs against
       * the tab's active branch, so a slot's query set stays empty) — its
       * chosen target, and its palette family (the branch's assignment, or the
       * slot's default). */
@@ -171,7 +171,7 @@ object AnalyzeView:
       * A side whose curves haven't landed yet simply contributes nothing on
       * this emission and fills in when its fetch settles — an already-drawn
       * partial chart is worth more than blanking to a loading state. Only
-      * ticked nodes with no curve at all show Loading. */
+      * checked nodes with no curve at all show Loading. */
     val combinedSpecSignal: Signal[LoadState[js.Dynamic]] =
       // Every input is deduplicated: each map run below builds a NEW
       // js.Dynamic in overlay, and LECChartView re-embeds per emission.
@@ -449,15 +449,15 @@ object AnalyzeView:
           }
       },
       // Card seeding, per slot: a branch ENTERS the comparison exactly when
-      // its card's tree finishes (re)loading with no node ticked —
+      // its card's tree finishes (re)loading with no node checked —
       // choosing or changing the slot's target, switching the selected tree,
-      // and the refresh button all clear the card's ticks before their
+      // and the refresh button all clear the card's checked boxes before their
       // fetch, while a toggle off/on with unchanged target+tree reloads
-      // nothing, so preserved ticks are never re-seeded. The seed is
+      // nothing, so preserved checked boxes are never re-seeded. The seed is
       // the baseline's counterparts on the compared branch (same node id
-      // present in its tree), ticked under Inherent; an empty baseline falls
+      // present in its tree), checked under Inherent; an empty baseline falls
       // back to the active tree's root, which becomes a real, persistent
-      // tick on the active card. The active tree's own Loaded transition
+      // checked box on the active card. The active tree's own Loaded transition
       // triggers the same check for the case where its (re)load settles
       // after a card's.
       compareSlots.map { slot =>
@@ -634,7 +634,7 @@ object AnalyzeView:
               case _ =>
                 div(
                   cls := "lec-chart-surface",
-                  // Ticked nodes absent at a rewound commit are dropped from the
+                  // Checked nodes absent at a rewound commit are dropped from the
                   // chart; the notice counts them so a vanished curve is explained.
                   child.maybe <-- treeViewState.chartState.droppedSelections.map { dropped =>
                     Option.when(dropped.nonEmpty)(div(cls := "dropped-selections-notice",
@@ -680,7 +680,7 @@ object AnalyzeView:
               TreeDetailView(
                 treeViewState, queryState.satisfyingNodeIds, hoverBridge,
                 // Rewinding the baseline does NOT lock the grid — the pin is
-                // a read dimension; a tick still draws through history.
+                // a read dimension; a checked box still draws through history.
                 pinnedAt = compareState.baselineAt.signal
                   .combineWith(baselineHistoryState.commits)
                   .map { (at, commits) => at.flatMap(h => commits.find(_.commitHash == h)) },
@@ -876,7 +876,7 @@ object AnalyzeView:
       ),
       // Actions row — copy-for-compare and the eye, right-aligned, the eye
       // lining up with the comparand rows' rightmost button. The copy carries
-      // the baseline's grid with the query's matches ticked under Inherent,
+      // the baseline's grid with the query's matches checked under Inherent,
       // which is what the baseline draws.
       div(
         cls := "slot-card-actions",
@@ -884,7 +884,7 @@ object AnalyzeView:
           val chart = treeViewState.chartState
           Some(SideSnapshot(
             SlotCoordinate.activeTab(scenarioState.activeBranch.now(), compareState.baselineAt.now()),
-            chart.grid.now().withInherentTicks(chart.satisfyingNodeIds.now())
+            chart.grid.now().withInherentChecked(chart.satisfyingNodeIds.now())
           ))
         ),
         renderEyeToggle(compareState.baselineHidden)
@@ -947,8 +947,8 @@ object AnalyzeView:
     )
 
   /** Mirror toggle: while on, this row's grid follows the baseline's columns,
-    * selections and ticks (its ticks kept to the nodes in this row's tree),
-    * and the row's boxes are disabled. The row hides and shows its own
+    * selections and checked boxes, kept to the nodes in this row's tree, and
+    * the row's boxes are disabled. The row hides and shows its own
     * columns. */
   private def renderMirrorToggle(mirror: Var[Boolean]): HtmlElement =
     button(
@@ -1069,13 +1069,13 @@ object AnalyzeView:
     * Baseline nonempty → its counterparts on the compared branch (same node
     * id present in that branch's tree), in deterministic id order, capped.
     * Baseline empty → the active tree's root: it is returned as the node to
-    * tick on the ACTIVE card (a real, persistent tick), and seeds the
+    * checked box on the ACTIVE card (a real, persistent one), and seeds the
     * compare side with the active root where its counterpart exists, otherwise
     * with the compare tree's own root — so a cross-tree slot, whose node ids
     * are disjoint from the active tree's, still gets a root-vs-root two-sided
     * comparison instead of a blank compare side.
     *
-    * @return (node to tick on the active card, nodes to tick on the compare
+    * @return (node to check on the active card, nodes to check on the compare
     *         card)
     */
   private[views] def computeSeed(
@@ -1083,40 +1083,40 @@ object AnalyzeView:
     activeRoot: Option[NodeId],
     compareTreeNodeIds: Set[NodeId],
     compareRoot: Option[NodeId],
-    cap: Int = LECChartState.MaxTickedNodes
+    cap: Int = LECChartState.MaxCheckedNodes
   ): (Option[NodeId], List[NodeId]) =
     NonEmptyChunk.fromIterableOption(baseline) match
       case Some(charted) => (None, charted.toList.filter(compareTreeNodeIds.contains).sortBy(_.value).take(cap))
       case None          => (activeRoot, activeRoot.filter(compareTreeNodeIds.contains).orElse(compareRoot).toList)
 
-  /** The grid a copied slot takes: the source's, with its ticks kept to the
+  /** The grid a copied slot takes: the source's, with its checked boxes kept to the
     * nodes the slot's tree holds. It replaces the seed `computeSeed` would
     * derive. */
   private[views] def copySeed(pending: CurveGrid, compareTreeNodeIds: Set[NodeId]): CurveGrid =
     pending.restrictedTo(compareTreeNodeIds)
 
   /** The grid a mirroring slot follows: the baseline's, with the query's
-    * matches ticked under Inherent and its ticks kept to the nodes the slot's
-    * tree holds. A slot on another tree shares no node, so it has no tick.
+    * matches checked under Inherent and its checked boxes kept to the nodes the slot's
+    * tree holds. A slot on another tree shares no node, so it has no checked box.
     * While the slot's tree is not loaded it is the baseline's grid without
-    * ticks. */
+    * checked boxes. */
   private def mirrorSource(baseline: CurveGrid, query: Set[NodeId], slotTree: LoadState[RiskTree]): CurveGrid =
     slotTree match
-      case LoadState.Loaded(tree) => copySeed(baseline.withInherentTicks(query), tree.nodes.map(_.id).toSet)
-      case _                      => baseline.withoutTicks
+      case LoadState.Loaded(tree) => copySeed(baseline.withInherentChecked(query), tree.nodes.map(_.id).toSet)
+      case _                      => baseline.withNoneChecked
 
   /** One entry-time seeding pass for a slot's card. No-op unless the slot
-    * holds a chosen target and its card has no node ticked — an entry event
-    * always clears the ticks first, and preserved or deliberately removed
-    * ticks are respected. A copy's pending seed wins over the derived seed and
-    * is cleared once used, keeping only the ticks the slot's tree holds. A
+    * holds a chosen target and its card has no node checked — an entry event
+    * always clears the checked boxes first, and preserved or deliberately removed
+    * checked boxes are respected. A copy's pending seed wins over the derived seed and
+    * is cleared once used, keeping only the checked boxes the slot's tree holds. A
     * mirroring row is skipped, and a pending seed it carries is dropped: its
     * grid is driven by the baseline sync, which supersedes entry seeding (and
-    * must not tick the active root on the baseline through the empty-baseline
+    * must not check the active root on the baseline through the empty-baseline
     * fallback). So is a slot whose
     * coordinate equals the tab's, which charts nothing. The derived seed is
-    * ticked under Inherent through `setTick`, so the limit applies; the
-    * baseline read includes the active card's current ticks, so a root ticked
+    * checked under Inherent through `setChecked`, so the limit applies; the
+    * baseline read includes the active card's current checked boxes, so a root checked
     * by an earlier pass (another slot's, or the same tree settling twice) is a
     * nonempty baseline on the next one.
     */
@@ -1132,22 +1132,22 @@ object AnalyzeView:
     (slot.state.target.now(), slot.state.pendingSeed.now(), slot.state.mirror.now()) match
       case (CompareTarget.Target(_), Some(_), true) =>
         slot.state.pendingSeed.set(None)
-      case (CompareTarget.Target(_), Some(seed), false) if slotChart.grid.now().tickedNodes.isEmpty =>
+      case (CompareTarget.Target(_), Some(seed), false) if slotChart.grid.now().checkedNodes.isEmpty =>
         slot.state.pendingSeed.set(None)
         slotChart.setGrid(copySeed(seed, compareIds))
       case (CompareTarget.Target(coord), None, false)
-          if slotChart.grid.now().tickedNodes.isEmpty &&
+          if slotChart.grid.now().checkedNodes.isEmpty &&
              !coord.collidesWith(scenarioState.activeBranch.now(), treeViewState.selectedTreeId.now(),
                compareState.baselineAt.now()) =>
         val active = treeViewState.chartState
-        val baseline = active.satisfyingNodeIds.now() ++ active.grid.now().tickedNodes
+        val baseline = active.satisfyingNodeIds.now() ++ active.grid.now().checkedNodes
         val activeRoot = treeViewState.selectedTree.now() match
           case LoadState.Loaded(activeTree) => Some(activeTree.rootId)
           case _                            => None
         val (rootToSelect, seeds) =
           computeSeed(baseline, activeRoot, compareIds, Some(compareTree.rootId))
-        rootToSelect.foreach(active.setTick(GridColumn.Inherent, _, on = true))
-        seeds.foreach(slotChart.setTick(GridColumn.Inherent, _, on = true))
+        rootToSelect.foreach(active.setChecked(GridColumn.Inherent, _, on = true))
+        seeds.foreach(slotChart.setChecked(GridColumn.Inherent, _, on = true))
       case _ => ()
 
   /** Branch picker for one Compare slot — options are `scenarioState
@@ -1174,7 +1174,7 @@ object AnalyzeView:
     // Branch select sets the coordinate's branch, preserving any tree
     // override already chosen; clearing it clears the whole slot. Another
     // branch is read at its head: the pin named a version of the branch left
-    // behind. The card keeps its columns, and its ticks go with the reload.
+    // behind. The card keeps its columns, and its checked boxes go with the reload.
     def parseBranch(raw: String): CompareTarget =
       val existingOverride = slot.state.target.now().toCoordinate.flatMap(_.treeOverride)
       def onBranch(branch: BranchChoice): CompareTarget =

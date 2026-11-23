@@ -39,7 +39,7 @@ import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureRe
   *
   * @param state             Tree navigation and chart state.
   * @param queryMatchedNodes Signal of node IDs matching the active query. Their
-  *                          Inherent boxes are ticked and fixed.
+  *                          Inherent boxes are checked and fixed.
   * @param changedNodeIds    Signal of node IDs the Compare diff reports changed
   *                          (renders the ✎ marker).
   * @param selectionLocked   When true (the card mirrors the baseline), every
@@ -186,7 +186,7 @@ object TreeDetailView:
   ): HtmlElement =
     // Local state: which node's picker popover is open (if any)
     val pickerOpenFor: Var[Option[NodeId]] = Var(None)
-    // Pulsed true when a tick is refused because the limit of ticked nodes
+    // Pulsed true when a checked box is refused because the limit of checked nodes
     // is reached; auto-hides shortly after so the notice is transient.
     val capNoticeVisible: Var[Boolean] = Var(false)
     // Whether each section of the card is open. Held here rather than in the
@@ -202,7 +202,7 @@ object TreeDetailView:
       position.relative,
       // Historical-view banner while a history stop other than the head is
       // pinned. Informational only — the pin is a read dimension, not a lock:
-      // a tick still draws the curve at the pinned commit.
+      // a checked box still draws the curve at the pinned commit.
       child.maybe <-- pinnedAt.map {
         case Some(entry) =>
           Some(div(cls := "pinned-banner", pinnedBanner(entry)))
@@ -222,14 +222,14 @@ object TreeDetailView:
       },
       // Closing the picker clears its colour preview.
       pickerOpenFor.signal.changes.filter(_.isEmpty) --> { _ => state.clearPreview() },
-      // A refused tick shows its notice here, beside the tree the click was
+      // A refused checked box shows its notice here, beside the tree the click was
       // on. Each fresh refusal restarts the auto-hide timer (flatMapSwitch
       // drops the previous delay).
       state.chartState.selectionCapReached --> { _ => capNoticeVisible.set(true) },
       capNoticeVisible.signal.changes.filter(identity)
         .flatMapSwitch(_ => EventStream.fromValue(false).delay(TransientNoticeMillis)) --> capNoticeVisible.writer,
       child.maybe <-- capNoticeVisible.signal.map { visible =>
-        Option.when(visible)(div(cls := "selection-cap-notice", BlockedMessages.selectionCapReached(LECChartState.MaxTickedNodes)))
+        Option.when(visible)(div(cls := "selection-cap-notice", BlockedMessages.selectionCapReached(LECChartState.MaxCheckedNodes)))
       },
       child <-- structure.map {
         case LoadState.Idle        => renderPlaceholder(NoTreeSelected)
@@ -483,7 +483,7 @@ object TreeDetailView:
       cls := "tree-grid-row",
       rowDisplay(shown),
       td(cls := "tree-grid-name", decorateRow(row, borderStyle, nodeId, view)),
-      children <-- view.columns.split(identity)((column, _, _) => tickCell(column, nodeId, view)),
+      children <-- view.columns.split(identity)((column, _, _) => checkCell(column, nodeId, view)),
       fillerCell()
     )
 
@@ -538,7 +538,7 @@ object TreeDetailView:
     case MitigationToggle.Partial                   => true
     case MitigationToggle.Off | MitigationToggle.On => false
 
-  /** A ticked box that cannot be changed: the Residual column applies every
+  /** A checked box that cannot be changed: the Residual column applies every
     * mitigation. */
   private def fixedBox(): HtmlElement =
     input(typ := "checkbox", cls := "tree-grid-box", checked := true, disabled := true, title := ResidualTooltip)
@@ -559,11 +559,11 @@ object TreeDetailView:
     )
 
   /** A node row's cell: the box that draws `node`'s curve under `column`. A
-    * node the query matches is ticked and fixed under Inherent. The box is
-    * drawn from the grid, so a tick the limit refuses leaves it unticked. */
-  private def tickCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement =
+    * node the query matches is checked and fixed under Inherent. The box is
+    * drawn from the grid, so a check the limit refuses leaves it unchecked. */
+  private def checkCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement =
     val chart  = view.state.chartState
-    val ticked = chart.grid.map(_.isTicked(column, node)).distinct
+    val boxChecked = chart.grid.map(_.isChecked(column, node)).distinct
     val matched: Signal[Boolean] = column match
       case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node))
       case GridColumn.Residual | GridColumn.User(_) => Val(false)
@@ -572,15 +572,15 @@ object TreeDetailView:
         typ := "checkbox",
         cls := "tree-grid-box",
         controlled(
-          checked <-- ticked.combineWith(matched).map(_ || _),
-          onInput.mapToChecked --> (on => chart.setTick(column, node, on))
+          checked <-- boxChecked.combineWith(matched).map(_ || _),
+          onInput.mapToChecked --> (on => chart.setChecked(column, node, on))
         ),
         disabled <-- matched.combineWith(view.selectionLocked).map(_ || _),
         title <-- matched.combineWith(view.selectionLocked).map(boxTooltip)
       )
     )
 
-  /** A Mitigations line's cell: empty under Inherent, ticked and fixed under
+  /** A Mitigations line's cell: empty under Inherent, checked and fixed under
     * Residual, and a three-state box under a user column. */
   private def wholeScopeCell(column: GridColumn, id: MitigationId, view: NodeView): HtmlElement =
     column match
@@ -592,7 +592,7 @@ object TreeDetailView:
         gridCell(column, view,
           editBox(toggle.map(isOn), toggle.map(isPartial), () => chart.editSelection(user, SelectionEdit.toggleWhole(_, id)), view))
 
-  /** A mitigation row's cell: empty under Inherent, ticked and fixed under
+  /** A mitigation row's cell: empty under Inherent, checked and fixed under
     * Residual, and a box applying the mitigation at `node` under a user column. */
   private def atNodeCell(column: GridColumn, id: MitigationId, node: NodeId, scope: Set[NodeId], view: NodeView): HtmlElement =
     column match

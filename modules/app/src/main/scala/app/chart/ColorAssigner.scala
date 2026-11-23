@@ -7,9 +7,9 @@ import com.risquanter.register.domain.data.LECNodeCurve
 /** Assigns hex colours to chart nodes based on their classification.
   *
   * Classification:
-  *   - Overlap (matched by the query and ticked) → Purple palette
-  *   - Query-only                                → Green palette
-  *   - Ticked-only                               → Aqua palette
+  *   - Overlap (matched by the query and checked) → Purple palette
+  *   - Query-only                                 → Green palette
+  *   - Checked-only                               → Aqua palette
   *
   * Shade selection uses hash-based rotation: `id.value.hashCode & 0x7fffffff % 8`.
   * This is deterministic (same node always gets the same shade) and avoids
@@ -30,10 +30,10 @@ object ColorAssigner:
   /** Classify nodes and assign hex colours.
     *
     * @param queryNodes    Node IDs matched by the current query
-    * @param userNodes     Node IDs the user ticked
+    * @param userNodes     Node IDs whose box the user checked
     * @param overrides     Manual colour overrides (applied on top of automatic)
     * @param greenPalette  Shades for query-only nodes
-    * @param aquaPalette   Shades for ticked-only nodes
+    * @param aquaPalette   Shades for checked-only nodes
     * @param purplePalette Shades for overlap nodes
     * @return Map from node ID to HexColor for every node in queryNodes ∪ userNodes
     */

@@ -28,7 +28,7 @@ final class TreeHistoryState(
   private val historyTrigger =
     new EventBus[Option[() => EventStream[Either[RequestFailure, TreeHistoryResponse]]]]
 
-  // Idempotency guard: callers fire on every tick of a combined signal, and
+  // Idempotency guard: callers fire on every emission of a combined signal, and
   // `Var.set` doesn't dedupe by value — an unguarded write would rebuild the
   // slider on a "change" that never happened.
   ZJS.loadStatePipeline(historyTrigger.events).foreach { v =>

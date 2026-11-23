@@ -188,7 +188,7 @@ implicit — it exists when 2+ rows have loaded trees with charted nodes.
 
 1  Regression (no comparand rows): baseline row, pick Tree A -> single-branch
    chart/tree exactly as before; no ✎.
-2  Overlay cross-branch: baseline (main, Tree A), tick a node under Inherent; add a row
+2  Overlay cross-branch: baseline (main, Tree A), check a node's box under Inherent; add a row
    -> (alpha, Tree A) -> card expands, ✎ on Leaf One + Root, counterpart
    charted -> two curves. Layout toggle -> Side-by-side -> two panels.
 3  Cross-tree same branch: add a row -> (main, Tree B) -> main-on-A vs

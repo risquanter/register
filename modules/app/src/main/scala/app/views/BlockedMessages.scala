@@ -49,7 +49,7 @@ object BlockedMessages:
     s"At most $slots trees can be compared."
 
   def selectionCapReached(cap: Int): String =
-    s"At most $cap nodes can be ticked. Untick a node before ticking another."
+    s"At most $cap nodes can have a checked box. Uncheck a box before checking another."
 
   def columnsFull(columns: Int): String =
     s"A card holds at most $columns columns."

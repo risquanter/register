@@ -19,12 +19,12 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries}
 /** One card's chart state, separated from tree navigation.
   *
   * Owns the card's grid — its columns, the selection each states and the
-  * nodes ticked in each — and the curves fetched for it. The view changes the
-  * grid only through the edits below, and a tick past
-  * `LECChartState.MaxTickedNodes` is refused.
+  * nodes checked in each — and the curves fetched for it. The view changes the
+  * grid only through the edits below, and a checked box past
+  * `LECChartState.MaxCheckedNodes` is refused.
   *
   * Fetches through `lec-multi`, one valuation per distinct selection among
-  * the columns holding a tick. The Vega-Lite spec is built client-side from
+  * the columns holding a checked box. The Vega-Lite spec is built client-side from
   * the curves of the columns not hidden.
   *
   * The fetch is driven from `AnalyzeView`, which calls `reloadCurrentCurves`
@@ -39,7 +39,7 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries}
   * @param userIdAccessor Returns the current user identity (None in capability-only mode).
   * @param branchAccessor Returns this tab's active branch (BranchChoice) — BranchBar.
   * @param atAccessor     Returns the commit the reads are pinned to; `None` is the head.
-  * @param userPalette    Palette family for ticked nodes. A signal: the family
+  * @param userPalette    Palette family for checked nodes. A signal: the family
   *                       follows this slot's own palette
   *                       (`CompareSlotState.palette` / `CompareState
   *                       .baselinePalette`), so the tree highlights and curve
@@ -83,7 +83,7 @@ final class LECChartState(
   private val curvesTrigger =
     new EventBus[Option[() => EventStream[Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]]]]
 
-  // Write-guarded: callers fire on signal ticks, not only on real
+  // Write-guarded: callers fire on signal emissions, not only on real
   // transitions, and Var.set emits even when the value is unchanged — an
   // unguarded write would rebuild the chart spec for a no-op.
   requestPipeline[
@@ -123,10 +123,10 @@ final class LECChartState(
       case (overrides, None)             => overrides
     }.distinct
 
-  /** The nodes ticked in at least one column, distinct. */
-  private val tickedNodes: Signal[Set[NodeId]] = grid.map(_.tickedNodes).distinct
+  /** The nodes checked in at least one column, distinct. */
+  private val checkedNodes: Signal[Set[NodeId]] = grid.map(_.checkedNodes).distinct
 
-  /** Union of query-matched and ticked node IDs — the set of nodes whose
+  /** Union of query-matched and checked node IDs — the set of nodes whose
     * curves should be rendered in the chart.
     */
   // .distinct at the producer (here and on nodeColorMap below), not at each
@@ -137,30 +137,30 @@ final class LECChartState(
   // e.g. a query re-run writing an equal satisfyingNodeIds set — for all of
   // them.
   val visibleCurves: Signal[Set[NodeId]] =
-    tickedNodes
+    checkedNodes
       .combineWith(satisfyingNodeIds.signal)
-      .map { (ticked, query) => ticked ++ query }
+      .map { (checked, query) => checked ++ query }
       .distinct
 
-  /** Ticked nodes with no curve in the current cache — nodes that do not
-    * exist at the pinned commit. Empty at head (every ticked node has a
+  /** Checked nodes with no curve in the current cache — nodes that do not
+    * exist at the pinned commit. Empty at head (every checked node has a
     * curve). Drives the transient "not present at this point in time" notice;
     * the chart already omits them. */
   val droppedSelections: Signal[Set[NodeId]] =
-    tickedNodes
+    checkedNodes
       .combineWith(curveCache.signal)
       .map(LECChartState.deriveDropped)
       .distinct
 
   /** Node → hex colour mapping for chart curves and tree highlights.
-    * Derived from current visible nodes classified into query/ticked/overlap
+    * Derived from current visible nodes classified into query/checked/overlap
     * groups, each assigned a palette shade via `ColorAssigner`.
     */
   val nodeColorMap: Signal[Map[NodeId, HexColor]] =
     satisfyingNodeIds.signal
-      .combineWith(tickedNodes, colorOverrides.signal, previewOverride.signal, userPalette)
-      .map { (query, ticked, overrides, preview, palette) =>
-        val base = ColorAssigner.assign(query, ticked, overrides, aquaPalette = palette)
+      .combineWith(checkedNodes, colorOverrides.signal, previewOverride.signal, userPalette)
+      .map { (query, checked, overrides, preview, palette) =>
+        val base = ColorAssigner.assign(query, checked, overrides, aquaPalette = palette)
         preview match
           case Some((nid, hex)) if base.contains(nid) => base.updated(nid, hex)
           case _                                      => base
@@ -205,12 +205,12 @@ final class LECChartState(
       .combineWith(visibleCurves, nodeColorMap, origin)
       .map { (drawnState, visible, colorMap, o) =>
         // Short-circuit to Idle when no node is visible.
-        // Without this guard, unticking the last node causes a transient
+        // Without this guard, unchecking the last node's box causes a transient
         // Loaded(emptySpec) emission (curveCache still holds stale data)
         // before the fetch subscription resets curveCache to Idle. That
         // transient causes LECChartView to mount a new Vega container which
         // immediately gets replaced — leaving a stale EmbedResult that breaks
-        // the next tick.
+        // the next checked box.
         if visible.isEmpty then LoadState.Idle
         else drawnState.map { curves =>
           LECSpecBuilder.build(
@@ -227,7 +227,7 @@ final class LECChartState(
 
   private val capReachedBus: EventBus[Unit] = new EventBus[Unit]
 
-  /** Emits when a tick is refused because `MaxTickedNodes` nodes already hold
+  /** Emits when a checked box is refused because `MaxCheckedNodes` nodes already hold
     * one. The view that took the click shows the notice beside the tree. */
   val selectionCapReached: EventStream[Unit] = capReachedBus.events
 
@@ -236,9 +236,9 @@ final class LECChartState(
     * beforehand would undo an edit queued ahead of it.
     *
     * {{{
-    * // in one transaction, on a grid holding column A with a tick
+    * // in one transaction, on a grid holding column A with a checked box
     * change(_ => CurveGrid.empty)   // queued first
-    * change(_.withoutTicks)         // runs on the empty grid: the result is empty
+    * change(_.withNoneChecked)         // runs on the empty grid: the result is empty
     * }}}
     *
     * `Var.update` emits even when the grid is unchanged, so what is derived
@@ -246,15 +246,15 @@ final class LECChartState(
   private def change(next: CurveGrid => CurveGrid): Unit =
     gridVar.update(next)
 
-  /** Tick or untick one cell. A tick the limit refuses leaves the grid as it
+  /** Check or uncheck one cell's box. A checked box the limit refuses leaves the grid as it
     * is and emits on `selectionCapReached`. The refusal is decided on the
     * grid read now, because the notice answers the click that asked. */
-  def setTick(column: GridColumn, node: NodeId, on: Boolean): Unit =
-    val cap = LECChartState.MaxTickedNodes
-    (on, gridVar.now().tick(column, node, cap)) match
-      case (true, Some(_)) => change(grid => grid.tick(column, node, cap).getOrElse(grid))
+  def setChecked(column: GridColumn, node: NodeId, on: Boolean): Unit =
+    val cap = LECChartState.MaxCheckedNodes
+    (on, gridVar.now().check(column, node, cap)) match
+      case (true, Some(_)) => change(grid => grid.check(column, node, cap).getOrElse(grid))
       case (true, None)    => capReachedBus.emit(())
-      case (false, _)      => change(_.untick(column, node))
+      case (false, _)      => change(_.uncheck(column, node))
 
   /** Add the next free user column. Does nothing when all are held. */
   def addColumn(): Unit =
@@ -278,7 +278,7 @@ final class LECChartState(
   def setGrid(grid: CurveGrid): Unit =
     change(_ => grid)
 
-  /** Take `source`'s columns, selections and ticks, keeping this grid's own
+  /** Take `source`'s columns, selections and checked boxes, keeping this grid's own
     * hidden marks. For a card that mirrors another. */
   def follow(source: CurveGrid): Unit =
     change(_.following(source))
@@ -318,10 +318,10 @@ final class LECChartState(
       case Some(_) => previewOverride.set(None)
       case None    => ()
 
-  /** Reset chart state for a reload of the tree: the ticks go and the columns
+  /** Reset chart state for a reload of the tree: the checked boxes go and the columns
     * stay. Also supersedes an in-flight curve fetch, if one was still running. */
   def reset(): Unit =
-    change(_.withoutTicks)
+    change(_.withNoneChecked)
     satisfyingNodeIds.set(Set.empty)
     clearCurves()
     colorOverrides.set(Map.empty)
@@ -366,8 +366,8 @@ final class LECChartState(
       case _ => () // No workspace or tree selected — nothing to do
 
 object LECChartState:
-  /** The most nodes a card may hold a tick for, chosen by this project. */
-  val MaxTickedNodes: Int = 13
+  /** The most nodes a card may hold a checked box for, chosen by this project. */
+  val MaxCheckedNodes: Int = 13
 
   /** The mitigations of a loaded tree, or none while it is not loaded. */
   private def heldBy(tree: LoadState[RiskTree]): Option[Set[MitigationId]] = tree match
@@ -460,7 +460,7 @@ object LECChartState:
     perColumn.groupMap(_._1)(_._2)
 
   /** Pure derivation extracted from `droppedSelections` so it's testable
-    * without a Laminar harness: ticked nodes that no valuation of the loaded
+    * without a Laminar harness: checked nodes that no valuation of the loaded
     * answer holds a curve for. Every node present at the revision has a curve
     * in each valuation naming it, so a node in none is absent there.
     * Non-loaded cache → empty (nothing charted yet, nothing dropped). */

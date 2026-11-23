@@ -874,8 +874,8 @@ body {
   font-style: italic;
 }
 
-/* Transient bubble pulsed when a tick is refused because the limit of ticked
-   nodes is reached. */
+/* Transient bubble pulsed when a checked box is refused because the limit of
+   checked nodes is reached. */
 .selection-cap-notice {
   position: absolute;
   top: var(--sp-2);

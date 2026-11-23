@@ -763,7 +763,7 @@ The **Mitigations** section lists the tree's four mitigations, one line each. A 
 
 Hover over a line to see its predicate, the text that says which nodes the mitigation reaches. A `⚠` mark on a line means the predicate matched no node in this version of the tree. A `stale` badge marks an absolute statement whose leaf has changed since the statement was written.
 
-A line has no box under **Inherent**, because that column applies nothing. Its box under **Residual** is ticked and cannot be changed, because that column applies everything. Under a column of your own, the box switches the mitigation on everywhere in its scope.
+A line has no box under **Inherent**, because that column applies nothing. Its box under **Residual** is checked and cannot be changed, because that column applies everything. Under a column of your own, the box switches the mitigation on everywhere in its scope.
 
 **Check:** the four lines are `MFA and awareness training`, `Cyber insurance`, `Fraud monitoring` and `Regulatory Fine after remediation`. None carries `⚠` or `stale`. Switch **Scenario** to `main`, and the **Mitigations** section has no lines. Switch back to `with-controls`.
 
@@ -777,35 +777,35 @@ Under each node a mitigation is scoped at, the card adds one row per mitigation,
 
 ### Put curves on the chart
 
-A box in a node's row draws that node's curve under the column's selection. Tick `Enterprise` and `Cyber` under **Inherent**.
+A box in a node's row draws that node's curve under the column's selection. Check `Enterprise` and `Cyber` under **Inherent**.
 
 A node keeps one colour in every column. The column is told by the marker shape on the curve, which the column's title shows: a circle for **Inherent**, an upward triangle for **Residual**. In the legend, a curve outside the **Inherent** column has the column's name after the node's, as in `Enterprise (Residual)`.
 
-A card draws curves for at most 13 nodes. A node ticked in several columns counts once.
+A card draws curves for at most 13 nodes. A node checked in several columns counts once.
 
 **Check:** each of the two nodes has one curve, with circle markers.
 
 ### Compare selections side by side
 
-Tick `Enterprise` under **Residual**. A second `Enterprise` curve appears in the same colour, with triangle markers. It lies below the inherent curve. A lower curve means a smaller chance of each loss.
+Check `Enterprise` under **Residual**. A second `Enterprise` curve appears in the same colour, with triangle markers. It lies below the inherent curve. A lower curve means a smaller chance of each loss.
 
-Now ask what one mitigation is worth by itself. Click `+` to add column `A`. In the **Mitigations** section, tick `MFA and awareness training` under `A`. Nothing is drawn yet, because a mitigation's box changes the column's selection and draws nothing. Tick `Enterprise` under `A`. A third `Enterprise` curve appears, with square markers, between the other two.
+Now ask what one mitigation is worth by itself. Click `+` to add column `A`. In the **Mitigations** section, check `MFA and awareness training` under `A`. Nothing is drawn yet, because a mitigation's box changes the column's selection and draws nothing. Check `Enterprise` under `A`. A third `Enterprise` curve appears, with square markers, between the other two.
 
-Add column `B`, tick `Cyber insurance` under it in the **Mitigations** section, and tick `Cyber` under `B`. The `Cyber (B)` curve lies below `Cyber`, because the insurance pays part of every Cyber loss above the 250 thousand deductible.
+Add column `B`, check `Cyber insurance` under it in the **Mitigations** section, and check `Cyber` under `B`. The `Cyber (B)` curve lies below `Cyber`, because the insurance pays part of every Cyber loss above the 250 thousand deductible.
 
-Click a column's title to hide its curves, and click it again to show them. The `×` beside a title removes a column of your own, with its ticks.
+Click a column's title to hide its curves, and click it again to show them. The `×` beside a title removes a column of your own, with its checked boxes.
 
 **Check:** the three `Enterprise` curves are in the order inherent, `A`, residual from the top. Step 8 printed the same comparison as numbers.
 
 ### Apply a mitigation at one node only
 
-In the row `MFA and awareness training` under `Data Breach`, untick the box under `A`. Do the same in the row under `Phishing`. Column `A` now applies the mitigation at `Ransomware` alone. The box on the mitigation's line in the **Mitigations** section shows a dash under `A`, the browser's mark for a box that is neither on nor off, because the mitigation is applied at part of its scope.
+In the row `MFA and awareness training` under `Data Breach`, uncheck the box under `A`. Do the same in the row under `Phishing`. Column `A` now applies the mitigation at `Ransomware` alone. The box on the mitigation's line in the **Mitigations** section shows a dash under `A`, the browser's mark for a box that is neither on nor off, because the mitigation is applied at part of its scope.
 
 This is the browser's form of the `NodesOnly` scope of step 8.
 
 **Check:** the `Enterprise (A)` curve lies closer to the inherent curve than it did with the mitigation applied at all three leaves.
 
-Tick the dashed box to apply the mitigation across its whole scope again.
+Check the dashed box to apply the mitigation across its whole scope again.
 
 ### Go back in the history
 
@@ -813,7 +813,7 @@ Under the two selects, the card has a row of stops, one per commit on the branch
 
 On `with-controls` there are seven stops. The first three are the commits made on `main` before the fork. The four after them are the scenario's own commits, step 6 to step 10.
 
-Column `B` applies `Cyber insurance`. Click the third stop. The tree at that commit has no mitigations, so the **Mitigations** section has no lines. The columns and the ticked nodes stay. A notice over the chart says how many of the columns' mitigations are not present at this point in time. Click the sixth stop, which is the re-estimate of step 10. `Regulatory Fine after remediation` carries the `stale` badge there. Click the rightmost stop to return to the latest version.
+Column `B` applies `Cyber insurance`. Click the third stop. The tree at that commit has no mitigations, so the **Mitigations** section has no lines. The columns and the checked nodes stay. A notice over the chart says how many of the columns' mitigations are not present at this point in time. Click the sixth stop, which is the re-estimate of step 10. `Regulatory Fine after remediation` carries the `stale` badge there. Click the rightmost stop to return to the latest version.
 
 **Check:** the badge shows at the sixth stop and not at the seventh, as step 10 reported.
 
@@ -823,7 +823,7 @@ Click **+ Compare tree** at the bottom of **Load Trees**. A second card appears.
 
 The chart now draws both cards. The toggle at the bottom of **Load Trees** chooses **Overlay**, with both cards on one chart, or **Side by side**, with one chart per card. A node that differs between the two cards carries a `✎` mark. On this tree that is `Regulatory Fine`, whose maximum loss step 10 changed on the scenario, and `Compliance` and `Enterprise` above it.
 
-The second card starts with the **Inherent** and **Residual** columns, and with the baseline's ticked nodes ticked under **Inherent**. It has no mitigation lines on `main`. Its mirror button makes the card follow the baseline card: it takes the baseline's columns and ticks, and its boxes cannot be changed while it mirrors. A column hidden on the baseline starts hidden on the card. After that, a click on a column title hides or shows that column on that card only.
+The second card starts with the **Inherent** and **Residual** columns, and with the baseline's checked nodes checked under **Inherent**. It has no mitigation lines on `main`. Its mirror button makes the card follow the baseline card: it takes the baseline's columns and checked boxes, and its boxes cannot be changed while it mirrors. A column hidden on the baseline starts hidden on the card. After that, a click on a column title hides or shows that column on that card only.
 
 **Check:** the baseline's `Enterprise (Residual)` curve lies below the `main` card's `Enterprise` curve.
 
@@ -837,7 +837,7 @@ The query pane is on the left, above the chart. Type the query of step 9 into **
 Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))
 ```
 
-Click **Run**, or press Ctrl+Enter. The answer says whether the query holds. The leaves that satisfy it are marked in the tree, and their boxes under **Inherent** are ticked, so their curves are drawn. Those boxes cannot be unticked while the query matches. Replace `"residual"` with `"inherent"` and run it again.
+Click **Run**, or press Ctrl+Enter. The answer says whether the query holds. The leaves that satisfy it are marked in the tree, and their boxes under **Inherent** are checked, so their curves are drawn. Those boxes cannot be unchecked while the query matches. Replace `"residual"` with `"inherent"` and run it again.
 
 **Check:** the two runs give the two answers step 9 printed.
 

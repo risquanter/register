@@ -17,9 +17,9 @@ object CompareStateSpec extends ZIOSpecDefault:
   private val tid2 = TreeId.fromString("01HX9ABCDE0000000000000002").toOption.get
   private val node = NodeId.fromString("01HX9ABCDE0000000000000003").toOption.get
 
-  /** A grid with one user column and `node` ticked under Inherent. */
+  /** A grid with one user column and `node` checked under Inherent. */
   private val grid: CurveGrid =
-    CurveGrid.empty.addColumn.flatMap(_.tick(GridColumn.Inherent, node, LECChartState.MaxTickedNodes)).get
+    CurveGrid.empty.addColumn.flatMap(_.check(GridColumn.Inherent, node, LECChartState.MaxCheckedNodes)).get
 
   /** A coordinate at the head. */
   private def coord(branch: BranchChoice, treeOverride: Option[TreeId]): SlotCoordinate =

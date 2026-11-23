@@ -200,20 +200,20 @@ Labels MTR-D-1 to MTR-D-5 are not in use.
   residual, or a map from mitigation to how far it reaches. The reach is the
   mitigation's whole resolved scope or a list of nodes.
 - **MTR-D-8.** The tree card is a grid. Rows are nodes and columns are
-  selections. A tick in a cell draws that node's curve under that column's
+  selections. A checked box in a cell draws that node's curve under that column's
   selection. Part B holds the design.
 - A node list naming a node outside a mitigation's resolved scope has no
   effect there and is not an error. A mitigation the tree does not hold fails
   the request.
 - **MTR-D-9** and **MTR-D-10** are stated in Part B.
 - **MTR-D-11.** A mirrored card follows the baseline's columns, selections and
-  ticks. It takes the baseline's hidden marks once, when Mirror is turned on,
+  checked boxes. It takes the baseline's hidden marks once, when Mirror is turned on,
   and keeps its own from then on. Part B holds the design.
 
 ### How the parts relate
 
 The grid's state is built from the request types of Part A: a column is a
-selection, and a tick is one node of one valuation.
+selection, and a checked box is one node of one valuation.
 
 ---
 
@@ -709,7 +709,7 @@ v Tree structure
 ```
 
 - **Columns.** Inherent applies nothing and has no mitigation boxes. Residual
-  applies everything, and its boxes are ticked and fixed. A user adds further
+  applies everything, and its boxes are checked and fixed. A user adds further
   columns and edits their boxes.
 - **A node row's cell** draws that node's curve under the column's selection.
 - **A mitigation line in the Mitigations section** switches the mitigation on
@@ -717,7 +717,7 @@ v Tree structure
   some nodes only.
 - **A mitigation row under a node** switches the mitigation on at that node in
   that column. It changes the selection and draws nothing.
-- **The request.** Each column with at least one ticked node cell is one
+- **The request.** Each column with at least one checked node cell is one
   valuation.
 - **The chart.** Colour stays the node's. The marker shape is the column's and
   is shown in the column header. Clicking a column title hides or shows that
@@ -726,8 +726,8 @@ v Tree structure
   click on a row draws or removes a curve.
 - **Also part of a card.** Tree, scenario and history selection; compare cards
   and the mirror; the two sections, each shown or hidden by its title; the
-  limit of 13, which counts nodes with at least one tick; the query pane, which
-  ticks the Inherent cells of the leaves it matches.
+  limit of 13, which counts nodes with at least one checked box; the query pane, which
+  checks the Inherent boxes of the leaves it matches.
 - **Built from** an HTML table, sticky header and name column, native
   checkboxes tinted by `accent-color`, the checkbox `indeterminate` state, and
   row and column hover. No JavaScript dependency is added.
@@ -747,24 +747,24 @@ v Tree structure
   one card, so a selection is no part of `SlotCoordinate`. Two cards at one
   place show the same tree version, and the later one stays out of the chart
   until its place differs.
-- **MTR-D-11 — a mirrored card follows the baseline's columns and ticks, and
+- **MTR-D-11 — a mirrored card follows the baseline's columns and checked boxes, and
   owns its hidden marks.** While Mirror is on, the card's columns, their
-  selections and its ticks are the baseline's, with the query's matches ticked
-  under Inherent, and its ticks kept to the nodes its own tree holds. Its
+  selections and its checked boxes are the baseline's, with the query's matches checked
+  under Inherent, and its checked boxes kept to the nodes its own tree holds. Its
   hidden marks are the baseline's at the moment Mirror is turned on. From then
   on a click on a column title of either card hides or shows that column on
   that card alone. A hidden mark of a column the baseline no longer holds is
   dropped.
 
   Worked example. The baseline holds Inherent and `A`, with `A` hidden, and
-  `Cyber` ticked under both.
+  `Cyber` checked under both.
 
   | Step | Baseline | Mirrored card |
   |---|---|---|
-  | Mirror is turned on | `A` hidden | columns Inherent, `A`; `Cyber` ticked under both; `A` hidden |
+  | Mirror is turned on | `A` hidden | columns Inherent, `A`; `Cyber` checked under both; `A` hidden |
   | click `A`'s title on the baseline | `A` shown | `A` hidden |
   | click `A`'s title on the mirrored card | `A` shown | `A` shown |
-  | tick `Ransomware` under Inherent on the baseline | unchanged marks | `Ransomware` ticked under Inherent; marks unchanged |
+  | check `Ransomware` under Inherent on the baseline | unchanged marks | `Ransomware` checked under Inherent; marks unchanged |
   | remove `A` on the baseline, then add a column | new `A`, shown | new `A`, shown |
 
 Two properties of the card follow from its being one table.
@@ -782,45 +782,49 @@ Two properties of the card follow from its being one table.
 
 A card's grid is one value, `CurveGrid`, held by the card's `LECChartState`. It
 is the whole of what the card charts: its columns with their selections, its
-ticks and its hidden marks.
+checked boxes and its hidden marks.
 
-Worked example, on the walkthrough's tree. The user adds column A, ticks MFA
-on its Mitigations line, and ticks `Cyber` under Inherent and under A.
+Worked example, on the walkthrough's tree. The user adds column A, checks MFA
+on its Mitigations line, and checks `Cyber` under Inherent and under A.
 
 | Step | Grid after it | Request | Chart |
 |---|---|---|---|
-| add column A | columns Inherent, Residual, A; A applies nothing | none: no node is ticked | empty |
-| tick MFA on A's Mitigations line | A applies MFA at `FullScope` | none | empty |
-| tick `Cyber` under Inherent | Inherent holds `Cyber` | one valuation: Inherent, `[Cyber]` | `Cyber`, circles |
-| tick `Cyber` under A | A holds `Cyber` | two valuations: Inherent and A's selection, each `[Cyber]` | `Cyber` twice, one colour, circles and squares |
+| add column A | columns Inherent, Residual, A; A applies nothing | none: no node is checked | empty |
+| check MFA on A's Mitigations line | A applies MFA at `FullScope` | none | empty |
+| check `Cyber` under Inherent | Inherent holds `Cyber` | one valuation: Inherent, `[Cyber]` | `Cyber`, circles |
+| check `Cyber` under A | A holds `Cyber` | two valuations: Inherent and A's selection, each `[Cyber]` | `Cyber` twice, one colour, circles and squares |
 | click A's title | A is hidden | unchanged | `Cyber`, circles |
 
 Rules the pure functions below implement:
 
-1. The query pane's matches count as ticks in the Inherent column. Such a cell
-   is shown ticked and cannot be unticked while the query matches it. They do
-   not count toward the limit of 13.
+1. The query pane's matches count as checked boxes in the Inherent column. Such a cell
+   is shown checked and cannot be unchecked while the query matches it. They do
+   not count toward the limit of 13. The limit binds the boxes a user checks. A
+   mirrored card and a copy take the baseline's query matches as checked boxes of
+   their own, so such a card may hold more than 13 checked nodes, and it draws
+   every one of them. A further check on it is refused until fewer than 13 are
+   held.
 2. A request holds one valuation per distinct selection among the columns that
-   hold a tick. Two columns whose selections are equal share one valuation,
+   hold a checked box. Two columns whose selections are equal share one valuation,
    which names the union of their nodes, because the server refuses a selection
    stated twice (Part A, rule 5). A column that applies nothing shares the
    Inherent valuation.
 3. A user column's selection is sent without the mitigations the loaded tree
-   does not hold. While the tree is not loaded and a ticked column names a
+   does not hold. While the tree is not loaded and a checked column names a
    mitigation, nothing is fetched, and the curves are read once the tree has
    loaded.
 4. A hidden column is still requested. Hiding changes what is drawn and
    nothing else, as the card's eye does.
 5. A tree switch and clearing a card's tree empty the grid. A branch switch, a
    refresh and a rewind keep the columns and their selections. The first two
-   clear the ticks, and a rewind keeps them.
+   clear the checked boxes, and a rewind keeps them.
 6. While no tree is loaded, the curves drawn are derived with the mitigations
    of the tree last loaded, so the chart does not change while a reload is in
    flight. A tree read that fails settles the card's curves as that failure.
    The chart area then shows the failure in the app's failure box, where it
    shows a failed curve read, and draws no curve.
 7. A new user column takes the first unused letter, and applies nothing.
-   Removing a column removes its selection, its ticks and its hidden mark.
+   Removing a column removes its selection, its checked boxes and its hidden mark.
 8. Every grid edit applies to the grid as it is when its write runs. Two edits
    made in one transaction therefore both take effect, in the order they were
    made. A tree switch makes two, and the grid ends empty.
@@ -873,16 +877,16 @@ carry each curve's `GridColumn`.
 **`CurveGrid`**, in `modules/app/src/main/scala/app/state/CurveGrid.scala`.
 Family search: the app's pure state values with their edits beside them, as
 `object SelectionEdit` in `modules/app/src/main/scala/app/state/SelectionEdit.scala`
-holds the edits of a selection. No existing type holds columns and ticks.
+holds the edits of a selection. No existing type holds columns and checked boxes.
 
 ```scala
 /** One card's grid: the columns the user added with the selection each
-  * states, the nodes ticked in each column, and the columns hidden from the
-  * chart. Built from `empty` by the edits below, so a tick or a hidden mark
+  * states, the nodes checked in each column, and the columns hidden from the
+  * chart. Built from `empty` by the edits below, so a checked box or a hidden mark
   * never names a user column the grid does not hold. */
 final case class CurveGrid private (
   userColumns: Map[UserColumn, MitigationSelection.Enumerated],
-  ticks:       Map[GridColumn, Set[NodeId]],
+  checked:     Map[GridColumn, Set[NodeId]],
   hidden:      Set[GridColumn]
 ):
   /** Inherent, Residual, then the user columns held, in letter order. */
@@ -891,11 +895,11 @@ final case class CurveGrid private (
   /** The selection a user column states. A column not held applies nothing. */
   def userSelection(column: UserColumn): MitigationSelection.Enumerated
 
-  def isTicked(column: GridColumn, node: NodeId): Boolean
+  def isChecked(column: GridColumn, node: NodeId): Boolean
   def isHidden(column: GridColumn): Boolean
 
-  /** Every node ticked in at least one column. The limit counts these. */
-  def tickedNodes: Set[NodeId]
+  /** Every node checked in at least one column. The limit counts these. */
+  def checkedNodes: Set[NodeId]
 
   /** The grid with the first unused letter added, applying nothing. `None`
     * when all six are held. */
@@ -910,32 +914,33 @@ final case class CurveGrid private (
     edit:   MitigationSelection.Enumerated => Validation[ValidationError, MitigationSelection.Enumerated]
   ): Validation[ValidationError, CurveGrid]
 
-  /** The grid with `node` ticked in `column`. `None` when `node` holds no
-    * tick yet and `cap` nodes already do. A column not held takes no tick. */
-  def tick(column: GridColumn, node: NodeId, cap: Int): Option[CurveGrid]
+  /** The grid with `node`'s box checked in `column`. `None` when `node` has
+    * no checked box yet and `cap` nodes already have one. A column not held
+    * takes no checked box. */
+  def check(column: GridColumn, node: NodeId, cap: Int): Option[CurveGrid]
 
-  def untick(column: GridColumn, node: NodeId): CurveGrid
+  def uncheck(column: GridColumn, node: NodeId): CurveGrid
   def toggleHidden(column: GridColumn): CurveGrid
 
-  /** The columns and their selections, with no node ticked. */
-  def withoutTicks: CurveGrid
+  /** The columns and their selections, with no node checked. */
+  def withNoneChecked: CurveGrid
 
-  /** The ticks kept to `nodes`. */
+  /** The checked boxes kept to `nodes`. */
   def restrictedTo(nodes: Set[NodeId]): CurveGrid
 
-  /** `nodes` added to the Inherent column's ticks, uncapped. */
-  def withInherentTicks(nodes: Set[NodeId]): CurveGrid
+  /** `nodes` added to the Inherent column's checked boxes, uncapped. */
+  def withInherentChecked(nodes: Set[NodeId]): CurveGrid
 
-  /** `source`'s columns, selections and ticks, with this grid's hidden marks
+  /** `source`'s columns, selections and checked boxes, with this grid's hidden marks
     * kept for the columns `source` holds (MTR-D-11). */
   def following(source: CurveGrid): CurveGrid
 
-  /** What the card asks for: each column holding a tick, with its selection
-    * and its nodes. `query` counts as ticks in the Inherent column. */
+  /** What the card asks for: each column holding a checked box, with its selection
+    * and its nodes. `query` counts as checked boxes in the Inherent column. */
   def requested(query: Set[NodeId]): Map[GridColumn, (MitigationSelection, Set[NodeId])]
 
 object CurveGrid:
-  /** Inherent and Residual, nothing ticked, nothing hidden. */
+  /** Inherent and Residual, nothing checked, nothing hidden. */
   val empty: CurveGrid
 ```
 
@@ -966,9 +971,9 @@ val requested: Signal[Map[GridColumn, (MitigationSelection, Set[NodeId])]]
 /** The curves the card draws, per node, each with its column. */
 val drawnCurves: Signal[LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]]]
 
-/** Tick or untick one cell. A tick the limit refuses leaves the grid as it
+/** Check or uncheck one cell's box. A checked box the limit refuses leaves the grid as it
   * is and emits on `selectionCapReached`. */
-def setTick(column: GridColumn, node: NodeId, on: Boolean): Unit
+def setChecked(column: GridColumn, node: NodeId, on: Boolean): Unit
 def addColumn(): Unit
 def removeColumn(column: UserColumn): Unit
 def editSelection(
@@ -980,7 +985,7 @@ def toggleHidden(column: GridColumn): Unit
 /** Replace the grid whole, for turning the mirror on and a copy's seed. */
 def setGrid(grid: CurveGrid): Unit
 
-/** Take `source`'s columns, selections and ticks, keeping this grid's own
+/** Take `source`'s columns, selections and checked boxes, keeping this grid's own
   * hidden marks. For a card that mirrors another. */
 def follow(source: CurveGrid): Unit
 
@@ -1003,8 +1008,8 @@ private[state] def currentRequest: Map[GridColumn, (MitigationSelection, Set[Nod
 ```
 
 `drawnCurves` is derived from `curveCache`, `requested`, the grid's hidden
-marks and `lastHeld`. `visibleCurves` is `grid.tickedNodes` with the query's
-matches. `reset` clears the ticks and keeps the columns. `reloadCurrentCurves`
+marks and `lastHeld`. `visibleCurves` is `grid.checkedNodes` with the query's
+matches. `reset` clears the checked boxes and keeps the columns. `reloadCurrentCurves`
 builds its request from `currentRequest` and the loaded tree's mitigations, and
 clears the cache when nothing is requested. `satisfyingNodeIds`,
 `droppedSelections`, `nodeColorMap`, `explicitColors`, `specSignal`,
@@ -1013,8 +1018,8 @@ other members.
 
 ```scala
 object LECChartState:
-  /** The most nodes a card may hold a tick for, chosen by this project. */
-  val MaxTickedNodes: Int = 13
+  /** The most nodes a card may hold a checked box for, chosen by this project. */
+  val MaxCheckedNodes: Int = 13
 
   /** Whether a column of `requested` states a selection that names a
     * mitigation, so that the request needs the tree's mitigations. */
@@ -1110,19 +1115,19 @@ private[views] def engagedSlots(
   activeAt:     Option[CommitHash]
 ): Vector[(Int, BranchChoice)]
 
-/** The grid a copied slot takes: the source's, with its ticks kept to the
+/** The grid a copied slot takes: the source's, with its checked boxes kept to the
   * nodes the slot's tree holds. */
 private[views] def copySeed(pending: CurveGrid, compareTreeNodeIds: Set[NodeId]): CurveGrid
 ```
 
-`computeSeed`'s nodes are ticked in the Inherent column, through `setTick`. The
+`computeSeed`'s nodes are checked in the Inherent column, through `setChecked`. The
 copy button's snapshot is the source's grid with the query's matches added to
 its Inherent column.
 
 The mirror is two subscriptions per slot (MTR-D-11). Both use the mirror
 source: the baseline's grid with the query's matches added to its Inherent
 column, kept by `copySeed` to the nodes of the slot's tree, or the baseline's
-grid without ticks while the slot's tree is not loaded.
+grid without checked boxes while the slot's tree is not loaded.
 
 - When Mirror is turned on, the slot's grid is set to the mirror source,
   hidden marks included.
@@ -1133,7 +1138,7 @@ Turning Mirror off leaves the slot's grid as it is.
 
 **`TreeDetailView`**, in `modules/app/src/main/scala/app/views/TreeDetailView.scala`.
 The card's body is one table. A click on a node row selects the node, and a
-row with a tick has its border in the node's curve colour. While
+row with a checked box has its border in the node's curve colour. While
 `selectionLocked` holds, every box, the add button and the remove buttons are
 disabled, and the column titles stay enabled (MTR-D-11).
 
@@ -1175,13 +1180,13 @@ private def nodeRows(
 private def mitigationRow(node: NodeId, mitigation: Mitigation, view: NodeView, depth: Int, shown: Signal[Boolean]): HtmlElement
 
 /** A node row's cell: the box that draws `node`'s curve under `column`. */
-private def tickCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement
+private def checkCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement
 
-/** A Mitigations line's cell: empty under Inherent, ticked and fixed under
+/** A Mitigations line's cell: empty under Inherent, checked and fixed under
   * Residual, and a three-state box under a user column. */
 private def wholeScopeCell(column: GridColumn, id: MitigationId, view: NodeView): HtmlElement
 
-/** A mitigation row's cell: empty under Inherent, ticked and fixed under
+/** A mitigation row's cell: empty under Inherent, checked and fixed under
   * Residual, and a box applying the mitigation at `node` under a user column. */
 private def atNodeCell(column: GridColumn, id: MitigationId, node: NodeId, scope: Set[NodeId], view: NodeView): HtmlElement
 ```
@@ -1207,11 +1212,11 @@ and `present`.
 
 **Sentences.** In `modules/app/src/main/scala/app/views/BlockedMessages.scala`,
 `selectionCapReached(cap)` gives
-`s"At most $cap nodes can be ticked. Untick a node before ticking another."`,
+`s"At most $cap nodes can have a checked box. Uncheck a box before checking another."`,
 and `def columnsFull(columns: Int): String` gives
 `s"A card holds at most $columns columns."`. In
 `modules/app/src/main/scala/app/views/NoticeMessages.scala`, `SelectionMirrored`
-is `"Ticks mirror the baseline — turn Mirror off to edit them."`, and
+is `"Checked boxes mirror the baseline — turn Mirror off to edit them."`, and
 `val MatchedByQuery: String = "Matched by the query."` is the tooltip of a
 cell rule 1 fixes.
 
@@ -1234,7 +1239,7 @@ hovered row and hovered column are tinted.
 - **ADR-037** (constants and closed sets). Compliant. The columns are two
   enums, declared beside the chart type that uses them. A marker shape is
   declared because it is Vega's name. A user column's label is its case name.
-  `MaxTickedNodes` keeps its stated origin, and the column bound is the size of
+  `MaxCheckedNodes` keeps its stated origin, and the column bound is the size of
   the enum and is written nowhere else.
 - **ADR-040** (analysis read contract). Compliant. One valuation per distinct
   selection satisfies §2, and the card reads each curve from the valuation
@@ -1264,8 +1269,8 @@ Each describes the grid.
   `examples/stage-history-slider-httpie.sh` and
   `examples/stage-compare-slots.sh`, in their printed browser steps.
 - `docs/test/TEST-PLAN-QUERY-RESULT-VISUALIZATION.md`, whose steps chart a node
-  by ticking a box. Its tests T-F1.11 and T-F1.12 test the fixed Inherent box
-  of a query-matched node and a tick under a second column.
+  by checking a box. Its tests T-F1.11 and T-F1.12 test the fixed Inherent box
+  of a query-matched node and a checked box under a second column.
 - `docs/dev/plans/PLAN-RISKTRANSFORM-INVENTORY.md`, the OD-3 entry, is the
   user's to bring to the grid.
 
@@ -1275,15 +1280,15 @@ Tests in `modules/app/src/test/scala/app/`:
 
 - `state/CurveGridSpec.scala`: `empty` holds Inherent and Residual;
   `addColumn` takes the first unused letter and gives `None` at six;
-  `removeColumn` drops the column's selection, ticks and hidden mark; `tick`
+  `removeColumn` drops the column's selection, checked boxes and hidden mark; `check`
   is refused for a fourteenth node and accepted for a second column of a
-  ticked node; a tick in a column not held changes nothing; `withoutTicks`
+  checked node; a checked box in a column not held changes nothing; `withNoneChecked`
   keeps the columns; `restrictedTo` keeps only the given nodes; `requested`
-  adds the query's matches to Inherent and leaves out a column with no tick;
-  `following` takes the source's columns, selections and ticks, keeps this
+  adds the query's matches to Inherent and leaves out a column with no checked box;
+  `following` takes the source's columns, selections and checked boxes, keeps this
   grid's hidden marks, and drops the mark of a column the source does not
   hold.
-- `state/LECChartStateSpec.scala`: a tick past the limit is refused and
+- `state/LECChartStateSpec.scala`: a checked box past the limit is refused and
   emits the notice; `requestFor` states one valuation per distinct sent
   selection, joins two columns with equal selections, joins a column applying
   nothing with Inherent, drops a mitigation not held, waits while the held set
@@ -1319,10 +1324,10 @@ tests/bats/run-suites.sh C A
 
 A check in the browser, which the user carries out on the walkthrough's data:
 every row of the two worked examples of this part gives the stated result; a
-ninth column cannot be added; a fourteenth node cannot be ticked; the header
+ninth column cannot be added; a fourteenth node cannot be checked; the header
 row and the name column stay in view while the table scrolls; a mirrored card's
 boxes are disabled and its column titles are not; a copied card shows the
-source's columns and ticks; a mitigation row starts to the right of its node
+source's columns and checked boxes; a mitigation row starts to the right of its node
 and shows the hover background.
 
 Version: PATCH on landing, because shipped frontend code changes and no

@@ -39,7 +39,7 @@ import com.risquanter.register.http.responses.{LECNodeSeries, TreeStructureRespo
   *                           of this state gets current data on a branch switch without
   *                           having to remember to wire that reload themselves.
   * @param atSignal           The commit the reads are pinned to; `None` is the head.
-  * @param userPalette        Palette family for ticked nodes, passed through to
+  * @param userPalette        Palette family for checked nodes, passed through to
   *                           `LECChartState` and read by the card for the tint
   *                           of its boxes. A signal so the family follows this
   *                           slot's own palette (`CompareSlotState.palette` /
@@ -65,10 +65,10 @@ final class TreeViewState(
   private def atAccessor(): Option[CommitHash] = atSignal.now()
 
   // A rewind (pin change) re-reads the selected tree at the new pin and
-  // re-fetches the grid's curves there, WITHOUT clearing the ticks — so the
+  // re-fetches the grid's curves there, WITHOUT clearing the checked boxes — so the
   // same curves scrub back and forth through history (nodes absent at the pin
   // drop via the `droppedSelections` notice and return on moving forward).
-  // Distinct from a branch/tree switch, which clears the ticks.
+  // Distinct from a branch/tree switch, which clears the checked boxes.
   atSignal.changes.foreach(_ => rewindReload())(using unsafeWindowOwner)
 
   // Set by a caller (DesignView) immediately before it reverts the active branch
@@ -224,7 +224,7 @@ final class TreeViewState(
 
   /** Emit only the structure fetch at the current (branch, pin) — no chart,
     * expand, or node-selection resets. Shared by `loadTreeStructure` (after
-    * its resets) and `rewindReload` (which keeps the grid's ticks). */
+    * its resets) and `rewindReload` (which keeps the grid's checked boxes). */
   private def emitStructureFetch(id: TreeId): Unit =
     keySignal.now() match
       case Some(key) =>
@@ -236,7 +236,7 @@ final class TreeViewState(
 
   /** Fetch the full tree structure for the given id, resetting UI + chart
     * state — the path of a tree switch, a branch switch and a refresh. The
-    * grid's ticks go, because the nodes they name may not be in what is
+    * grid's checked boxes go, because the nodes they name may not be in what is
     * loaded next, and its columns stay. */
   def loadTreeStructure(id: TreeId): Unit =
     expandedNodes.set(Set.empty)

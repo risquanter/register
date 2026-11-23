@@ -8,7 +8,7 @@ import app.state.{CompareTarget, CurveGrid, LECChartState, SlotCoordinate}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, NodeId, ScenarioName, TreeId}
 
 /** Pure tests for `AnalyzeView`'s comparison rules: `computeSeed` (which
-  * nodes a compare card gets ticked when its branch enters the comparison),
+  * nodes a compare card gets checked when its branch enters the comparison),
   * `copySeed` (the grid a copied card gets instead), `engagedSlots` (which
   * slots take part), and the two picker exclusion functions.
   */
@@ -110,16 +110,16 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
       )
     },
 
-    test("a copy's pending seed wins: the source's columns, with its ticks kept to the nodes the slot's tree holds, and no root fallback") {
-      val cap = LECChartState.MaxTickedNodes
+    test("a copy's pending seed wins: the source's columns, with its checked boxes kept to the nodes the slot's tree holds, and no root fallback") {
+      val cap = LECChartState.MaxCheckedNodes
       val pending = List(leaf3, leaf1, root)
-        .foldLeft(CurveGrid.empty.addColumn.get)((grid, n) => grid.tick(GridColumn.Inherent, n, cap).get)
+        .foldLeft(CurveGrid.empty.addColumn.get)((grid, n) => grid.check(GridColumn.Inherent, n, cap).get)
       val seeded = AnalyzeView.copySeed(pending, compareTreeNodeIds = Set(leaf1, leaf3, croot))
       val (_, derived) = AnalyzeView.computeSeed(Set.empty, Some(root), Set(leaf1, leaf3, croot), Some(croot))
       assertTrue(
-        seeded.tickedNodes == Set(leaf1, leaf3),
+        seeded.checkedNodes == Set(leaf1, leaf3),
         seeded.columns == pending.columns,
-        derived.toSet != seeded.tickedNodes
+        derived.toSet != seeded.checkedNodes
       )
     },
 

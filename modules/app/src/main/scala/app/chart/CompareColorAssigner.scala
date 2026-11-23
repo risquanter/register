@@ -14,7 +14,7 @@ object CompareColorAssigner:
 
   /** One branch's contribution to the Overlay chart. Each branch carries its
     * own visible set — each branch card holds its own grid, so the sides'
-    * ticks need not agree.
+    * checked boxes need not agree.
     *
     * @param slotLabel Stable series-id suffix ("active"/"s1"/"s2"…) — the
     *   side's chart identity, unique even when two sides pin the same

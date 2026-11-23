@@ -78,29 +78,29 @@ object LECChartStateSpec extends ZIOSpecDefault:
 
   def spec = suite("LECChartState")(
 
-    test("a tick past the limit is refused, leaves the grid unchanged and emits the notice") {
+    test("a check past the limit is refused, leaves the grid unchanged and emits the notice") {
       val owner = new ManualOwner
       val state = newState
       var refusals = 0
       state.selectionCapReached.foreach(_ => refusals += 1)(using owner)
-      (1 to LECChartState.MaxTickedNodes).foreach(i => state.setTick(GridColumn.Inherent, node(i), on = true))
+      (1 to LECChartState.MaxCheckedNodes).foreach(i => state.setChecked(GridColumn.Inherent, node(i), on = true))
       val full = state.grid.now()
-      state.setTick(GridColumn.Inherent, node(LECChartState.MaxTickedNodes + 1), on = true)
+      state.setChecked(GridColumn.Inherent, node(LECChartState.MaxCheckedNodes + 1), on = true)
       val afterRefusal = state.grid.now()
       owner.killSubscriptions()
       assertTrue(
-        full.tickedNodes.size == LECChartState.MaxTickedNodes,
+        full.checkedNodes.size == LECChartState.MaxCheckedNodes,
         afterRefusal == full,
         refusals == 1
       )
     },
 
-    test("setTick ticks and unticks one cell") {
+    test("setChecked checks and unchecks one cell's box") {
       val state = newState
-      state.setTick(GridColumn.Residual, n1, on = true)
-      val ticked = state.grid.now().isTicked(GridColumn.Residual, n1)
-      state.setTick(GridColumn.Residual, n1, on = false)
-      assertTrue(ticked, state.grid.now() == CurveGrid.empty)
+      state.setChecked(GridColumn.Residual, n1, on = true)
+      val wasChecked = state.grid.now().isChecked(GridColumn.Residual, n1)
+      state.setChecked(GridColumn.Residual, n1, on = false)
+      assertTrue(wasChecked, state.grid.now() == CurveGrid.empty)
     },
 
     test("setGrid replaces the whole grid, and an equal grid changes nothing that is asked for") {
@@ -109,13 +109,13 @@ object LECChartStateSpec extends ZIOSpecDefault:
       var emissions = 0
       state.requested.foreach(_ => emissions += 1)(using owner)
       val afterObserve = emissions               // the initial (empty) emission
-      val withTick = CurveGrid.empty.tick(GridColumn.Inherent, n1, LECChartState.MaxTickedNodes).get
+      val withChecked = CurveGrid.empty.check(GridColumn.Inherent, n1, LECChartState.MaxCheckedNodes).get
 
-      state.setGrid(withTick)
+      state.setGrid(withChecked)
       val afterSet = state.grid.now()
       val emissionsAfterSet = emissions
 
-      state.setGrid(withTick)                    // identical → nothing new is asked for
+      state.setGrid(withChecked)                    // identical → nothing new is asked for
       val emissionsAfterNoop = emissions
 
       state.clearGrid()                          // different → wholesale replace
@@ -124,7 +124,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       owner.killSubscriptions()
       assertTrue(
         afterObserve == 1,
-        afterSet == withTick,
+        afterSet == withChecked,
         emissionsAfterSet == afterObserve + 1,
         emissionsAfterNoop == emissionsAfterSet,
         afterClear == CurveGrid.empty
@@ -146,13 +146,13 @@ object LECChartStateSpec extends ZIOSpecDefault:
       )
     },
 
-    test("reset clears the ticks and keeps the columns") {
+    test("reset clears the checked boxes and keeps the columns") {
       val state = newState
       state.addColumn()
-      state.setTick(columnA, n1, on = true)
+      state.setChecked(columnA, n1, on = true)
       state.reset()
       assertTrue(
-        state.grid.now().tickedNodes.isEmpty,
+        state.grid.now().checkedNodes.isEmpty,
         state.grid.now().columns == List(GridColumn.Inherent, GridColumn.Residual, columnA)
       )
     },
@@ -263,7 +263,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       val owner  = new ManualOwner
       val state  = newState
       state.addColumn()
-      state.setTick(columnA, n1, on = true)
+      state.setChecked(columnA, n1, on = true)
       val treeId = Var(0)
       treeId.signal.changes.foreach(_ => state.clearGrid())(using owner)
       val select = new EventBus[Unit]
@@ -292,8 +292,8 @@ object LECChartStateSpec extends ZIOSpecDefault:
       )
       state.addColumn()
       state.editSelection(UserColumn.A, _ => Validation.succeed(selectingM))
-      state.setTick(GridColumn.Inherent, n1, on = true)
-      state.setTick(columnA, n1, on = true)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      state.setChecked(columnA, n1, on = true)
       state.curveCache.set(LoadState.Loaded(held))
       var drawn: LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] = LoadState.Idle
       state.drawnCurves.foreach(drawn = _)(using owner)
@@ -309,7 +309,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
     test("failing the curves settles them as that failure, in place of the curves held") {
       val owner = new ManualOwner
       val state = newState
-      state.setTick(GridColumn.Inherent, n1, on = true)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
       state.curveCache.set(LoadState.Loaded(held))
       var drawn: LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] = LoadState.Idle
       state.drawnCurves.foreach(drawn = _)(using owner)
@@ -323,18 +323,18 @@ object LECChartStateSpec extends ZIOSpecDefault:
       )
     },
 
-    test("several ticks made in one transaction are all kept") {
+    test("several boxes checked in one transaction are all kept") {
       val owner = new ManualOwner
       val state = newState
       val seed  = new EventBus[Unit]
       seed.events.foreach { _ =>
-        state.setTick(GridColumn.Inherent, n1, on = true)
-        state.setTick(GridColumn.Inherent, n2, on = true)
+        state.setChecked(GridColumn.Inherent, n1, on = true)
+        state.setChecked(GridColumn.Inherent, n2, on = true)
       }(using owner)
       seed.emit(())
       val after = state.grid.now()
       owner.killSubscriptions()
-      assertTrue(after.isTicked(GridColumn.Inherent, n1), after.isTicked(GridColumn.Inherent, n2))
+      assertTrue(after.isChecked(GridColumn.Inherent, n1), after.isChecked(GridColumn.Inherent, n2))
     }
   )
 

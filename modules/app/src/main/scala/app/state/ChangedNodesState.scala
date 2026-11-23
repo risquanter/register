@@ -29,7 +29,7 @@ final class ChangedNodesState(
 
   private val diffTrigger = new EventBus[Option[() => EventStream[Either[RequestFailure, ChangedNodesResponse]]]]
 
-  // Idempotency guard: callers fire on every tick of a combined signal, not
+  // Idempotency guard: callers fire on every emission of a combined signal, not
   // just on a real transition, and `Var.set` doesn't dedupe by value — an
   // unguarded write here would force `AnalyzeView`'s combined chart-spec
   // signal to recompute, tearing down and rebuilding the Vega chart for a
