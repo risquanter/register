@@ -325,25 +325,23 @@ final class LECChartState(
     * nothing is fetched: the owner calls this again once the tree arrives.
     */
   def reloadCurrentCurves(): Unit =
-    val asked = currentRequest
-    if asked.isEmpty then clearCurves()
-    else
-      (keySignal.now(), selectedTreeId.now()) match
-        case (Some(key), Some(treeId)) =>
-          LECChartState.requestFor(asked, LECChartState.heldBy(selectedTree.now())) match
-            case None => ()
-            case Some(Left(problem)) =>
-              curvesTrigger.emit(Some(() => EventStream.fromValue(Left(problem), emitOnce = true)))
-            case Some(Right(request)) =>
-              curvesTrigger.emit(Some(() =>
-                getWorkspaceLECCurvesMultiEndpoint(
-                  // omitAbsent = true: a rewound read must drop nodes that don't exist
-                  // at the pinned commit (surfaced via droppedSelections) rather
-                  // than fail the whole chart.
-                  (userIdAccessor(), key, treeId, false, request, branchAccessor(), atAccessor(), true)
-                ).map(LECChartState.curvesBySelection).toOutcomeEventStream
-              ))
-        case _ => () // No workspace or tree selected — nothing to do
+    (currentRequest, keySignal.now(), selectedTreeId.now()) match
+      case (asked, _, _) if asked.isEmpty => clearCurves()
+      case (asked, Some(key), Some(treeId)) =>
+        LECChartState.requestFor(asked, LECChartState.heldBy(selectedTree.now())) match
+          case None => ()
+          case Some(Left(problem)) =>
+            curvesTrigger.emit(Some(() => EventStream.fromValue(Left(problem), emitOnce = true)))
+          case Some(Right(request)) =>
+            curvesTrigger.emit(Some(() =>
+              getWorkspaceLECCurvesMultiEndpoint(
+                // omitAbsent = true: a rewound read must drop nodes that don't exist
+                // at the pinned commit (surfaced via droppedSelections) rather
+                // than fail the whole chart.
+                (userIdAccessor(), key, treeId, false, request, branchAccessor(), atAccessor(), true)
+              ).map(LECChartState.curvesBySelection).toOutcomeEventStream
+            ))
+      case _ => () // No workspace or tree selected — nothing to do
 
 object LECChartState:
   /** The most nodes a card may hold a tick for, chosen by this project. */

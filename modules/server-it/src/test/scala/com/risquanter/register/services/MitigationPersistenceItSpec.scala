@@ -34,8 +34,8 @@ import com.risquanter.register.testutil.TestHelpers.{safeId, nodeId, treeId, mit
   * mitigation deletes it, because a write replaces the whole subtree. A
   * mitigation written through `RiskTreeService`'s tree PUT also reads back
   * through the service: the structure read
-  * answers its resolved scope and its staleness, and a curve read under a
-  * selection naming it names it on the reading it reached.
+  * answers its resolved scope and its staleness, and a curve read whose
+  * valuation selects it names it on the curve of the node it reaches.
   *
   * Run: sbt "serverIt/testOnly *MitigationPersistenceItSpec"
   */

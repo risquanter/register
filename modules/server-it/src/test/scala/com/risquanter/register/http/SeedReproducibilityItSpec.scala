@@ -107,7 +107,7 @@ object SeedReproducibilityItSpec extends ZIOSpecDefault:
       ).build.map(_.get[SttpClientFixture.Client]).flatMap(f)
     }
 
-  private def bootstrap(client: SttpClientFixture.Client, req: RiskTreeDefinitionRequest, seedEntityId: Option[Long] = None): Task[WorkspaceBootstrapResponse] =
+  private def bootstrap(client: SttpClientFixture.Client, req: RiskTreeDefinitionRequest, seedEntityId: Option[Long]): Task[WorkspaceBootstrapResponse] =
     val u = seedEntityId match
       case Some(e) => uri"${client.baseUrl}/workspaces?seedEntityId=$e"
       case None    => uri"${client.baseUrl}/workspaces"
@@ -202,7 +202,7 @@ object SeedReproducibilityItSpec extends ZIOSpecDefault:
         def run(first: RiskTreeDefinitionRequest, second: RiskTreeDefinitionRequest): Task[Map[String, Map[String, (Vector[LECPoint], Map[QuantileLevel, Double])]]] =
           withServer { client =>
             for
-              boot    <- bootstrap(client, first)
+              boot    <- bootstrap(client, first, seedEntityId = None)
               key      = boot.workspaceKey.reveal
               added   <- addTree(client, key, second)
               tree1   <- structure(client, key, boot.tree.id.value)

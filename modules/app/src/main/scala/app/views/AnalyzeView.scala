@@ -1170,7 +1170,9 @@ object AnalyzeView:
     def applyTreeOverride(raw: String): Unit =
       slot.state.target.now() match
         case CompareTarget.Target(coord) =>
-          val over = if raw.isEmpty then None else TreeId.fromString(raw).toOption
+          val over = raw match
+            case "" => None
+            case id => TreeId.fromString(id).toOption
           slot.treeViewState.chartState.clearGrid()
           slot.state.target.set(CompareTarget.Target(coord.copy(treeOverride = over)))
         case CompareTarget.NotChosen => ()

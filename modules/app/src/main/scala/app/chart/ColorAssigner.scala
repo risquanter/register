@@ -33,7 +33,7 @@ object ColorAssigner:
     * @param userNodes     Node IDs the user ticked
     * @param overrides     Manual colour overrides (applied on top of automatic)
     * @param greenPalette  Shades for query-only nodes
-    * @param aquaPalette   Shades for user-only nodes
+    * @param aquaPalette   Shades for ticked-only nodes
     * @param purplePalette Shades for overlap nodes
     * @return Map from node ID to HexColor for every node in queryNodes ∪ userNodes
     */

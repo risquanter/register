@@ -212,9 +212,13 @@ object TreeDetailView:
       // even when the value is unchanged — an unguarded None-over-None write
       // here rippled through clearPreview into the chart-spec chain and
       // re-embedded the Vega chart (resetting its toggles) on every click.
-      onClick --> { _ => if pickerOpenFor.now().isDefined then pickerOpenFor.set(None) },
+      onClick --> { _ => pickerOpenFor.now().foreach(_ => pickerOpenFor.set(None)) },
       // The Escape key closes the picker.
-      onKeyDown --> { ev => if ev.key == EscapeKey && pickerOpenFor.now().isDefined then pickerOpenFor.set(None) },
+      onKeyDown --> { ev =>
+        (ev.key, pickerOpenFor.now()) match
+          case (EscapeKey, Some(_)) => pickerOpenFor.set(None)
+          case _                    => ()
+      },
       // Closing the picker clears its colour preview.
       pickerOpenFor.signal.changes.filter(_.isEmpty) --> { _ => state.clearPreview() },
       // A refused tick shows its notice here, beside the tree the click was

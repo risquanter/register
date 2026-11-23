@@ -263,12 +263,14 @@ final class TreeViewState(
     * state with its whole grid, which must be cleared together. No-op when
     * no tree is selected. */
   def deselectTree(): Unit =
-    if selectedTreeId.now().isDefined then
-      selectedTreeId.set(None)
-      // Resolves the pipeline to Idle and supersedes any in-flight load.
-      treeTrigger.emit(None)
-      chartState.reset()
-      chartState.clearGrid()
+    selectedTreeId.now() match
+      case Some(_) =>
+        selectedTreeId.set(None)
+        // Resolves the pipeline to Idle and supersedes any in-flight load.
+        treeTrigger.emit(None)
+        chartState.reset()
+        chartState.clearGrid()
+      case None => ()
 
   def toggleExpanded(nodeId: NodeId): Unit =
     expandedNodes.update { nodes =>

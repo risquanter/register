@@ -179,41 +179,42 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 
 ## Section 5: Manual Selection — Aqua Curves [F1]
 
-### T-F1.6 Ctrl+click adds aqua curve
+### T-F1.6 A tick adds aqua curve
 
-1. **Without** running a query first, Ctrl+click (or Cmd+click on macOS)
+1. **Without** running a query first, tick the Inherent box of
    a simulated leaf node.
 2. **Expected:** LEC chart appears with one curve in an **aqua** shade.
-3. Ctrl+click a second node.
+3. Tick the Inherent box of a second node.
 4. **Expected:** Chart now shows two aqua curves, darkness ordered by p95.
 
-### T-F1.7 Ctrl+click toggles selection off
+### T-F1.7 Unticking removes the curve
 
-1. Ctrl+click a node that is already selected (aqua ring visible).
+1. Untick the Inherent box of a node that is ticked.
 2. **Expected:** Node is deselected. Its curve is removed from the chart.
    Remaining curves recoloured (may shift shades).
 
-### T-F1.8 Hard cap at 13 user-selected nodes
+### T-F1.8 Hard cap at 13 ticked nodes
 
-1. Ctrl+click 13 different nodes (one by one).
+1. Tick the Inherent box of 13 different nodes (one by one).
 2. **Expected:** Chart shows 13 aqua curves.
-3. Ctrl+click a 14th node.
-4. **Expected:** Error banner appears with message mentioning "Maximum 13
-   user-selected curves". The 14th node is **not** added to the chart.
-5. Dismiss the error banner.
-6. Ctrl+click one of the existing 13 nodes to deselect it.
-7. Ctrl+click the previously rejected node.
+3. Tick the Inherent box of a 14th node.
+4. **Expected:** A notice beside the tree reads "At most 13 nodes can be
+   ticked. Untick a node before ticking another." The box stays unticked and
+   the 14th node is **not** added to the chart.
+5. Wait for the notice to hide by itself.
+6. Untick one of the 13 ticked nodes.
+7. Tick the Inherent box of the node refused in step 3.
 8. **Expected:** Node is now accepted. Chart shows 13 aqua curves again.
 
 ### T-F1.9 Blue ring CSS for user-selected nodes
 
-1. Ctrl+click a node.
+1. Tick a node's Inherent box.
 2. **Expected:** Node row shows the existing `node-chart-selected` blue
    ring styling (unchanged from pre-feature behaviour).
 
 | Test | Pass / Fail | Notes |
 |------|-------------|-------|
-| T-F1.6 Aqua curve on Ctrl+click | | |
+| T-F1.6 Aqua curve on a tick | | |
 | T-F1.7 Toggle off deselects | | |
 | T-F1.8 Hard cap at 13 | | |
 | T-F1.9 Blue ring CSS | | |
@@ -225,27 +226,26 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 ### T-F1.10 Query green + manual aqua coexist
 
 1. Run a query returning 3 matching nodes → green curves appear.
-2. Ctrl+click 2 **non-matching** nodes.
+2. Tick the Inherent box of 2 **non-matching** nodes.
 3. **Expected:** Chart now shows:
    - 3 green curves (query matches)
    - 2 aqua curves (manual picks)
 4. All 5 curves visible simultaneously with distinct colour families.
 
-### T-F1.11 Overlap turns purple
+### T-F1.11 A query-matched node's Inherent box is fixed
 
-1. With query results visible (green curves on chart), Ctrl+click a
-   node that **is** in the query result set.
-2. **Expected:** That node's curve changes from green to **purple**.
-3. **Expected:** The node has **both** the green background highlight
-   (query match) and the blue ring (chart-selected) in the tree.
-4. Inspect the `/lec-chart` POST body.
-5. **Expected:** The overlapping node's entry shows `"palette": "purple"`.
+1. With query results visible, look at the Inherent box of a node that
+   **is** in the query result set.
+2. **Expected:** The box is ticked and cannot be unticked.
+3. **Expected:** Its tooltip reads "Matched by the query."
 
-### T-F1.12 Deselecting overlap node restores green
+### T-F1.12 A query-matched node under a second column
 
-1. Ctrl+click the purple/overlap node again to deselect it.
-2. **Expected:** Node's curve returns to **green** (still in query set).
-3. Node in tree: green highlight remains, blue ring removed.
+1. Tick the Residual box of a node in the query result set.
+2. **Expected:** A second curve for that node appears in the node's colour,
+   with triangle markers.
+3. Untick the Residual box.
+4. **Expected:** The second curve is removed. The curve under Inherent stays.
 
 ### T-F1.13 New query replaces green set, aqua persists
 
@@ -259,8 +259,8 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 | Test | Pass / Fail | Notes |
 |------|-------------|-------|
 | T-F1.10 Coexistence | | |
-| T-F1.11 Overlap → purple | | |
-| T-F1.12 Deselect overlap → green | | |
+| T-F1.11 Matched node's Inherent box fixed | | |
+| T-F1.12 Matched node under a second column | | |
 | T-F1.13 New query updates green | | |
 
 ---
@@ -275,7 +275,7 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
    - Tree auto-expands to reveal all matching nodes [F3]
    - Matching nodes have green highlight [F2]
    - LEC chart renders with green curves, correct p95 ordering [F1]
-4. Ctrl+click 2 additional non-matching nodes.
+4. Tick the Inherent box of 2 additional non-matching nodes.
 5. **Expected:** Aqua curves added to chart alongside green.
 
 ### T-ALL.2 Second query resets correctly
@@ -289,7 +289,7 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 
 ### T-ALL.3 Empty state — no query, no selections
 
-1. Open a tree without running a query or Ctrl+clicking.
+1. Open a tree without running a query or ticking a box.
 2. **Expected:** No green highlights, no auto-expansion, no chart rendering.
    Chart area shows empty/placeholder state.
 
@@ -321,16 +321,16 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 2. **Expected:** All nodes highlighted green. Up to 13 green curves on
    chart (silent truncation). Full tree expanded.
 
-### T-EDGE.4 Rapid Ctrl+click
+### T-EDGE.4 Rapid ticking
 
-1. Rapidly Ctrl+click 5 nodes in quick succession (< 500ms total).
-2. **Expected:** All 5 end up selected. Chart renders once with all 5
+1. Rapidly tick the Inherent box of 5 nodes in quick succession.
+2. **Expected:** All 5 end up ticked. Chart renders once with all 5
    aqua curves (debounce batches the request). No duplicate or missing
    curves.
 
-### T-EDGE.5 Ctrl+click on non-simulated node
+### T-EDGE.5 A tick on a non-simulated node
 
-1. Ctrl+click a node that has **not been simulated** (no LEC data).
+1. Tick the Inherent box of a node that has **not been simulated** (no LEC data).
 2. **Expected:** Node is added to selection, but the server returns
    an error or the chart renders without that curve (graceful handling).
    No crash or blank chart.
@@ -340,7 +340,7 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 | T-EDGE.1 Single match | | |
 | T-EDGE.2 Root matches | | |
 | T-EDGE.3 All nodes match | | |
-| T-EDGE.4 Rapid Ctrl+click | | |
+| T-EDGE.4 Rapid ticking | | |
 | T-EDGE.5 Non-simulated node | | |
 
 ---
@@ -349,7 +349,7 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 
 ### T-REG.1 Single-click selection unchanged
 
-1. Single-click (no Ctrl) a node.
+1. Single-click a node's name.
 2. **Expected:** Node becomes selected (highlighted per existing
    `node-selected` styling). No chart interaction triggered.
 
@@ -377,7 +377,7 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 
 ### T-P3.1 Charted nodes show solid coloured left border
 
-1. Ctrl+click 2–3 nodes to chart them.
+1. Tick the Inherent box of 2–3 nodes to chart them.
 2. Inspect the tree panel.
 3. **Expected:** Each charted node row has a **solid** left border whose
    colour matches the curve colour assigned to it in the chart legend.
@@ -386,20 +386,20 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 ### T-P3.2 Query-matched-but-not-charted nodes show dotted neutral border
 
 1. Run a query returning 4+ matching nodes.
-2. Find a matching node that is **not** charted (no Ctrl+click).
+2. Find a matching node that is **not** charted (no curve on the chart).
 3. **Expected:** That node has a **dotted** left border in `--neutral-700`
    colour — visually distinct from the solid coloured borders.
-4. Ctrl+click that node to add it to the chart.
+4. Tick that node's Residual box to add it to the chart.
 5. **Expected:** Dotted border changes to solid coloured border matching
    the newly assigned curve colour.
 
 ### T-P3.3 Border colour tracks automatic colour assignment
 
-1. Chart 3 nodes Ctrl+click.
+1. Chart 3 nodes by ticking their Inherent boxes.
 2. Note each node's border colour.
 3. **Expected:** Colours are drawn from the 8-family palette (Green, Aqua,
    Purple, Yellow, Orange, Red, Pink, Emerald), shades 200–900.
-4. DeCtrl+click one node, then chart a different node.
+4. Untick one node, then tick a different node.
 5. **Expected:** Remaining nodes keep their border colours. New node gets
    its own assigned colour.
 
@@ -474,7 +474,7 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 
 ### T-P5.1 Swatch trigger appears for charted nodes
 
-1. Chart 2+ nodes via Ctrl+click.
+1. Chart 2+ nodes by ticking their Inherent boxes.
 2. **Expected:** Each charted node row in the tree shows a small coloured
    **swatch square** icon (the colour picker trigger).
 3. **Expected:** Non-charted nodes do **not** show a swatch trigger.

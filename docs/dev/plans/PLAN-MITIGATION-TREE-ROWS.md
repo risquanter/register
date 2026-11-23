@@ -803,6 +803,11 @@ presented for approval before the glossary is edited.
 - Proposed: "A curve read or an exceedance read returns it when the request
   states the inherent selection."
 
+The types `CurveValuationRequest` and `CurveValuationResponse` use the
+glossary's word "valuation". Parts 2, 4.2 and 4.5 of the glossary were checked
+against them. A valuation on the wire is one fold under one selection, which is
+the glossary's meaning, so no wording there is stale.
+
 #### Documents this part makes stale
 
 Each is brought to the new request and answer in the implementing pass.
@@ -1400,6 +1405,14 @@ glossary describes no interface.
   describes a card's mitigation lines and the Ctrl+click gestures.
 - This plan's objective and worked example, which describe the gestures the
   grid removes.
+- `examples/stage-history-slider-curl.sh`,
+  `examples/stage-history-slider-httpie.sh` and
+  `examples/stage-compare-slots.sh`, whose printed browser steps name
+  Ctrl+click.
+- `docs/test/TEST-PLAN-QUERY-RESULT-VISUALIZATION.md`, whose steps chart a
+  node with Ctrl+click. Its tests T-F1.11 and T-F1.12 charted a query-matched
+  node by hand, which rule 1 of this part ends, so they now test the fixed
+  Inherent box and a second column.
 - `docs/dev/plans/PLAN-RISKTRANSFORM-INVENTORY.md`, the OD-3 entry, whose
   display ruling the grid replaces. The user edits that file.
 
@@ -1425,6 +1438,7 @@ names the gesture), `app.css`, `SelectionEditSpec.scala` and
 - `modules/app/src/test/scala/app/state/CompareStateSpec.scala`
 - `modules/app/src/test/scala/app/chart/CompareColorAssignerSpec.scala`
 - `modules/app/src/test/scala/app/views/AnalyzeViewSeedSpec.scala`
+- `modules/app/src/test/scala/app/state/TreeHistoryStateSpec.scala`
 
 #### Verification plan
 
@@ -1452,15 +1466,24 @@ Tests changed:
   is pinned in `CurveGridSpec`.
 - `modules/app/src/test/scala/app/state/CompareStateSpec.scala`: a coordinate
   is a place; `collidesWith` reads branch, tree and pin; a copy carries the
-  source's grid as its pending seed. Three assertions are removed with what
-  they pinned: that two selections at one place are two pairs (MTR-D-10), and
-  that a copy and a removed row carry a display mode.
+  source's grid as its pending seed. The tests and assertions that pinned a
+  coordinate's selection and a card's display mode are removed with them:
+  that two selections at one place are two pairs, that `activeTab` carries a
+  selection and `collidesWith` reads it (MTR-D-10), that `setSelection`
+  writes into the coordinate, that the baseline and a comparand start on a
+  display mode, and that a copy and a removed row carry a display mode.
 - `modules/app/src/test/scala/app/state/SelectionEditSpec.scala`: the tests of
   `applyAt` and `removeAt` are removed with those functions.
 - `modules/app/src/test/scala/app/views/AnalyzeViewSeedSpec.scala`:
-  `engagedSlots` without a selection, and `copySeed` over a grid.
+  `engagedSlots` without a selection, and `copySeed` over a grid. The test
+  that a slot under another selection engages, and the assertion that
+  `excludedBranchValues` ignores a slot's selection, are removed with the
+  selection in a coordinate (MTR-D-10).
 - `modules/app/src/test/scala/app/chart/CompareColorAssignerSpec.scala`: built
   with `GridColumn`, with every assertion kept.
+- `modules/app/src/test/scala/app/state/TreeHistoryStateSpec.scala`:
+  `deriveDropped` over the cache keyed by selection, with every assertion
+  kept.
 
 Commands, each green:
 

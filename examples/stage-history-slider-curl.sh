@@ -217,7 +217,7 @@ the right. Rewinding a slot reads it at that commit (read-only, pinned banner).
    + Data Breach (no Insider Threat), curves match that older state, card locks
    read-only with a "Viewing <timestamp - hash>" banner. Slide back to head ->
    lock clears, Insider Threat returns.
-3  Dropped selection notice (H3): at head, Ctrl+click "Insider Threat" -> its
+3  Dropped selection notice (H3): at head, tick "Insider Threat" under Inherent -> its
    curve charts. Rewind the baseline to C1/C2/C3 (before it existed) -> the
    "not present at this point in time" notice appears and the curve drops.
    Slide forward past C4 -> it charts again.
