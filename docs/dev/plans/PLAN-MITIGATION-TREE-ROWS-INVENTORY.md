@@ -59,3 +59,4 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/test/scala/app/state/TreeHistoryStateSpec.scala
 - modules/app/src/main/scala/app/state/ChangedNodesState.scala
 - modules/app/src/main/scala/app/state/TreeHistoryState.scala
+- modules/app/src/main/scala/app/state/AnalyzeQueryState.scala

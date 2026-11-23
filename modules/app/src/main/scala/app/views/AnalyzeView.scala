@@ -315,9 +315,12 @@ object AnalyzeView:
           header = renderBaselineHead(
             treeViewState, scenarioState, appConfigState, compareState,
             baselineHistoryState,
-            // No-op for slots not holding a tree (a slot's selectedTreeId is
-            // cleared whenever its row is torn down), so it's safe to pass ungated.
-            onRefreshExtra = () => compareSlots.foreach(_.treeViewState.refreshSelectedTree())
+            // The slot refresh is a no-op for slots not holding a tree (a slot's
+            // selectedTreeId is cleared whenever its row is torn down), so it's safe
+            // to pass ungated. The last query runs again against the reloaded tree.
+            onRefreshExtra = () =>
+              compareSlots.foreach(_.treeViewState.refreshSelectedTree())
+              queryState.reloadResult()
           ),
           // The override link edits the head of the active branch, so it is
           // offered only while the baseline shows the head; the body is built
@@ -415,6 +418,9 @@ object AnalyzeView:
       // so a stale query's matched nodes can't leak into the newly
       // selected tree's chart / Compare curve fetch.
       treeViewState.selectedTreeId.signal.changes --> { _ => queryState.resetResult() },
+      // A branch switch reads the same tree on the other branch, and the last
+      // query runs again there.
+      scenarioState.activeBranch.signal.changes --> { _ => queryState.reloadResult() },
       // A tree switch empties the baseline's grid: the other tree holds other
       // nodes and other mitigations. A slot following the active tree switched
       // tree with it, and is emptied the same way. A rewind keeps every grid.

@@ -67,7 +67,10 @@ final class AnalyzeQueryState(
         val request = QueryRequest(query)
         QueryRequest.resolve(request).map(parsed => (request, parsed)).left.map(FieldProblem.Query(_))
 
-  /** Run the parser against the current input and update parseResult. */
+  /** Run the parser against the current input and update parseResult. The
+    * input is read as it is when this is called: from the blur and run
+    * handlers, and after the keystroke debounce, whose emission is the text
+    * typed last. */
   def validateNow(): Unit =
     val text = queryInput.now()
     parseResult.set(
@@ -91,12 +94,12 @@ final class AnalyzeQueryState(
 
   // ── Server-side evaluation result ─────────────────────────────
   //
-  // `queryResult`/`queryServerError` stay public `Var`s — every existing
-  // reader (`AnalyzeView`'s `.signal` bindings) is unaffected — but neither
-  // is written directly by `executeQuery`/`resetResult` any more. Both are
-  // driven from one place: `outcome`, an `EventStream[QueryOutcome]` built
-  // with `flatMapSwitch` over `triggerBus`. Each new trigger (a fresh
-  // `executeQuery()` call, or a `resetResult()`) makes `flatMapSwitch` drop
+  // `queryResult`/`queryServerError` are public `Var`s read through their
+  // `.signal`, and neither is written by `executeQuery`/`resetResult`/
+  // `reloadResult`. Both are driven from one place: `outcome`, an
+  // `EventStream[Outcome]` built with `flatMapSwitch` over the triggers. Each
+  // new trigger (an `executeQuery()` or `reloadResult()` call, or a
+  // `resetResult()`) makes `flatMapSwitch` drop
   // its subscription to whatever the *previous* trigger's request stream was
   // still doing — a response for a superseded query can therefore never
   // land after a newer one has already started, regardless of which
@@ -160,6 +163,24 @@ final class AnalyzeQueryState(
 
   private val triggerBus: EventBus[Trigger] = new EventBus[Trigger]
 
+  private val reloadBus: EventBus[Unit] = new EventBus[Unit]
+
+  /** The request of the last run, until a reset clears it. */
+  private val lastRequest: Signal[Option[QueryRequest]] =
+    triggerBus.events.scanLeft(Option.empty[QueryRequest]) {
+      case (_, Trigger.Run(_, _, request, _)) => Some(request)
+      case (_, Trigger.Reset)                 => None
+    }
+
+  /** The last run's request again, for the workspace and tree selected when
+    * the reload fires. `branchAccessor` reads the active branch's Var, which is
+    * written before its change event reaches a reload, so a branch switch sends
+    * the new branch. */
+  private val reloads: EventStream[Trigger] =
+    reloadBus.events
+      .withCurrentValueOf(lastRequest, keySignal, selectedTreeId)
+      .collect { case (Some(request), Some(key), Some(treeId)) => Trigger.Run(key, treeId, request, branchAccessor()) }
+
   // Built on the shared `requestPipeline` (see ZJS) — the same
   // "one request, or reset, supersedes whatever the previous one was still
   // doing" skeleton `ChangedNodesState` and `ScenarioListState` use via
@@ -168,7 +189,7 @@ final class AnalyzeQueryState(
   // which the plain `LoadState` specialization can't carry.
   private val outcome: EventStream[Outcome] =
     requestPipeline[Either[RequestFailure, QueryResponse], Outcome](
-      triggerBus.events.map {
+      EventStream.merge(triggerBus.events, reloads).map {
         case Trigger.Reset => None
         case Trigger.Run(key, treeId, request, branch) =>
           Some(() => queryWorkspaceTreeEndpoint((userIdAccessor(), key, treeId, request, branch)).toOutcomeEventStream)
@@ -225,6 +246,11 @@ final class AnalyzeQueryState(
     */
   def resetResult(): Unit =
     triggerBus.emit(Trigger.Reset)
+
+  /** Send the last run's query again, against the tree as it is stored now.
+    * No-op when no query has run since the last reset. Call this when the
+    * selected tree is read again without changing: a refresh or a branch switch. */
+  def reloadResult(): Unit = reloadBus.emit(())
 
   /** Fire a query against the backend.
     *
