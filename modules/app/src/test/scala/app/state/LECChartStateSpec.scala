@@ -9,8 +9,13 @@ import io.github.iltotore.iron.*
 
 import app.chart.{GridColumn, PaletteData, UserColumn}
 import app.core.LocalProblem
-import com.risquanter.register.domain.data.{LECNodeCurve, MitigationSelection, RiskTree, ScopeRestriction}
+import com.risquanter.register.domain.data.{
+  LECNodeCurve, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
+  RelativeLikelihood, RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeRestriction, TargetingPredicate
+}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, Probability, SafeName, TreeId, WorkspaceKeySecret}
+import com.risquanter.register.domain.errors.ErrorSubject
+import com.risquanter.register.testutil.TestHelpers.{lognormalShape, retentionFactor, unsafeGet}
 import com.risquanter.register.http.requests.LECCurvesMultiRequest
 import com.risquanter.register.http.responses.{CurveValuationResponse, LECCurvesResponse, LECNodeSeries}
 
@@ -98,11 +103,11 @@ object LECChartStateSpec extends ZIOSpecDefault:
       assertTrue(ticked, state.grid.now() == CurveGrid.empty)
     },
 
-    test("setGrid replaces the whole grid and skips a no-op write") {
+    test("setGrid replaces the whole grid, and an equal grid changes nothing that is asked for") {
       val owner = new ManualOwner
       val state = newState
       var emissions = 0
-      state.grid.foreach(_ => emissions += 1)(using owner)
+      state.requested.foreach(_ => emissions += 1)(using owner)
       val afterObserve = emissions               // the initial (empty) emission
       val withTick = CurveGrid.empty.tick(GridColumn.Inherent, n1, LECChartState.MaxTickedNodes).get
 
@@ -110,7 +115,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       val afterSet = state.grid.now()
       val emissionsAfterSet = emissions
 
-      state.setGrid(withTick)                    // identical → no write, no emission
+      state.setGrid(withTick)                    // identical → nothing new is asked for
       val emissionsAfterNoop = emissions
 
       state.clearGrid()                          // different → wholesale replace
@@ -250,5 +255,105 @@ object LECChartStateSpec extends ZIOSpecDefault:
       // Column A's selection is sent without the absent mitigation, which is Inherent.
       assertTrue(LECChartState.drawn(asked, hidden = Set.empty, Set.empty, held).get(n1) ==
         Some(List(GridColumn.Inherent -> inherentAtN1, columnA -> inherentAtN1)))
+    },
+
+    test("a tree switch that resets the chart in the same transaction empties the grid") {
+      // `TreeViewState.selectTree` sets the tree id and resets the chart in one
+      // transaction, and `AnalyzeView` empties the grid when the id changes.
+      val owner  = new ManualOwner
+      val state  = newState
+      state.addColumn()
+      state.setTick(columnA, n1, on = true)
+      val treeId = Var(0)
+      treeId.signal.changes.foreach(_ => state.clearGrid())(using owner)
+      val select = new EventBus[Unit]
+      select.events.foreach { _ =>
+        treeId.set(1)
+        state.reset()
+      }(using owner)
+      select.emit(())
+      val after = state.grid.now()
+      owner.killSubscriptions()
+      assertTrue(after == CurveGrid.empty)
+    },
+
+    test("a failed tree read keeps the mitigations of the tree last loaded for the curves drawn") {
+      val owner = new ManualOwner
+      val tree  = Var[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM))
+      val state = new LECChartState(
+        keySignal      = Val(Option.empty[WorkspaceKeySecret]),
+        selectedTreeId = Val(Option.empty[TreeId]),
+        selectedTree   = tree.signal,
+        userIdAccessor = () => None,
+        branchAccessor = () => BranchChoice.Main,
+        atAccessor     = () => Option.empty[CommitHash],
+        userPalette    = Val(PaletteData.Aqua),
+        origin         = Val(None)
+      )
+      state.addColumn()
+      state.editSelection(UserColumn.A, _ => Validation.succeed(selectingM))
+      state.setTick(GridColumn.Inherent, n1, on = true)
+      state.setTick(columnA, n1, on = true)
+      state.curveCache.set(LoadState.Loaded(held))
+      var drawn: LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] = LoadState.Idle
+      state.drawnCurves.foreach(drawn = _)(using owner)
+      val beforeFailure = drawn
+      tree.set(LoadState.Failed(LocalProblem.NoActiveWorkspace))
+      val afterFailure = drawn
+      owner.killSubscriptions()
+      val expected: LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] =
+        LoadState.Loaded(Map(n1 -> List(GridColumn.Inherent -> inherentAtN1, columnA -> mitigatedAtN1)))
+      assertTrue(beforeFailure == expected, afterFailure == expected)
+    },
+
+    test("failing the curves settles them as that failure, in place of the curves held") {
+      val owner = new ManualOwner
+      val state = newState
+      state.setTick(GridColumn.Inherent, n1, on = true)
+      state.curveCache.set(LoadState.Loaded(held))
+      var drawn: LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] = LoadState.Idle
+      state.drawnCurves.foreach(drawn = _)(using owner)
+      val before = drawn
+      state.failCurves(LocalProblem.NoActiveWorkspace)
+      val after = drawn
+      owner.killSubscriptions()
+      assertTrue(
+        before == LoadState.Loaded(Map(n1 -> List(GridColumn.Inherent -> inherentAtN1))),
+        after == LoadState.Failed(LocalProblem.NoActiveWorkspace)
+      )
+    },
+
+    test("several ticks made in one transaction are all kept") {
+      val owner = new ManualOwner
+      val state = newState
+      val seed  = new EventBus[Unit]
+      seed.events.foreach { _ =>
+        state.setTick(GridColumn.Inherent, n1, on = true)
+        state.setTick(GridColumn.Inherent, n2, on = true)
+      }(using owner)
+      seed.emit(())
+      val after = state.grid.now()
+      owner.killSubscriptions()
+      assertTrue(after.isTicked(GridColumn.Inherent, n1), after.isTicked(GridColumn.Inherent, n2))
     }
   )
+
+  /** A tree holding the mitigation `selectingM` names. */
+  private val treeHoldingM: RiskTree =
+    val rootUlid = "01HX9ABCDE0000000000000031"
+    val leafUlid = "01HX9ABCDE0000000000000032"
+    val rootId   = NodeId.fromString(rootUlid).toOption.get
+    val root = unsafeGet(RiskPortfolio.createFromStrings(subject = ErrorSubject.Request,
+      id = rootUlid, name = "Root", childIds = Vector(leafUlid), parentId = None), "root")
+    val leaf = unsafeGet(RiskLeaf.create(subject = ErrorSubject.Request,
+      id = leafUlid, name = "Leaf", probability = 0.3, shape = lognormalShape(1000L, 5000L),
+      parentId = Some(rootId), seedVarId = 1L), "leaf")
+    val m = unsafeGet(Mitigation.create(
+      mitigation,
+      SafeName.fromString("M").toOption.get,
+      MitigationTarget.Predicate(unsafeGet(TargetingPredicate.create("leaf(x)", ErrorSubject.Request), "target")),
+      MitigationSpec.LeafRelative(RelativeLikelihood.Scale(retentionFactor(0.5)), RelativeSeverity.Keep),
+      MitigationPrecedence(0)
+    ), "mitigation")
+    RiskTree.fromNodesUnsafe(TreeId.fromString("01HX9ABCDE0000000000000035").toOption.get,
+      SafeName.fromString("Tree").toOption.get, Seq(root, leaf), rootId, Some(leaf.seedVarId), mitigations = Seq(m))

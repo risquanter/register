@@ -486,11 +486,11 @@ object AnalyzeView:
       // Per slot: turning its Mirror on sets the slot's grid to the mirror
       // source, hidden marks included.
       compareSlots.map { slot =>
-        slot.state.mirror.signal.changes.filter(identity) --> { _ =>
-          slot.treeViewState.chartState.setGrid(
-            mirrorSource(treeViewState.chartState.grid.now(), treeViewState.chartState.satisfyingNodeIds.now(),
-              slot.treeViewState.selectedTree.now()))
-        }
+        slot.state.mirror.signal.changes.filter(identity)
+          .withCurrentValueOf(treeViewState.chartState.grid, treeViewState.chartState.satisfyingNodeIds.signal,
+            slot.treeViewState.selectedTree) --> { (_, baselineGrid, query, slotTree) =>
+            slot.treeViewState.chartState.setGrid(mirrorSource(baselineGrid, query, slotTree))
+          }
       },
       // Per slot: while its Mirror is on, a change of the baseline's grid, of
       // the query's matches or of the slot's tree makes the slot's grid follow
@@ -499,10 +499,10 @@ object AnalyzeView:
       compareSlots.map { slot =>
         treeViewState.chartState.grid
           .combineWith(treeViewState.chartState.satisfyingNodeIds.signal, slot.treeViewState.selectedTree)
-          .changes.filter(_ => slot.state.mirror.now()) --> { (baselineGrid, query, slotTree) =>
-            val slotChart = slot.treeViewState.chartState
-            slotChart.setGrid(slotChart.grid.now().following(mirrorSource(baselineGrid, query, slotTree)))
-          }
+          .distinct.changes
+          .withCurrentValueOf(slot.state.mirror.signal)
+          .collect { case (baselineGrid, query, slotTree, true) => mirrorSource(baselineGrid, query, slotTree) } -->
+          { source => slot.treeViewState.chartState.follow(source) }
       },
       // ── Query input panel ───────────────────────────────────────
       div(
@@ -1110,9 +1110,10 @@ object AnalyzeView:
     * always clears the ticks first, and preserved or deliberately removed
     * ticks are respected. A copy's pending seed wins over the derived seed and
     * is cleared once used, keeping only the ticks the slot's tree holds. A
-    * mirroring row is skipped: its grid is driven by the baseline sync, which
-    * supersedes entry seeding (and must not tick the active root on the
-    * baseline through the empty-baseline fallback). So is a slot whose
+    * mirroring row is skipped, and a pending seed it carries is dropped: its
+    * grid is driven by the baseline sync, which supersedes entry seeding (and
+    * must not tick the active root on the baseline through the empty-baseline
+    * fallback). So is a slot whose
     * coordinate equals the tab's, which charts nothing. The derived seed is
     * ticked under Inherent through `setTick`, so the limit applies; the
     * baseline read includes the active card's current ticks, so a root ticked
@@ -1128,12 +1129,14 @@ object AnalyzeView:
   ): Unit =
     val compareIds = compareTree.nodes.map(_.id).toSet
     val slotChart  = slot.treeViewState.chartState
-    (slot.state.target.now(), slot.state.pendingSeed.now()) match
-      case (CompareTarget.Target(_), Some(seed)) if slotChart.grid.now().tickedNodes.isEmpty =>
+    (slot.state.target.now(), slot.state.pendingSeed.now(), slot.state.mirror.now()) match
+      case (CompareTarget.Target(_), Some(_), true) =>
+        slot.state.pendingSeed.set(None)
+      case (CompareTarget.Target(_), Some(seed), false) if slotChart.grid.now().tickedNodes.isEmpty =>
         slot.state.pendingSeed.set(None)
         slotChart.setGrid(copySeed(seed, compareIds))
-      case (CompareTarget.Target(coord), None)
-          if !slot.state.mirror.now() && slotChart.grid.now().tickedNodes.isEmpty &&
+      case (CompareTarget.Target(coord), None, false)
+          if slotChart.grid.now().tickedNodes.isEmpty &&
              !coord.collidesWith(scenarioState.activeBranch.now(), treeViewState.selectedTreeId.now(),
                compareState.baselineAt.now()) =>
         val active = treeViewState.chartState

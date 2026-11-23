@@ -331,7 +331,7 @@ object TreeDetailView:
               case (true, _)        => List(NoticeMessages.SelectionMirrored)
               case (false, None)    => List(BlockedMessages.columnsFull(GridColumn.all.size))
               case (false, Some(_)) => Nil
-          }
+          }.distinct
         )
       )
     )
@@ -563,7 +563,7 @@ object TreeDetailView:
     * drawn from the grid, so a tick the limit refuses leaves it unticked. */
   private def tickCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement =
     val chart  = view.state.chartState
-    val ticked = chart.grid.map(_.isTicked(column, node))
+    val ticked = chart.grid.map(_.isTicked(column, node)).distinct
     val matched: Signal[Boolean] = column match
       case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node))
       case GridColumn.Residual | GridColumn.User(_) => Val(false)

@@ -140,11 +140,14 @@ final class TreeViewState(
 
   // A curve read whose columns name a mitigation waits for the tree, because
   // the request may name only the mitigations the tree holds. Once the tree is
-  // loaded the grid's curves are read.
+  // loaded the grid's curves are read. A tree read that failed fails the
+  // curves with it, so the chart shows that failure and no curve of the tree
+  // read before.
   structure.changes.foreach {
     case LoadState.Loaded(_) =>
       if LECChartState.namesMitigation(chartState.currentRequest) then chartState.reloadCurrentCurves()
-    case _ => ()
+    case LoadState.Failed(failure) => chartState.failCurves(failure)
+    case LoadState.Idle | LoadState.Loading => ()
   }(using unsafeWindowOwner)
 
   // ── UI state (uses NodeId per ADR-001 §3) ─────────────────────

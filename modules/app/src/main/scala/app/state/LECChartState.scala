@@ -171,13 +171,12 @@ final class LECChartState(
   val requested: Signal[Map[GridColumn, (MitigationSelection, Set[NodeId])]] =
     grid.combineWith(satisfyingNodeIds.signal).map((g, query) => g.requested(query)).distinct
 
-  /** The mitigations of the tree last loaded. Kept while a reload is in
-    * flight, so the curves drawn do not change until the reload settles. */
+  /** The mitigations of the tree last loaded. Kept while no tree is loaded —
+    * a reload in flight, a failed read — because the curves held were asked
+    * with them. */
   private val lastHeld: Signal[Set[MitigationId]] =
     selectedTree.scanLeft(LECChartState.heldBy(_).getOrElse(Set.empty)) { (previous, tree) =>
-      tree match
-        case LoadState.Loading => previous
-        case other             => LECChartState.heldBy(other).getOrElse(Set.empty)
+      LECChartState.heldBy(tree).getOrElse(previous)
     }
 
   /** The curves the card draws, per node, each with its column. */
@@ -185,6 +184,7 @@ final class LECChartState(
     curveCache.signal.distinct
       .combineWith(requested, grid.map(_.hidden).distinct, lastHeld)
       .map { (cache, asked, hidden, held) => cache.map(LECChartState.drawn(asked, hidden, held, _)) }
+      // lastHeld re-emits on every tree state; an equal result is not passed on.
       .distinct
 
   /** Complete Vega-Lite spec ready for `vegaEmbed`, derived reactively from
@@ -231,26 +231,37 @@ final class LECChartState(
     * one. The view that took the click shows the notice beside the tree. */
   val selectionCapReached: EventStream[Unit] = capReachedBus.events
 
-  /** Write the grid, unless it is the one held: `Var.set` emits even when the
-    * value is unchanged. */
-  private def write(next: CurveGrid): Unit =
-    if gridVar.now() != next then gridVar.set(next)
+  /** Apply `change` to the grid as it is when the write runs. A write made
+    * inside a transaction is queued, so an edit computed from the grid read
+    * beforehand would undo an edit queued ahead of it.
+    *
+    * {{{
+    * // in one transaction, on a grid holding column A with a tick
+    * change(_ => CurveGrid.empty)   // queued first
+    * change(_.withoutTicks)         // runs on the empty grid: the result is empty
+    * }}}
+    *
+    * `Var.update` emits even when the grid is unchanged, so what is derived
+    * from `grid` is `distinct`. */
+  private def change(next: CurveGrid => CurveGrid): Unit =
+    gridVar.update(next)
 
   /** Tick or untick one cell. A tick the limit refuses leaves the grid as it
-    * is and emits on `selectionCapReached`. */
+    * is and emits on `selectionCapReached`. The refusal is decided on the
+    * grid read now, because the notice answers the click that asked. */
   def setTick(column: GridColumn, node: NodeId, on: Boolean): Unit =
-    if on then
-      gridVar.now().tick(column, node, LECChartState.MaxTickedNodes) match
-        case Some(ticked) => write(ticked)
-        case None         => capReachedBus.emit(())
-    else write(gridVar.now().untick(column, node))
+    val cap = LECChartState.MaxTickedNodes
+    (on, gridVar.now().tick(column, node, cap)) match
+      case (true, Some(_)) => change(grid => grid.tick(column, node, cap).getOrElse(grid))
+      case (true, None)    => capReachedBus.emit(())
+      case (false, _)      => change(_.untick(column, node))
 
   /** Add the next free user column. Does nothing when all are held. */
   def addColumn(): Unit =
-    gridVar.now().addColumn.foreach(write)
+    change(grid => grid.addColumn.getOrElse(grid))
 
   def removeColumn(column: UserColumn): Unit =
-    write(gridVar.now().removeColumn(column))
+    change(_.removeColumn(column))
 
   /** Apply `edit` to a user column's selection. An edit its constructor
     * refuses leaves the grid as it is. */
@@ -258,18 +269,29 @@ final class LECChartState(
     column: UserColumn,
     edit:   MitigationSelection.Enumerated => Validation[ValidationError, MitigationSelection.Enumerated]
   ): Unit =
-    gridVar.now().editSelection(column, edit).toOption.foreach(write)
+    change(grid => grid.editSelection(column, edit).toOption.getOrElse(grid))
 
   def toggleHidden(column: GridColumn): Unit =
-    write(gridVar.now().toggleHidden(column))
+    change(_.toggleHidden(column))
 
-  /** Replace the grid whole, for the mirror and a copy's seed. Skips an equal one. */
+  /** Replace the grid whole, for turning the mirror on and a copy's seed. */
   def setGrid(grid: CurveGrid): Unit =
-    write(grid)
+    change(_ => grid)
+
+  /** Take `source`'s columns, selections and ticks, keeping this grid's own
+    * hidden marks. For a card that mirrors another. */
+  def follow(source: CurveGrid): Unit =
+    change(_.following(source))
 
   /** Empty the grid, for a tree switch. */
   def clearGrid(): Unit =
-    write(CurveGrid.empty)
+    change(_ => CurveGrid.empty)
+
+  /** Settle the curves as failed with `failure`, superseding an in-flight
+    * fetch. For a tree read that failed: the curves held belong to the tree
+    * read before it. */
+  def failCurves(failure: ViewFailure): Unit =
+    curvesTrigger.emit(Some(() => EventStream.fromValue(Left(failure), emitOnce = true)))
 
   // ── Actions ───────────────────────────────────────────────────
 
@@ -299,7 +321,7 @@ final class LECChartState(
   /** Reset chart state for a reload of the tree: the ticks go and the columns
     * stay. Also supersedes an in-flight curve fetch, if one was still running. */
   def reset(): Unit =
-    write(gridVar.now().withoutTicks)
+    change(_.withoutTicks)
     satisfyingNodeIds.set(Set.empty)
     clearCurves()
     colorOverrides.set(Map.empty)

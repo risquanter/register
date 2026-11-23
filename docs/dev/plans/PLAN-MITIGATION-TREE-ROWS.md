@@ -814,11 +814,16 @@ Rules the pure functions below implement:
 5. A tree switch and clearing a card's tree empty the grid. A branch switch, a
    refresh and a rewind keep the columns and their selections. The first two
    clear the ticks, and a rewind keeps them.
-6. While a tree reload is in flight, the curves drawn are derived with the
-   mitigations of the tree last loaded, so the chart does not change until the
-   reload settles.
+6. While no tree is loaded, the curves drawn are derived with the mitigations
+   of the tree last loaded, so the chart does not change while a reload is in
+   flight. A tree read that fails settles the card's curves as that failure.
+   The chart area then shows the failure in the app's failure box, where it
+   shows a failed curve read, and draws no curve.
 7. A new user column takes the first unused letter, and applies nothing.
    Removing a column removes its selection, its ticks and its hidden mark.
+8. Every grid edit applies to the grid as it is when its write runs. Two edits
+   made in one transaction therefore both take effect, in the order they were
+   made. A tree switch makes two, and the grid ends empty.
 
 #### Exact signatures
 
@@ -972,14 +977,25 @@ def editSelection(
 ): Unit
 def toggleHidden(column: GridColumn): Unit
 
-/** Replace the grid whole, for the mirror and a copy's seed. Skips an equal one. */
+/** Replace the grid whole, for turning the mirror on and a copy's seed. */
 def setGrid(grid: CurveGrid): Unit
+
+/** Take `source`'s columns, selections and ticks, keeping this grid's own
+  * hidden marks. For a card that mirrors another. */
+def follow(source: CurveGrid): Unit
 
 /** Empty the grid, for a tree switch. */
 def clearGrid(): Unit
 
-/** The mitigations of the tree last loaded. Kept while a reload is in
-  * flight, so the curves drawn do not change until the reload settles. */
+/** Settle the curves as failed with `failure`, superseding an in-flight
+  * fetch. For a tree read that failed. */
+def failCurves(failure: ViewFailure): Unit
+
+/** Apply `next` to the grid as it is when the write runs. Every edit above
+  * goes through it. */
+private def change(next: CurveGrid => CurveGrid): Unit
+
+/** The mitigations of the tree last loaded. Kept while no tree is loaded. */
 private val lastHeld: Signal[Set[MitigationId]]
 
 /** What the grid and the query ask for now. */
@@ -1111,8 +1127,7 @@ grid without ticks while the slot's tree is not loaded.
 - When Mirror is turned on, the slot's grid is set to the mirror source,
   hidden marks included.
 - While Mirror is on, a change of the baseline's grid, of the query's matches
-  or of the slot's tree sets the slot's grid to
-  `slotGrid.following(mirrorSource)`.
+  or of the slot's tree calls the slot's `follow(mirrorSource)`.
 
 Turning Mirror off leaves the slot's grid as it is.
 
