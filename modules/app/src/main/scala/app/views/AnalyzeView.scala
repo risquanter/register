@@ -5,9 +5,9 @@ import zio.NonEmptyChunk
 
 import scala.scalajs.js
 
-import app.components.{SplitPane, FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel}
+import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel}
 import app.chart.{LECSpecBuilder, ColorAssigner, CompareColorAssigner, GridColumn, PaletteData, PinnedAxes}
-import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CompareLayout, CompareState, CompareSlot, CompareSlotState, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
+import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CompareLayout, CompareState, CompareSlot, CompareSlotState, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, ScenarioName}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
@@ -16,19 +16,20 @@ import com.risquanter.register.domain.data.iron.HexColor.HexColor
   *
   * Structural wrapper that composes components into the Analyze layout:
   *
-  *   SplitPane.horizontal(75% | 25%)
-  *   ├── LEFT:  analysis-panel
-  *   │   ├── Query textarea (monospace) + Run button + parse error
-  *   │   ├── QueryResultCard (satisfied badge, proportion, matches)
-  *   │   └── LECChartView in an adaptive panel (page-level scroll)
-  *   └── RIGHT: saved-tree-panel (Load Trees)
-  *       ├── "Load Trees" title
-  *       ├── slot-card stack — one BranchCard per slot, each with its
-  *       │   (tree, branch) picker in the header and its own TreeDetailView in
-  *       │   the body: baseline first (swatch + selects + refresh + eye), then
-  *       │   one comparand card per row (swatch + selects + mirror + eye +
-  *       │   remove; ✎ markers + mirror lock in the body)
-  *       └── footer: add-tree button + sliding Overlay ⇄ Side-by-side toggle
+  *   analyze-panel (one column, page-level scroll)
+  *   ├── Query textarea (monospace) + Run button + parse error
+  *   ├── QueryResultCard (satisfied badge, proportion, matches)
+  *   ├── saved-tree-panel (Load Trees), full width
+  *   │   ├── title row: "Load Trees" + sliding Stacked ⇄ Side-by-side toggle
+  *   │   ├── slot-card stack — one BranchCard per slot, stacked or side by
+  *   │   │   side (scrolling sideways past each card's minimum width), each
+  *   │   │   with its (tree, branch) picker in the header and its own
+  *   │   │   TreeDetailView in the body: baseline first (swatch + selects +
+  *   │   │   refresh + eye), then one comparand card per row (swatch +
+  *   │   │   selects + mirror + eye + remove; ✎ markers + mirror lock in the
+  *   │   │   body)
+  *   │   └── footer: add-tree button + sliding Overlay ⇄ Side-by-side toggle
+  *   └── LECChartView in an adaptive panel
   *
   * Owns reactive subscriptions for:
   *   - Auto-expand: expands tree to reveal query-matched nodes
@@ -278,8 +279,114 @@ object AnalyzeView:
         case _                      => Map.empty
       }
 
-    val analyzeLeftPanel = div(
-      cls := "analyze-left-panel",
+    // Each slot is one self-contained card: its (tree, branch) picker in the
+    // header, its own tree view in the body — baseline first, one comparand card
+    // per tree (keyed by pool index so a card keeps its element and picker DOM as
+    // rows change). Comparand cards carry the ✎ markers and the mirror lock, and
+    // start collapsed, expanding when their tree loads. The title row switches
+    // the cards between stacked and side by side; the add-tree button and the
+    // chart layout toggle sit in the footer below the cards.
+    val savedTreePanel = div(
+      cls := "saved-tree-panel",
+      div(
+        cls := "load-trees-header",
+        h3(cls := "load-trees-title", "Load Trees"),
+        renderSlidingToggle(compareState.cardLayout.signal, CardLayout.values.toSeq, _.label, compareState.cardLayout.set)
+      ),
+      div(
+        cls := "slot-card-stack",
+        cls <-- compareState.cardLayout.signal.map {
+          case CardLayout.Stacked    => "slot-card-stack--stacked"
+          case CardLayout.SideBySide => "slot-card-stack--side-by-side"
+        },
+        BranchCard(
+          header = renderBaselineHead(
+            treeViewState, scenarioState, appConfigState, compareState,
+            baselineHistoryState,
+            // No-op for slots not holding a tree (a slot's selectedTreeId is
+            // cleared whenever its row is torn down), so it's safe to pass ungated.
+            onRefreshExtra = () => compareSlots.foreach(_.treeViewState.refreshSelectedTree())
+          ),
+          // The override link edits the head of the active branch, so it is
+          // offered only while the baseline shows the head; the body is built
+          // again when the baseline moves on or off it.
+          body = div(
+            child <-- compareState.baselineAt.signal.map(_.isEmpty).distinct.map { atHead =>
+              TreeDetailView(
+                treeViewState, queryState.satisfyingNodeIds, hoverBridge,
+                // Rewinding the baseline does NOT lock the grid — the pin is
+                // a read dimension; a checked box still draws through history.
+                pinnedAt = compareState.baselineAt.signal
+                  .combineWith(baselineHistoryState.commits)
+                  .map { (at, commits) => at.flatMap(h => commits.find(_.commitHash == h)) },
+                structure = treeViewState.structure,
+                staleAction = if atHead then
+                  MitigationPanel.StaleBadgeAction.OpensPopup(
+                    // The tree and branch as they are at the click on the
+                    // stale badge: the popup edits what the user saw.
+                    id => treeViewState.selectedTreeId.now().foreach(tree =>
+                      openOverride(scenarioState.activeBranch.now(), tree, id)),
+                    designUnsaved.map(if _ then List(BlockedMessages.DesignUnsavedWork) else Nil)
+                  )
+                else MitigationPanel.StaleBadgeAction.ReadOnly
+              ).amend(cls := "tree-detail-view--in-card")
+            }
+          ),
+          // Same as a comparand card: starts collapsed (header only), expands to
+          // host the tree when one loads.
+          initiallyOpen = false,
+          expandOn = treeViewState.selectedTree.changes
+                       .collect { case LoadState.Loaded(t) => t.id }.distinct.mapToUnit
+        ),
+        children <-- compareState.rows.signal.split(identity) { (poolIdx, _, _) =>
+          val slot = compareSlots(poolIdx)
+          BranchCard(
+            header = renderComparandHead(
+              scenarioState, slot, poolIdx, compareState,
+              otherSlots = compareSlots.map(_.state).filterNot(_ eq slot.state),
+              activeTreeId = treeViewState.selectedTreeId.signal
+            ),
+            body = TreeDetailView(
+                     slot.treeViewState,
+                     hoverBridge = slotHoverBridges(poolIdx),
+                     changedNodeIds = slotChangedNodeIds(poolIdx),
+                     // Lock only while Mirror is on. A rewound slot (at set) stays
+                     // interactive — rewind is a read dimension, not a lock.
+                     selectionLocked = slot.state.mirror.signal,
+                     pinnedAt = slot.state.atSignal
+                       .combineWith(slot.historyState.commits)
+                       .map { (at, commits) => at.flatMap(h => commits.find(_.commitHash == h)) },
+                     structure = slot.treeViewState.structure,
+                     // A comparand shows another branch or an earlier commit,
+                     // which the Design view does not edit.
+                     staleAction = MitigationPanel.StaleBadgeAction.ReadOnly
+                   ).amend(cls := "tree-detail-view--in-card"),
+            initiallyOpen = false,
+            expandOn = slot.treeViewState.selectedTree.changes
+                         .collect { case LoadState.Loaded(t) => t.id }.distinct.mapToUnit
+          )
+        }
+      ),
+      div(
+        cls := "load-trees-footer",
+        FormInputs.blockable(
+          button(
+            cls := "compare-add-btn",
+            tpe := "button",
+            "+ Compare tree",
+            onClick --> (_ => compareState.addRow())
+          ),
+          compareState.rows.signal.map { rows =>
+            if rows.size >= CompareState.ComparedSlotCount then List(BlockedMessages.compareFull(CompareState.ComparedSlotCount))
+            else Nil
+          }
+        ),
+        renderSlidingToggle(compareState.layout.signal, CompareLayout.values.toSeq, _.label, compareState.layout.set)
+      )
+    )
+
+    val analyzePanel = div(
+      cls := "analyze-panel",
       // ── Reactive subscriptions (bound to element lifecycle) ────
       // Auto-expand: reveal query-matched nodes in tree
       queryState.queryResult.signal.changes --> {
@@ -579,6 +686,8 @@ object AnalyzeView:
       ),
       // ── Query result card ───────────────────────────────────────
       QueryResultCard(queryState.queryResult.signal, nodeLookup),
+      // ── Load Trees band: one card per tree ──────────────────────
+      savedTreePanel,
       // ── LEC chart panel ─────────────────────────────────────────
       // Side-by-side with at least one visible comparand side → one chart per
       // side on shared pinned axes; every other state (Overlay, or
@@ -653,108 +762,9 @@ object AnalyzeView:
       )
     )
 
-    // Each slot is one self-contained card: its (tree, branch) picker in the
-    // header, its own tree view in the body — baseline first, one comparand card
-    // per row (keyed by pool index so a card keeps its element and picker DOM as
-    // rows change). Comparand cards carry the ✎ markers and the mirror lock, and
-    // start collapsed, expanding when their tree loads. The add-tree button and
-    // layout toggle sit in the footer below the stack.
-    val savedTreePanel = div(
-      cls := "saved-tree-panel",
-      h3(cls := "load-trees-title", "Load Trees"),
-      div(
-        cls := "slot-card-stack",
-        BranchCard(
-          header = renderBaselineHead(
-            treeViewState, scenarioState, appConfigState, compareState,
-            baselineHistoryState,
-            // No-op for slots not holding a tree (a slot's selectedTreeId is
-            // cleared whenever its row is torn down), so it's safe to pass ungated.
-            onRefreshExtra = () => compareSlots.foreach(_.treeViewState.refreshSelectedTree())
-          ),
-          // The override link edits the head of the active branch, so it is
-          // offered only while the baseline shows the head; the body is built
-          // again when the baseline moves on or off it.
-          body = div(
-            child <-- compareState.baselineAt.signal.map(_.isEmpty).distinct.map { atHead =>
-              TreeDetailView(
-                treeViewState, queryState.satisfyingNodeIds, hoverBridge,
-                // Rewinding the baseline does NOT lock the grid — the pin is
-                // a read dimension; a checked box still draws through history.
-                pinnedAt = compareState.baselineAt.signal
-                  .combineWith(baselineHistoryState.commits)
-                  .map { (at, commits) => at.flatMap(h => commits.find(_.commitHash == h)) },
-                structure = treeViewState.structure,
-                staleAction = if atHead then
-                  MitigationPanel.StaleBadgeAction.OpensPopup(
-                    id => treeViewState.selectedTreeId.now().foreach(tree =>
-                      openOverride(scenarioState.activeBranch.now(), tree, id)),
-                    designUnsaved.map(if _ then List(BlockedMessages.DesignUnsavedWork) else Nil)
-                  )
-                else MitigationPanel.StaleBadgeAction.ReadOnly
-              ).amend(cls := "tree-detail-view--in-card")
-            }
-          ),
-          // Same as a comparand card: starts collapsed (header only), expands to
-          // host the tree when one loads.
-          initiallyOpen = false,
-          expandOn = treeViewState.selectedTree.changes
-                       .collect { case LoadState.Loaded(t) => t.id }.distinct.mapToUnit
-        ),
-        children <-- compareState.rows.signal.split(identity) { (poolIdx, _, _) =>
-          val slot = compareSlots(poolIdx)
-          BranchCard(
-            header = renderComparandHead(
-              scenarioState, slot, poolIdx, compareState,
-              otherSlots = compareSlots.map(_.state).filterNot(_ eq slot.state),
-              activeTreeId = treeViewState.selectedTreeId.signal
-            ),
-            body = TreeDetailView(
-                     slot.treeViewState,
-                     hoverBridge = slotHoverBridges(poolIdx),
-                     changedNodeIds = slotChangedNodeIds(poolIdx),
-                     // Lock only while Mirror is on. A rewound slot (at set) stays
-                     // interactive — rewind is a read dimension, not a lock.
-                     selectionLocked = slot.state.mirror.signal,
-                     pinnedAt = slot.state.atSignal
-                       .combineWith(slot.historyState.commits)
-                       .map { (at, commits) => at.flatMap(h => commits.find(_.commitHash == h)) },
-                     structure = slot.treeViewState.structure,
-                     // A comparand shows another branch or an earlier commit,
-                     // which the Design view does not edit.
-                     staleAction = MitigationPanel.StaleBadgeAction.ReadOnly
-                   ).amend(cls := "tree-detail-view--in-card"),
-            initiallyOpen = false,
-            expandOn = slot.treeViewState.selectedTree.changes
-                         .collect { case LoadState.Loaded(t) => t.id }.distinct.mapToUnit
-          )
-        }
-      ),
-      div(
-        cls := "load-trees-footer",
-        FormInputs.blockable(
-          button(
-            cls := "compare-add-btn",
-            tpe := "button",
-            "+ Compare tree",
-            onClick --> (_ => compareState.addRow())
-          ),
-          compareState.rows.signal.map { rows =>
-            if rows.size >= CompareState.ComparedSlotCount then List(BlockedMessages.compareFull(CompareState.ComparedSlotCount))
-            else Nil
-          }
-        ),
-        renderLayoutToggle(compareState)
-      )
-    )
-
     div(
       cls := "analyze-view",
-      SplitPane.horizontal(
-        left = analyzeLeftPanel,
-        right = savedTreePanel,
-        leftPercent = 75
-      )
+      analyzePanel
     )
 
   /** The curves a side draws, or none while they have not loaded. */
@@ -887,7 +897,7 @@ object AnalyzeView:
             chart.grid.now().withInherentChecked(chart.satisfyingNodeIds.now())
           ))
         ),
-        renderEyeToggle(compareState.baselineHidden)
+        renderEyeToggle(compareState.baselineHidden.signal, () => compareState.baselineHidden.update(!_))
       )
     )
 
@@ -934,8 +944,8 @@ object AnalyzeView:
           slot.state.target.now().toCoordinate.map(c =>
             SideSnapshot(c, slot.treeViewState.chartState.grid.now()))
         ),
-        renderMirrorToggle(slot.state.mirror),
-        renderEyeToggle(slot.state.hidden),
+        renderMirrorToggle(slot.state.mirror.signal, () => slot.state.mirror.update(!_)),
+        renderEyeToggle(slot.state.hidden.signal, () => slot.state.hidden.update(!_)),
         button(
           cls := "slot-card-remove",
           tpe := "button",
@@ -950,56 +960,59 @@ object AnalyzeView:
     * selections and checked boxes, kept to the nodes in this row's tree, and
     * the row's boxes are disabled. The row hides and shows its own
     * columns. */
-  private def renderMirrorToggle(mirror: Var[Boolean]): HtmlElement =
+  private def renderMirrorToggle(mirror: Signal[Boolean], toggle: () => Unit): HtmlElement =
     button(
       cls := "mirror-toggle",
-      cls("mirror-toggle--on") <-- mirror.signal,
+      cls("mirror-toggle--on") <-- mirror,
       tpe := "button",
-      title <-- mirror.signal.map {
+      title <-- mirror.map {
         case true  => MirrorOnTooltip
         case false => MirrorOffTooltip
       },
       Icons.mirror("mirror-icon"),
-      onClick --> (_ => mirror.update(!_))
+      onClick --> (_ => toggle())
     )
 
   /** Eye toggle bound to a hidden flag (the baseline's or a slot's): shows the
     * open eye while charted, the struck-through eye while hidden. */
-  private def renderEyeToggle(hidden: Var[Boolean]): HtmlElement =
+  private def renderEyeToggle(hidden: Signal[Boolean], toggle: () => Unit): HtmlElement =
     button(
       cls := "eye-toggle",
-      cls("eye-toggle--hidden") <-- hidden.signal,
+      cls("eye-toggle--hidden") <-- hidden,
       tpe := "button",
-      title <-- hidden.signal.map {
+      title <-- hidden.map {
         case true  => ShowInChartTooltip
         case false => HideFromChartTooltip
       },
-      child <-- hidden.signal.map {
+      child <-- hidden.map {
         case true  => Icons.eyeOff("eye-icon")
         case false => Icons.eye("eye-icon")
       },
-      onClick --> (_ => hidden.update(!_))
+      onClick --> (_ => toggle())
     )
 
-  /** Binary Overlay ⇄ Side-by-side control — a sliding two-position toggle: both
-    * labels sit in one pill track, and the thumb slides under the active one. */
-  private def renderLayoutToggle(compareState: CompareState): HtmlElement =
+  /** A sliding toggle over a closed set: every option's label sits in one pill
+    * track, and the thumb slides under the current one. */
+  private def renderSlidingToggle[A](
+    current: Signal[A],
+    options: Seq[A],
+    label:   A => String,
+    choose:  A => Unit
+  ): HtmlElement =
     div(
       cls := "compare-layout-toggle",
       span(
         cls := "compare-layout-thumb",
-        styleAttr <-- compareState.layout.signal.map {
-          case CompareLayout.Overlay   => "transform: translateX(0%);"
-          case CompareLayout.SideBySide => "transform: translateX(100%);"
-        }
+        styleAttr <-- current.map(c =>
+          s"width: ${100.0 / options.size}%; transform: translateX(${options.indexOf(c) * 100}%);")
       ),
-      List("Overlay" -> CompareLayout.Overlay, "Side by side" -> CompareLayout.SideBySide).map { (text, l) =>
+      options.map { l =>
         button(
           cls := "compare-layout-option",
-          cls("compare-layout-option--active") <-- compareState.layout.signal.map(_ == l),
+          cls("compare-layout-option--active") <-- current.map(_ == l),
           tpe := "button",
-          text,
-          onClick --> (_ => compareState.layout.set(l))
+          label(l),
+          onClick --> (_ => choose(l))
         )
       }
     )

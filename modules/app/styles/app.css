@@ -720,13 +720,16 @@ body {
   min-width: 0;
 }
 
-.analyze-left-panel {
+/* The whole Analyze view: query, result, the Load Trees band and the chart in
+   one column that scrolls as a page. */
+.analyze-panel {
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-  overflow: visible;
+  padding: var(--sp-6);
+  overflow-y: auto;
 }
 
 .analyze-query-panel {
@@ -765,6 +768,10 @@ body {
   /* Cap for an expanded card's tree area (~10 rows); beyond it the tree scrolls
      inside the card. Tune here. */
   --slot-tree-max-h: 20rem;
+  /* Narrowest a card gets when the cards sit side by side: room for the
+     indented name column, Inherent, Residual and about two user columns.
+     Chosen here; tune here. */
+  --slot-card-min-w: 28rem;
 }
 
 .compare-branch-select,
@@ -924,8 +931,8 @@ body {
   cursor: not-allowed;
 }
 
-/* Sliding two-position Overlay ⇄ Side-by-side toggle: both labels sit in one
-   pill track and the thumb slides under the active one. */
+/* Sliding toggle (chart layout, card layout): every label sits in one pill
+   track and the thumb slides under the active one. */
 .compare-layout-toggle {
   position: relative;
   display: flex;
@@ -937,13 +944,13 @@ body {
   border-radius: var(--radius-md);
   overflow: hidden;
 }
-/* The sliding highlight — half the track wide, translated to the active side.
-   Both options are the same fixed width, so 50% lands exactly under each. */
+/* The sliding highlight — one option wide, translated under the active one.
+   Every option is the same fixed width, so the width and offset the toggle
+   sets inline land exactly under each. */
 .compare-layout-thumb {
   position: absolute;
   top: 0;
   left: 0;
-  width: 50%;
   height: 100%;
   background: var(--surface-overlay);
   border-radius: var(--radius-md);
@@ -1466,6 +1473,15 @@ body {
   .split-vertical {
     height: auto;
     min-height: 50vh;
+  }
+
+  /* A phone has no width to share: side by side falls back to stacked. */
+  .slot-card-stack--side-by-side {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .slot-card-stack--side-by-side > .slot-card {
+    min-width: 0;
   }
 }
 
@@ -2274,14 +2290,14 @@ button.summary-list-entry:hover {
 /* =============================================
    Saved Tree Panel
    ============================================= */
+/* A full-width band between the query result and the chart, as tall as its
+   cards. */
 .saved-tree-panel {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  overflow: hidden;
+  flex: 0 0 auto;
   min-width: 0;
   gap: var(--sp-4);
-  padding: var(--sp-4);
 }
 
 /* ---- Tree List View ---- */
@@ -2578,25 +2594,42 @@ button.summary-list-entry:hover {
 }
 
 /* ── Slot cards: one card per slot (picker in header, tree in body).
-   Open cards share the panel's remaining height; a collapsed card shrinks to
-   its header row. Reused for the Design view's collapsible forms. ── */
+   An open card is as tall as its tree, up to its cap; a collapsed card shrinks
+   to its header row. Reused for the Design view's collapsible forms. ── */
+.load-trees-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
 .load-trees-title {
   font-family: var(--font-mono);
   font-size: var(--text-base);
   font-weight: var(--font-weight-medium);
   color: var(--foreground);
-  margin: 0 0 var(--sp-3) 0;
+  margin: 0;
 }
 
-/* The stack fills the panel and scrolls as a whole when the cards together
-   exceed it — cards never squash or redistribute height between each other. */
+/* The stack is as tall as its cards; the page scrolls past it. Stacked, each
+   card takes the full width under the one before. */
 .slot-card-stack {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 0 0 auto;
+}
+
+/* Side by side, the cards share the width in one row, each at least
+   --slot-card-min-w wide; past that the row scrolls sideways. Each card keeps
+   its own height. */
+.slot-card-stack--side-by-side {
+  flex-direction: row;
+  align-items: flex-start;
+  overflow-x: auto;
+}
+.slot-card-stack--side-by-side > .slot-card {
+  flex: 1 1 0;
+  min-width: var(--slot-card-min-w, 28rem);
 }
 
 /* Each card sizes to its own content (collapsed = header only; expanded =

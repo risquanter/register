@@ -70,10 +70,20 @@ extension (target: CompareTarget)
 /** How multiple loaded trees are displayed. `Overlay` draws every visible
   * side's curves on one chart, coloured by branch family; `SideBySide` tiles
   * one chart per side on shared pinned axes. With no visible comparand side,
-  * both render the plain single-tree chart.
+  * both render the plain single-tree chart. `label` is the switch's text.
   */
-enum CompareLayout:
-  case Overlay, SideBySide
+enum CompareLayout(val label: String):
+  case Overlay    extends CompareLayout("Overlay")
+  case SideBySide extends CompareLayout("Side by side")
+
+/** How the tree cards sit in the Load Trees band. `Stacked` puts each card
+  * under the one before at full width; `SideBySide` puts the cards in one row
+  * that shares the width and scrolls sideways past each card's minimum width.
+  * `label` is the switch's text.
+  */
+enum CardLayout(val label: String):
+  case Stacked    extends CardLayout("Stacked")
+  case SideBySide extends CardLayout("Side by side")
 
 /** One comparand picker slot. Slot identity is stable: choosing or clearing
   * one slot never moves another slot's coordinate, so the other slot's card
@@ -177,12 +187,15 @@ object CompareState:
     (0 until poolSize).find(i => !rows.contains(i))
 
 /** Per-tab UI state for the Analyze comparison view — how loaded trees are
-  * displayed (overlay / side-by-side), which pool slots are on screen as
-  * comparand rows, and the eye state hiding a side's chart contribution. Not
-  * fetched from the server.
+  * charted (overlay / side-by-side), how their cards sit (stacked / side by
+  * side), which pool slots are on screen as comparand rows, and the eye state
+  * hiding a side's chart contribution. Not fetched from the server.
   */
 final class CompareState:
   val layout: Var[CompareLayout] = Var(CompareLayout.Overlay)
+
+  /** How the tree cards sit in the Load Trees band, independent of `layout`. */
+  val cardLayout: Var[CardLayout] = Var(CardLayout.SideBySide)
 
   /** Baseline eye state — mirrors `CompareSlotState.hidden` for row 0. */
   val baselineHidden: Var[Boolean] = Var(false)
@@ -214,8 +227,7 @@ final class CompareState:
     Signal.combineSeq(slots.map(_.hidden.signal)).map(_.toVector)
 
   def addRow(): Unit =
-    CompareState.nextFreeSlot(rows.now(), slots.size)
-      .foreach(i => rows.update(_ :+ i))
+    rows.update(rs => CompareState.nextFreeSlot(rs, slots.size).fold(rs)(rs :+ _))
 
   /** Claim the next free comparand slot and copy `source` into it: its
     * coordinate, and its grid, which the slot holds until its tree loads.
@@ -226,6 +238,8 @@ final class CompareState:
     * }}}
     */
   def copyToNextFree(source: SideSnapshot): Option[Int] =
+    // The rows as they are at the user's copy click: the slot claimed here is
+    // returned to the caller, so it is chosen from that snapshot.
     CompareState.nextFreeSlot(rows.now(), slots.size).map { i =>
       slots(i).pendingSeed.set(Some(source.grid))
       slots(i).target.set(CompareTarget.Target(source.coordinate))

@@ -196,5 +196,30 @@ object CompareStateSpec extends ZIOSpecDefault:
 
     test("MaxBranches equals the number of palette families") {
       assertTrue(CompareState.MaxBranches == PaletteData.namedFamilies.size)
+    },
+
+    test("addRow claims the lowest free slot, and changes nothing once every slot is in use") {
+      val state = new CompareState
+      state.addRow()
+      state.addRow()
+      state.removeRow(0)
+      state.addRow()
+      val reclaimed = state.rows.now()
+      (0 until CompareState.ComparedSlotCount).foreach(_ => state.addRow())
+      assertTrue(
+        reclaimed == Vector(1, 0),
+        state.rows.now().sorted == (0 until CompareState.ComparedSlotCount).toVector
+      )
+    },
+
+    test("the cards start side by side, and the card layout is independent of the chart layout") {
+      val state = new CompareState
+      val startsSideBySide = state.cardLayout.now() == CardLayout.SideBySide
+      state.cardLayout.set(CardLayout.Stacked)
+      assertTrue(
+        startsSideBySide,
+        state.cardLayout.now() == CardLayout.Stacked,
+        state.layout.now() == CompareLayout.Overlay
+      )
     }
   )
