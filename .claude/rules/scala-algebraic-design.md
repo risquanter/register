@@ -100,6 +100,14 @@ existing function's rule applied to another type generalises the existing
 function. The search compares case names and parameter lists, not only type
 names.
 
+**The job it does.** State in one sentence what the new member does, in domain
+words and without its types. Search for that job by what it would touch: the
+endpoints, `Var`s, signals and domain types it reads or writes, and the calls it
+would make. List each existing site that does the same job, with its interface.
+For each one, say whether the new member reuses it, generalises it, or differs
+from it, and how. A site that does the same job with another interface is
+reported even when it is not a duplicate.
+
 ---
 
 ## Layer A₀ — Domain primitive recognition
