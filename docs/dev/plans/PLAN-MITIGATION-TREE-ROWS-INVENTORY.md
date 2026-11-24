@@ -61,3 +61,15 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/state/TreeHistoryState.scala
 - modules/app/src/main/scala/app/state/AnalyzeQueryState.scala
 - modules/app/src/test/scala/app/state/AnalyzeQueryStateSpec.scala
+- modules/server/src/main/scala/com/risquanter/register/simulation/LossDistribution.scala
+- modules/server/src/main/scala/com/risquanter/register/simulation/LECGenerator.scala
+- modules/server/src/main/scala/com/risquanter/register/foladapter/RiskTreeKnowledgeBase.scala
+- modules/server/src/main/scala/com/risquanter/register/services/cache/CachedResultResolver.scala
+- modules/server/src/main/scala/com/risquanter/register/services/cache/CachedResultResolverLive.scala
+- modules/server/src/test/scala/com/risquanter/register/simulation/LossDistributionSpec.scala
+- modules/server/src/test/scala/com/risquanter/register/services/AggregateFreshnessAfterLeafMoveSpec.scala
+- modules/server/src/test/scala/com/risquanter/register/services/SeedStabilitySpec.scala
+- modules/server/src/test/scala/com/risquanter/register/services/QueryServiceLiveSpec.scala
+- modules/server/src/test/scala/com/risquanter/register/services/cache/CachedResultResolverSpec.scala
+- modules/server/src/test/scala/com/risquanter/register/services/cache/CacheTransparencySpec.scala
+- modules/server/src/test/scala/com/risquanter/register/simulation/ProvenanceSpec.scala

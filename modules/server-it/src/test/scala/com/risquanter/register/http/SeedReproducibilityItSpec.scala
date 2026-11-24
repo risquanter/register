@@ -71,8 +71,10 @@ object SeedReproducibilityItSpec extends ZIOSpecDefault:
   private def figures(resolver: CachedResultResolver)(tree: RiskTree, entity: SeedEntityId.SeedEntityId): IO[Failure, Map[String, Map[TrialId, Loss]]] =
     val leaves = tree.nodes.collect { case l: RiskLeaf => l }
     for
-      leafFigs <- ZIO.foreach(leaves)(l => resolver.ensureCached(tree, l.id, entity).map(r => l.name.value -> r.outcomes))
-      root     <- resolver.ensureCached(tree, tree.rootId, entity)
+      leafFigs <- ZIO.foreach(leaves)(l =>
+                    resolver.ensureCached(tree, l.id, entity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+                      .map(r => l.name.value -> r.outcomes))
+      root     <- resolver.ensureCached(tree, tree.rootId, entity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
     yield leafFigs.toMap + (RootKey -> root.outcomes)
 
   private def leafDef(name: String, parent: String): RiskLeafDefinitionRequest =

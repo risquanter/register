@@ -10,6 +10,9 @@ import com.risquanter.register.common.{FolSymbols, ValuationBasis}
 import com.risquanter.register.common.FolSymbols.{NodeFunction, QueryPredicate, QuerySort, Signatures, ValueFunction}
 import com.risquanter.register.foladapter.RiskTreeKnowledgeBase.given
 
+import io.github.iltotore.iron.refineEither
+import io.github.iltotore.iron.constraint.numeric.GreaterEqual
+
 import vql.typed.{TypeCatalog, TypeId, SymbolName, RuntimeModel, OrderedDomain, Value}
 import vql.typed.{Extract, extract}
 import vql.typed.MapDispatcher
@@ -223,7 +226,10 @@ class RiskTreeKnowledgeBase(
       SymbolName(ValueFunction.Lec.symbol) -> { args =>
         for
           id        <- args(0).extract[NodeId]
-          threshold <- args(1).extract[Long]
+          // A loss-sort value is a literal its validator bounds at zero, or a
+          // percentile, which is a stored loss, so the left case is a carrier
+          // mismatch and not a user error.
+          threshold <- args(1).extract[Long].flatMap(_.refineEither[GreaterEqual[0L]])
           sel       <- selectionOf(args(2))
           rs        <- resultsFor(sel)
           r         <- lookupResult(rs, id, ValueFunction.Lec)

@@ -14,7 +14,7 @@ import com.risquanter.register.testutil.TestHelpers.{mitigationId, nodeId, resul
 import com.risquanter.register.testutil.ConfigTestLoader.withCfg
 import com.risquanter.register.testutil.RiskResultTestSupport.{leafOf, outcomesOf}
 import java.time.Instant
-import io.github.iltotore.iron.refineUnsafe
+import io.github.iltotore.iron.{autoRefine, refineUnsafe}
 
 /** The public valuation type: the members consumers read, the layer `decorate`
   * applies, and the equality relation. The aggregate's own properties are in

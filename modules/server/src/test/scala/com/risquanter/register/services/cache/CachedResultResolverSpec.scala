@@ -136,7 +136,7 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           _ <- ZIO.succeed(assertTrue(initialCached.isEmpty))
 
           // Call ensureCached - should simulate
-          result <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          result <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
 
           // Verify result carries the requested node's identity
           _ <- ZIO.succeed(assertTrue(result.nodeId == risk1Id))
@@ -157,11 +157,11 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           cache      <- caches.forWorkspace(testEntity)
 
           // First call: simulate and cache
-          firstResult  <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          firstResult  <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           statsBefore  <- cache.stats
 
           // Second call: served from cache
-          secondResult <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          secondResult <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           statsAfter   <- cache.stats
         } yield assertTrue(
           firstResult.outcomes == secondResult.outcomes,
@@ -176,9 +176,9 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           caches     <- ZIO.service[ContentCacheRegistry]
           cache      <- caches.forWorkspace(testEntity)
 
-          risk1Result <- resolver.ensureCached(testTree, risk1Id, testEntity)
-          risk2Result <- resolver.ensureCached(testTree, risk2Id, testEntity)
-          rootResult  <- resolver.ensureCached(testTree, rootId, testEntity)
+          risk1Result <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+          risk2Result <- resolver.ensureCached(testTree, risk2Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+          rootResult  <- resolver.ensureCached(testTree, rootId, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           allTrialIds  = risk1Result.outcomes.keySet ++ risk2Result.outcomes.keySet
           stats       <- cache.stats
         } yield assertTrue(
@@ -225,12 +225,12 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           cache      <- caches.forWorkspace(testEntity)
 
           // Original content cached under its hash
-          _         <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          _         <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           origEntry <- cache.get(risk1Key)
 
           // Edited content: different key ⇒ MISS ⇒ fresh simulation
           statsBefore <- cache.stats
-          edited      <- resolver.ensureCached(editedTree, risk1Id, testEntity)
+          edited      <- resolver.ensureCached(editedTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           statsAfter  <- cache.stats
 
           // Old entry still present but unreachable from the edited tree (orphan)
@@ -274,9 +274,9 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           caches     <- ZIO.service[ContentCacheRegistry]
           cache      <- caches.forWorkspace(testEntity)
 
-          first       <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          first       <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           statsBefore <- cache.stats
-          second      <- resolver.ensureCached(otherTree, risk1Id, testEntity)
+          second      <- resolver.ensureCached(otherTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           statsAfter  <- cache.stats
         } yield assertTrue(
           // Cross-tree hit: figures identical, no second entry created
@@ -296,7 +296,7 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           cache      <- caches.forWorkspace(testEntity)
 
           // Call with multiple node IDs
-          results <- resolver.ensureCachedAll(testTree, Set(risk1Id, risk2Id), testEntity)
+          results <- resolver.ensureCachedAll(testTree, Set(risk1Id, risk2Id), testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
 
           // Verify all are now cached under their content hashes
           cached1 <- cache.get(risk1Key)
@@ -314,7 +314,7 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
       test("handles empty set") {
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          results <- resolver.ensureCachedAll(testTree, Set.empty, testEntity)
+          results <- resolver.ensureCachedAll(testTree, Set.empty, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
         } yield assertTrue(results.isEmpty)
       },
 
@@ -323,10 +323,10 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           resolver <- ZIO.service[CachedResultResolver]
 
           // Pre-cache risk1
-          _ <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          _ <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
 
           // Call with both cached and uncached
-          results <- resolver.ensureCachedAll(testTree, Set(risk1Id, risk2Id), testEntity)
+          results <- resolver.ensureCachedAll(testTree, Set(risk1Id, risk2Id), testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
 
         } yield assertTrue(
           // Verify both returned
@@ -345,7 +345,7 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           resolver   <- ZIO.service[CachedResultResolver]
           caches     <- ZIO.service[ContentCacheRegistry]
 
-          _      <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          _      <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           cacheB <- caches.forWorkspace(otherEntity)
           // Workspace B never simulated anything: same content hash, no entry
           crossHit <- cacheB.get(risk1Key)
@@ -360,7 +360,7 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
 
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          result   <- resolver.ensureCached(testTree, invalidId, testEntity).flip
+          result   <- resolver.ensureCached(testTree, invalidId, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty).flip
         } yield assertTrue(
           result == Failure.rejected(TrustZone.Service, NonEmptyChunk(ValidationError(
             ErrorLocation.nodeField(invalidId, FieldName.Id), FieldProblem.NodeNotInIndex)), Nil)
@@ -399,7 +399,7 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
 
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          result   <- resolver.ensureCached(hugeTree, hugeRootId, testEntity).flip
+          result   <- resolver.ensureCached(hugeTree, hugeRootId, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty).flip
         } yield assertTrue(
           result == Failure.rejected(TrustZone.Peer(PeerZone.Store), NonEmptyChunk(ValidationError(
             ErrorLocation.nodeField(hugeRootId, FieldName.AggregatedLoss), FieldProblem.AggregatedLossOverflow)), Nil)
@@ -416,7 +416,7 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           resolver <- ZIO.service[CachedResultResolver]
 
           // This should trigger simulation and record metrics
-          _ <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          _ <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
 
           // Telemetry is recorded through the layer this suite provides, which
           // exports to the process's own output rather than to a collector this
@@ -432,8 +432,8 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
         val tree = treeWith(cap)
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          raw  <- resolver.ensureCached(testTree, rootId, testEntity)  // mitigation-free tree
-          none <- resolver.ensureCached(tree, rootId, testEntity)      // mitigation present, selection defaults to Inherent
+          raw  <- resolver.ensureCached(testTree, rootId, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)  // mitigation-free tree
+          none <- resolver.ensureCached(tree, rootId, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)      // mitigation present, selection Inherent
         } yield assertTrue(
           // The layer is empty, and an empty layer leaves the figures unchanged.
           none.applied.isEmpty,
@@ -447,13 +447,13 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
       test("ResultStage cap on a leaf: caps that leaf's outcomes; an unscoped leaf is identity") {
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          raw   <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          raw   <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           rawMax = raw.outcomes.values.maxOption.getOrElse(2L)
           cap    = math.max(1L, rawMax / 2)      // derived from the raw run → guaranteed to bind
           m      = resultCap("cap-leaf", cap)
           tree   = treeWith(m)
           mit   <- resolver.ensureCached(tree, risk1Id, testEntity, selection = MitigationSelection.Residual, resolvedScopes =scopes(m -> Set(risk1Id)))
-          raw2  <- resolver.ensureCached(tree, risk2Id, testEntity)
+          raw2  <- resolver.ensureCached(tree, risk2Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           mit2  <- resolver.ensureCached(tree, risk2Id, testEntity, selection = MitigationSelection.Residual, resolvedScopes =scopes(m -> Set(risk1Id)))
         } yield assertTrue(
           // Every trial: mitigated = min(raw, cap)
@@ -468,9 +468,9 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
       test("ResultStage cap on a portfolio: raw aggregate = sum(children); mitigated = cap(sum), children kept") {
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          rawRoot <- resolver.ensureCached(testTree, rootId, testEntity)
-          raw1    <- resolver.ensureCached(testTree, risk1Id, testEntity)
-          raw2    <- resolver.ensureCached(testTree, risk2Id, testEntity)
+          rawRoot <- resolver.ensureCached(testTree, rootId, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+          raw1    <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+          raw2    <- resolver.ensureCached(testTree, risk2Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           rawMax   = rawRoot.outcomes.values.maxOption.getOrElse(2L)
           cap      = math.max(1L, rawMax / 2)
           m        = resultCap("cap-root", cap)
@@ -499,9 +499,9 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
       test("compositional fold: caps on a child and its ancestor compose by position, order-independent") {
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          raw1    <- resolver.ensureCached(testTree, risk1Id, testEntity)
-          raw2    <- resolver.ensureCached(testTree, risk2Id, testEntity)
-          rawRoot <- resolver.ensureCached(testTree, rootId, testEntity)
+          raw1    <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+          raw2    <- resolver.ensureCached(testTree, risk2Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+          rawRoot <- resolver.ensureCached(testTree, rootId, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           capChild = math.max(1L, raw1.outcomes.values.maxOption.getOrElse(2L) / 2)
           capRoot  = math.max(1L, rawRoot.outcomes.values.maxOption.getOrElse(2L) * 2 / 3)
           mc       = resultCap("cap-child", capChild)
@@ -526,8 +526,8 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
       test("a selection binding only below the root leaves the root's layer empty while changing its figures") {
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          raw1    <- resolver.ensureCached(testTree, risk1Id, testEntity)
-          rawRoot <- resolver.ensureCached(testTree, rootId, testEntity)
+          raw1    <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+          rawRoot <- resolver.ensureCached(testTree, rootId, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           capChild = math.max(1L, raw1.outcomes.values.maxOption.getOrElse(2L) / 2)
           mc       = resultCap("cap-child", capChild)
           tree     = treeWith(mc)
@@ -552,7 +552,7 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
           resolver   <- ZIO.service[CachedResultResolver]
           caches     <- ZIO.service[ContentCacheRegistry]
           cache      <- caches.forWorkspace(testEntity)
-          raw   <- resolver.ensureCached(testTree, risk1Id, testEntity)
+          raw   <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           mit   <- resolver.ensureCached(tree, risk1Id, testEntity, selection = MitigationSelection.Residual, resolvedScopes =scopes(scale -> Set(risk1Id)))
           rawEntry <- cache.get(risk1Key)
           effEntry <- cache.get(effKey)

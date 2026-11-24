@@ -25,7 +25,7 @@ import com.risquanter.register.domain.errors.{
 import com.risquanter.register.http.errors.{BindProblem, Positioned, QueryPosition, QueryProblem}
 import com.risquanter.register.foladapter.RiskTreeKnowledgeBase
 import com.risquanter.register.repositories.RiskTreeRepository
-import com.risquanter.register.services.cache.{CachedResultResolver, MitigationScopeResolverRegistry}
+import com.risquanter.register.services.cache.{CachedResultResolver, CachedResultResolverLive, ContentCacheRegistry, MitigationScopeResolverRegistry}
 import com.risquanter.register.telemetry.TelemetryLive
 import com.risquanter.register.testutil.TestHelpers
 import com.risquanter.register.testutil.ConfigTestLoader.withCfg
@@ -184,14 +184,17 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
     ErrorLocation.Whole, FieldProblem.LeafUnreachable)), Nil)
 
   /** A repository holding `tree` alone; `evaluate` only reads it. */
-  private val oneTreeRepo: RiskTreeRepository = new RiskTreeRepository:
+  private val oneTreeRepo: RiskTreeRepository = repoHolding(tree)
+
+  /** A repository holding `held` alone. */
+  private def repoHolding(held: RiskTree): RiskTreeRepository = new RiskTreeRepository:
     private def unused = ZIO.die(new NotImplementedError("unused by evaluate"))
     def create(wsId: WorkspaceId, t: RiskTree, branch: BranchRef): IO[Failure,RiskTree] = unused
     def update(wsId: WorkspaceId, id: TreeId, op: RiskTree => RiskTree, branch: BranchRef): IO[Failure,RiskTree] = unused
     def delete(wsId: WorkspaceId, id: TreeId, branch: BranchRef): IO[Failure,RiskTree] = unused
     def revert(wsId: WorkspaceId, id: TreeId, toCommit: CommitHash, branch: BranchRef): IO[Failure,RiskTree] = unused
     def getById(wsId: WorkspaceId, id: TreeId, rev: Revision): IO[Failure,Option[(RiskTree, CommitHash)]] =
-      ZIO.succeed(Some((tree, readCommit)))
+      ZIO.succeed(Some((held, readCommit)))
     def getAllForWorkspace(wsId: WorkspaceId, rev: Revision): IO[Failure,List[RiskTree]] = unused
 
   /** A resolver whose every computation fails with `resolverFailure`. */
@@ -243,6 +246,48 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
         .provide(
           ZLayer.succeed(oneTreeRepo),
           ZLayer.succeed(failingResolver),
+          MitigationScopeResolverRegistry.layer,
+          TestConfigs.telemetryLayer >>> TelemetryLive.configured,
+          QueryServiceLive.layer
+        )
+    },
+    test("a query naming a mitigation finds the leaves whose 95th percentile that mitigation lowers") {
+      // MFA caps the loss of Alpha alone, far below Alpha's inherent 95th
+      // percentile. Beta is outside its scope, so Beta's figure under MFA is
+      // its inherent figure and is not lower.
+      given Checked[Authority] = TestChecked.value
+      val mfa = Mitigation.create(
+        mitigationId("mfa"),
+        SafeName.fromString("MFA").toOption.get,
+        MitigationTarget.Predicate(
+          TargetingPredicate.create(s"""eq(x, node_id("${aId.value}"))""", ErrorSubject.Request).toEither.toOption.get),
+        resultStage(ResultTransformSpec.CapLosses(150L)),
+        MitigationPrecedence.default
+      ).toEither.toOption.get
+      val mfaTree = RiskTree.fromNodesUnsafe(
+        id     = treeId("qsl-mfa-tree"),
+        name   = SafeName.fromString("QSL MFA Tree").toOption.get,
+        nodes  = allNodes.values.toSeq,
+        rootId = rootId,
+        seedVarHighWater = Some(SeedVarId.fromLong(1000L).toOption.get),
+        mitigations = List(mfa)
+      )
+      val parsed = VagueQueryParser.parse(
+        """Q[>=]^{1/2} x (leaf(x), exists m . (mitigation_named(m, "MFA") /\ gt_loss(p95(x, "inherent"), p95(x, m))))"""
+      ).toOption.get
+      (for
+        svc      <- ZIO.service[QueryService]
+        response <- svc.evaluate(WorkspaceId(safeId("qsl-mfa-ws")), mfaTree.id, parsed, entity, BranchRef.Main)
+      yield assertTrue(
+        response.satisfyingNodeIds == List(aId),
+        response.rangeSize == 2,
+        response.satisfied
+      ))
+        .provide(
+          ZLayer.succeed(repoHolding(mfaTree)),
+          CachedResultResolverLive.layer,
+          ContentCacheRegistry.layer,
+          ZLayer.succeed(TestConfigs.simulation),
           MitigationScopeResolverRegistry.layer,
           TestConfigs.telemetryLayer >>> TelemetryLive.configured,
           QueryServiceLive.layer

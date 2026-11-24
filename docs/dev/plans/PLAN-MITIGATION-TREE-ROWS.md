@@ -492,9 +492,8 @@ private case class SeriesKey(selection: MitigationSelection, nodeId: NodeId)
   * all `selections`, together and in identifier order. */
 private def requireKnownMitigations(tree: RiskTree, selections: List[MitigationSelection]): IO[Failure, Unit]
 
-/** The results of `nodeIds` under `selection`. The inherent selection reads
-  * the raw valuation, and any other runs the mitigated fold with the
-  * resolved scopes. */
+/** The results of `nodeIds` under `selection`, with the resolved scopes. The
+  * inherent selection applies no mitigation through the same valuation. */
 private def resultsUnder(
   tree: RiskTree,
   nodeIds: Set[NodeId],

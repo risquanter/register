@@ -10,7 +10,7 @@ import com.risquanter.register.domain.errors.Failure
   * Service for resolving a node's LossDistribution with the cache-aside
   * pattern (ADR-015).
   *
-  * Core primitive: `ensureCached(tree, nodeId)` checks cache first, simulates on miss.
+  * Core primitive: `ensureCached` checks cache first, simulates on miss.
   * All query APIs compose on top of this primitive.
   *
   * Methods take a `RiskTree` parameter to access tree-scoped TreeIndex.
@@ -25,14 +25,15 @@ import com.risquanter.register.domain.errors.Failure
   * carries the server-resolved per-mitigation node sets. Param-stage transforms
   * are baked into the effective tree so they change the cache-key content;
   * result-stage transforms become each node's own layer, applied at the read
-  * edge and never cached (ADR-034). The defaults (`Inherent` / empty) resolve
-  * the raw, un-mitigated tree through the same path.
+  * edge and never cached (ADR-034). Every caller states both: `Inherent` with
+  * any scopes resolves the un-mitigated tree through the same path.
   *
   * == Usage Pattern ==
   * {{{
   * // Query APIs become simple compositions:
-  * def probOfExceedance(tree: RiskTree, nodeId: NodeId, threshold: Loss) =
-  *   resolver.ensureCached(tree, nodeId).map(_.probOfExceedance(threshold))
+  * def probOfExceedance(tree: RiskTree, nodeId: NodeId, threshold: NonNegativeLong) =
+  *   resolver.ensureCached(tree, nodeId, seedEntityId, selection = selection, resolvedScopes = scopes)
+  *     .map(_.probOfExceedance(threshold))
   * }}}
   */
 trait CachedResultResolver {
@@ -53,8 +54,8 @@ trait CachedResultResolver {
     *                     threaded explicitly from the controller's resolved workspace
     * @param includeProvenance Recorded as a tracing attribute only. Provenance is
     *   always captured at simulation; the service layer decides what to return.
-    * @param selection Which mitigations to apply (default: Inherent — raw, un-mitigated)
-    * @param resolvedScopes Server-resolved per-mitigation node sets (default: empty)
+    * @param selection Which mitigations to apply. `Inherent` applies none.
+    * @param resolvedScopes Server-resolved per-mitigation node sets. `Inherent` reads none of them.
     * @return LossDistribution (from cache or freshly simulated)
     */
   def ensureCached(
@@ -62,8 +63,8 @@ trait CachedResultResolver {
     nodeId: NodeId,
     seedEntityId: SeedEntityId.SeedEntityId,
     includeProvenance: Boolean = false,
-    selection: MitigationSelection = MitigationSelection.Inherent,
-    resolvedScopes: Map[MitigationId, Set[NodeId]] = Map.empty
+    selection: MitigationSelection,
+    resolvedScopes: Map[MitigationId, Set[NodeId]]
   ): IO[Failure,LossDistribution]
 
   /**
@@ -78,8 +79,8 @@ trait CachedResultResolver {
     * @param seedEntityId Owning workspace's stochastic identity (HDR Entity axis)
     * @param includeProvenance Recorded as a tracing attribute only. Provenance is
     *   always captured at simulation; the service layer decides what to return.
-    * @param selection Which mitigations to apply (default: Inherent — raw, un-mitigated)
-    * @param resolvedScopes Server-resolved per-mitigation node sets (default: empty)
+    * @param selection Which mitigations to apply. `Inherent` applies none.
+    * @param resolvedScopes Server-resolved per-mitigation node sets. `Inherent` reads none of them.
     * @return Map from nodeId to LossDistribution
     */
   def ensureCachedAll(
@@ -87,8 +88,8 @@ trait CachedResultResolver {
     nodeIds: Set[NodeId],
     seedEntityId: SeedEntityId.SeedEntityId,
     includeProvenance: Boolean = false,
-    selection: MitigationSelection = MitigationSelection.Inherent,
-    resolvedScopes: Map[MitigationId, Set[NodeId]] = Map.empty
+    selection: MitigationSelection,
+    resolvedScopes: Map[MitigationId, Set[NodeId]]
   ): IO[Failure,Map[NodeId, LossDistribution]]
 }
 
@@ -100,8 +101,8 @@ object CachedResultResolver {
     nodeId: NodeId,
     seedEntityId: SeedEntityId.SeedEntityId,
     includeProvenance: Boolean = false,
-    selection: MitigationSelection = MitigationSelection.Inherent,
-    resolvedScopes: Map[MitigationId, Set[NodeId]] = Map.empty
+    selection: MitigationSelection,
+    resolvedScopes: Map[MitigationId, Set[NodeId]]
   ): ZIO[CachedResultResolver, Failure,LossDistribution] =
     ZIO.serviceWithZIO[CachedResultResolver](_.ensureCached(tree, nodeId, seedEntityId, includeProvenance, selection, resolvedScopes))
 
@@ -110,8 +111,8 @@ object CachedResultResolver {
     nodeIds: Set[NodeId],
     seedEntityId: SeedEntityId.SeedEntityId,
     includeProvenance: Boolean = false,
-    selection: MitigationSelection = MitigationSelection.Inherent,
-    resolvedScopes: Map[MitigationId, Set[NodeId]] = Map.empty
+    selection: MitigationSelection,
+    resolvedScopes: Map[MitigationId, Set[NodeId]]
   ): ZIO[CachedResultResolver, Failure,Map[NodeId, LossDistribution]] =
     ZIO.serviceWithZIO[CachedResultResolver](_.ensureCachedAll(tree, nodeIds, seedEntityId, includeProvenance, selection, resolvedScopes))
 }

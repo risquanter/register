@@ -1094,6 +1094,31 @@ object RiskTreeServiceLiveSpec extends ZIOSpecDefault {
           }
         },
 
+        test("a selection with a mitigation that cannot be applied is refused alike by both requests, at a node it does not reach") {
+          // The factor takes the leaf's lower bound below one whole unit, which
+          // the shape cannot hold.
+          def unappliable(tree: RiskTree): Mitigation =
+            targeted("cyber-control", s"""eq(x, node_id("${leafIdByName(tree, "Cyber Attack")}"))""",
+              MitigationSpec.LeafRelative(RelativeLikelihood.Keep, RelativeSeverity.ScaleSeverity(retentionFactor(1e-12))))
+          val program = for {
+            repo    <- ZIO.service[RiskTreeRepository]
+            created <- service(_.create(stubWsId, seedTreeRequest("Unappliable Read"), BranchRef.Main))
+            seeded  <- seedMitigations(repo, created, unappliable(created))
+            fraud    = leafNodeId(seeded, "Fraud")
+            figure  <- service(_.probOfExceedance(stubWsId, seeded.id, fraud, 1000L,
+                         testEntity, false, BranchRef.Main, None, MitigationSelection.Residual)).exit
+            curve   <- service(_.getLECCurvesMulti(stubWsId, seeded.id,
+                         List(valuation(MitigationSelection.Residual, Set(fraud))), testEntity,
+                         false, BranchRef.Main, None, false)).exit
+          } yield (figure, curve)
+
+          program.map { case (figure, curve) =>
+            val figureRefusals = figure.causeOption.flatMap(_.failureOption).flatMap(clientRefusals)
+            val curveRefusals  = curve.causeOption.flatMap(_.failureOption).flatMap(clientRefusals)
+            assertTrue(figureRefusals.exists(_.nonEmpty), figureRefusals == curveRefusals)
+          }
+        },
+
         test("a cap above the threshold leaves the probability unchanged and is still named") {
           // A cap moves a loss down to the cap, so a loss at or above a lower
           // threshold stays at or above it.

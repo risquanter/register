@@ -2,7 +2,7 @@ package com.risquanter.register.simulation
 
 import com.risquanter.register.BuildInfo
 import com.risquanter.register.domain.data.{
-  DistributionParams, NodeProvenance, RiskLeaf, RiskPortfolio, RiskTree
+  DistributionParams, MitigationSelection, NodeProvenance, RiskLeaf, RiskPortfolio, RiskTree
 }
 import com.risquanter.register.domain.data.iron.{SafeName, SeedEntityId}
 import com.risquanter.register.domain.errors.ErrorSubject
@@ -194,7 +194,7 @@ object ProvenanceSpec extends ZIOSpecDefault {
         
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          result <- resolver.ensureCached(testTree, nodeId("test-risk"), testEntity, includeProvenance = true)
+          result <- resolver.ensureCached(testTree, nodeId("test-risk"), testEntity, includeProvenance = true, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
         } yield {
           // Structural attribution: the record carries no riskId —
           // the result's own nodeId is the attribution
@@ -228,7 +228,7 @@ object ProvenanceSpec extends ZIOSpecDefault {
         
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          result <- resolver.ensureCached(testTree, nodeId("test-risk"), testEntity, includeProvenance = false)
+          result <- resolver.ensureCached(testTree, nodeId("test-risk"), testEntity, includeProvenance = false, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
         } yield assertTrue(leafProvenances(result).nonEmpty)
       },
       
@@ -260,7 +260,7 @@ object ProvenanceSpec extends ZIOSpecDefault {
 
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          result <- resolver.ensureCached(testTree, nodeId(riskIdLabel), testEntity, includeProvenance = true)
+          result <- resolver.ensureCached(testTree, nodeId(riskIdLabel), testEntity, includeProvenance = true, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
         } yield {
           val nodeProv = leafProvenances(result).head
           val expected = SeedDerivation.streams(testEntity, leaf.seedVarId, nodeProv.globalSeed3, nodeProv.globalSeed4)
@@ -295,7 +295,7 @@ object ProvenanceSpec extends ZIOSpecDefault {
         
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          result <- resolver.ensureCached(testTree, nodeId("lognormal-risk"), testEntity, includeProvenance = true)
+          result <- resolver.ensureCached(testTree, nodeId("lognormal-risk"), testEntity, includeProvenance = true, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
         } yield {
           val nodeProv = leafProvenances(result).head
           assertTrue(result.nodeId == nodeId("lognormal-risk")) &&
@@ -350,11 +350,11 @@ object ProvenanceSpec extends ZIOSpecDefault {
           resolver <- ZIO.service[CachedResultResolver]
           // The portfolio itself carries no record: its trials are sums of its
           // children and it draws nothing of its own (ADR-003 §2).
-          portfolioResult <- resolver.ensureCached(testTree, nodeId("portfolio"), testEntity, includeProvenance = true)
+          portfolioResult <- resolver.ensureCached(testTree, nodeId("portfolio"), testEntity, includeProvenance = true, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           // A subtree's records come from resolving each leaf under its OWN
           // identifier, with the leaf set taken from the tree index — nothing
           // traverses a returned value, so no value carries another node's data.
-          leafResults <- resolver.ensureCachedAll(testTree, leafIds, testEntity, includeProvenance = true)
+          leafResults <- resolver.ensureCachedAll(testTree, leafIds, testEntity, includeProvenance = true, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
         } yield {
           val attributed = LossDistribution.leafProvenances(leafResults)
           assertTrue(portfolioResult.provenance.isEmpty) &&
@@ -399,9 +399,9 @@ object ProvenanceSpec extends ZIOSpecDefault {
         for {
           resolver <- ZIO.service[CachedResultResolver]
           // First simulation with provenance
-          firstResult <- resolver.ensureCached(testTree1, nodeId("deterministic-risk"), testEntity, includeProvenance = true)
+          firstResult <- resolver.ensureCached(testTree1, nodeId("deterministic-risk"), testEntity, includeProvenance = true, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           // Second simulation with same parameters (different tree to avoid cache)
-          secondResult <- resolver.ensureCached(testTree2, nodeId("deterministic-risk"), testEntity, includeProvenance = true)
+          secondResult <- resolver.ensureCached(testTree2, nodeId("deterministic-risk"), testEntity, includeProvenance = true, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
         } yield {
           // Same inputs should produce identical outcomes (HDR determinism)
           assertTrue(firstResult.outcomes == secondResult.outcomes)
@@ -429,7 +429,7 @@ object ProvenanceSpec extends ZIOSpecDefault {
         
         for {
           resolver <- ZIO.service[CachedResultResolver]
-          result <- resolver.ensureCached(testTree, nodeId("test-reconstruction"), testEntity, includeProvenance = true)
+          result <- resolver.ensureCached(testTree, nodeId("test-reconstruction"), testEntity, includeProvenance = true, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
         } yield {
           val nodeProv = leafProvenances(result).head
 

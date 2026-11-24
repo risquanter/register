@@ -59,8 +59,8 @@ final case class CachedResultResolverLive(
     nodeId: NodeId,
     seedEntityId: SeedEntityId.SeedEntityId,
     includeProvenance: Boolean = false,
-    selection: MitigationSelection = MitigationSelection.Inherent,
-    resolvedScopes: Map[MitigationId, Set[NodeId]] = Map.empty
+    selection: MitigationSelection,
+    resolvedScopes: Map[MitigationId, Set[NodeId]]
   ): IO[Failure, LossDistribution] =
     tracing.span("ensureCached", SpanKind.INTERNAL) {
       for {
@@ -82,8 +82,8 @@ final case class CachedResultResolverLive(
     nodeIds: Set[NodeId],
     seedEntityId: SeedEntityId.SeedEntityId,
     includeProvenance: Boolean = false,
-    selection: MitigationSelection = MitigationSelection.Inherent,
-    resolvedScopes: Map[MitigationId, Set[NodeId]] = Map.empty
+    selection: MitigationSelection,
+    resolvedScopes: Map[MitigationId, Set[NodeId]]
   ): IO[Failure, Map[NodeId, LossDistribution]] =
     for {
       effective <- effectiveTreeOf(tree, selection, resolvedScopes)

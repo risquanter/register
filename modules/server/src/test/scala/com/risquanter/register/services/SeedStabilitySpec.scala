@@ -4,7 +4,7 @@ import zio.*
 import zio.test.*
 
 import com.risquanter.register.http.requests.{RiskTreeDefinitionRequest, RiskPortfolioDefinitionRequest, RiskLeafDefinitionRequest, DistributionShapeRequest, RiskTreeUpdateRequest, RiskPortfolioUpdateRequest, RiskLeafUpdateRequest}
-import com.risquanter.register.domain.data.{RiskTree, RiskLeaf, RiskPortfolio, TrialId, Loss}
+import com.risquanter.register.domain.data.{MitigationSelection, RiskTree, RiskLeaf, RiskPortfolio, TrialId, Loss}
 import com.risquanter.register.domain.data.iron.{WorkspaceId, SeedEntityId, BranchRef}
 import com.risquanter.register.domain.errors.Failure
 import com.risquanter.register.repositories.RiskTreeRepositoryInMemory
@@ -48,8 +48,10 @@ object SeedStabilitySpec extends ZIOSpecDefault {
     ZIO.serviceWithZIO[CachedResultResolver] { resolver =>
       val leaves = tree.nodes.collect { case l: RiskLeaf => l }
       for
-        leafFigs <- ZIO.foreach(leaves)(l => resolver.ensureCached(tree, l.id, entity).map(r => l.name.value -> r.outcomes))
-        root     <- resolver.ensureCached(tree, tree.rootId, entity)
+        leafFigs <- ZIO.foreach(leaves)(l =>
+                      resolver.ensureCached(tree, l.id, entity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
+                        .map(r => l.name.value -> r.outcomes))
+        root     <- resolver.ensureCached(tree, tree.rootId, entity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
       yield leafFigs.toMap + (RootKey -> root.outcomes)
     }
 

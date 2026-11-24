@@ -5,7 +5,7 @@ import zio.test.*
 import io.github.iltotore.iron.*
 import com.risquanter.register.configs.TestConfigs
 import com.risquanter.register.telemetry.TelemetryLive
-import com.risquanter.register.domain.data.{RiskLeaf, RiskPortfolio, RiskTree, TrialId, Loss}
+import com.risquanter.register.domain.data.{MitigationSelection, RiskLeaf, RiskPortfolio, RiskTree, TrialId, Loss}
 import com.risquanter.register.domain.data.iron.{SafeName, TreeId, NodeId, SeedEntityId, ContentHash}
 import com.risquanter.register.domain.errors.{ErrorSubject, Failure}
 import com.risquanter.register.testutil.TestHelpers.*
@@ -117,7 +117,7 @@ object CacheTransparencySpec extends ZIOSpecDefault {
     ZIO.serviceWithZIO[CachedResultResolver] { resolver =>
       ZIO.foreach(editSequence) { t =>
         ZIO.foreach(t.index.nodes.keys.toList.sortBy(_.value)) { nid =>
-          resolver.ensureCached(t, nid, testEntity).map(r => nid -> r.outcomes)
+          resolver.ensureCached(t, nid, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty).map(r => nid -> r.outcomes)
         }.map(_.toMap)
       }
     }

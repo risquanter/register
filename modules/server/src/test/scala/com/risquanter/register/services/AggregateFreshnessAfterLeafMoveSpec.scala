@@ -4,7 +4,8 @@ import zio.*
 import zio.test.*
 
 import com.risquanter.register.http.requests.{RiskTreeDefinitionRequest, RiskPortfolioDefinitionRequest, RiskLeafDefinitionRequest, DistributionShapeRequest, RiskTreeUpdateRequest, RiskPortfolioUpdateRequest, RiskLeafUpdateRequest}
-import com.risquanter.register.domain.data.{RiskTree, RiskLeaf, RiskPortfolio}
+import io.github.iltotore.iron.autoRefine
+import com.risquanter.register.domain.data.{MitigationSelection, RiskTree, RiskLeaf, RiskPortfolio}
 import com.risquanter.register.domain.data.iron.{WorkspaceId, SeedEntityId, BranchRef}
 import com.risquanter.register.domain.errors.Failure
 import com.risquanter.register.repositories.RiskTreeRepositoryInMemory
@@ -105,7 +106,7 @@ object AggregateFreshnessAfterLeafMoveSpec extends ZIOSpecDefault {
 
           // Simulate the whole tree before the edit, so every cache path is warm
           // when the update arrives
-          before <- resolver.ensureCached(created, created.rootId, entity1)
+          before <- resolver.ensureCached(created, created.rootId, entity1, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
 
           // ONE update: Cyber moves Sub → Root AND its probability 0.25 → 0.6
           updated <- service(_.update(wsId, created.id, RiskTreeUpdateRequest(
@@ -125,7 +126,7 @@ object AggregateFreshnessAfterLeafMoveSpec extends ZIOSpecDefault {
             newMitigations = Nil
           ), BranchRef.Main))
 
-          after   <- resolver.ensureCached(updated, updated.rootId, entity1)
+          after   <- resolver.ensureCached(updated, updated.rootId, entity1, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
           measured = after.probOfExceedance(1L)
         yield assertTrue(
           // 10K trials ⇒ MC σ ≈ 0.004; ±0.02 pins the correct value…

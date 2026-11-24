@@ -5,14 +5,14 @@ import com.risquanter.register.configs.SimulationConfig
 import scala.collection.immutable.TreeMap
 import com.risquanter.register.domain.PreludeInstances.given
 import com.risquanter.register.domain.data.{Loss, MitigationApplicationRecord, NodeProvenance, TrialId}
-import com.risquanter.register.domain.data.iron.{NodeId, Probability, ProbabilityConstraint, PositiveInt}
+import com.risquanter.register.domain.data.iron.{NodeId, NonNegativeLong, Probability, ProbabilityConstraint, PositiveInt}
 import io.github.iltotore.iron.refineUnsafe
 import com.risquanter.register.domain.errors.{ErrorLocation, FieldName, FieldProblem, ValidationError}
 
 /** LEC functional interface: the mapping from loss threshold to exceedance probability. */
 trait LECCurve {
   def nTrials: PositiveInt
-  def probOfExceedance(threshold: Loss): Probability
+  def probOfExceedance(threshold: NonNegativeLong): Probability
   def maxLoss: Loss
   def minLoss: Loss
 }
@@ -120,10 +120,10 @@ final case class LossDistribution private (
     outcomeCount.keys.minOption(using Ord[Loss].toScala).getOrElse(0L)
 
   /** The share of trials whose loss is at least `threshold`. A trial with no
-    * loss is not stored, so every trial meets a threshold at or below zero and
-    * the answer there is 1; above zero the stored losses are counted. */
-  override def probOfExceedance(threshold: Loss): Probability =
-    if threshold <= 0L then trials.shareOf(nTrials.toLong)
+    * loss is not stored, so at zero every trial counts and the answer is 1;
+    * above zero the stored losses are counted. */
+  override def probOfExceedance(threshold: NonNegativeLong): Probability =
+    if threshold == 0L then trials.shareOf(nTrials.toLong)
     else trials.shareOf(outcomeCount.rangeFrom(threshold).values.sum)
 }
 

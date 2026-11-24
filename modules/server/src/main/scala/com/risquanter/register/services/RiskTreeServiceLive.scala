@@ -144,9 +144,8 @@ class RiskTreeServiceLive private (
     * them are evaluated against the same ticks and draw on one x-axis. */
   private case class SeriesKey(selection: MitigationSelection, nodeId: NodeId)
 
-  /** The results of `nodeIds` under `selection`. The inherent selection reads
-    * the raw valuation, and any other runs the mitigated fold with the
-    * resolved scopes. */
+  /** The results of `nodeIds` under `selection`, with the resolved scopes. The
+    * inherent selection applies no mitigation through the same valuation. */
   private def resultsUnder(
     tree: RiskTree,
     nodeIds: Set[NodeId],
@@ -154,11 +153,8 @@ class RiskTreeServiceLive private (
     includeProvenance: Boolean,
     selection: MitigationSelection,
     applied: Map[MitigationId, Set[NodeId]]
-  ): IO[Failure, Map[NodeId, LossDistribution]] = selection match
-    case MitigationSelection.Inherent =>
-      resolver.ensureCachedAll(tree, nodeIds, seedEntityId, includeProvenance)
-    case MitigationSelection.Residual | MitigationSelection.Selected(_) =>
-      resolver.ensureCachedAll(tree, nodeIds, seedEntityId, includeProvenance, selection, applied)
+  ): IO[Failure, Map[NodeId, LossDistribution]] =
+    resolver.ensureCachedAll(tree, nodeIds, seedEntityId, includeProvenance, selection, applied)
 
   /** One node's curve from its evaluated points and its own result. */
   private def curveOf(
@@ -648,9 +644,7 @@ class RiskTreeServiceLive private (
         scoped    = MitigationApplication.scoped(tree, selection, applied)
         reached   = withMitigationsFor(tree, scoped, nodeId)
 
-        result   <- if reached.isEmpty
-                    then resolver.ensureCached(tree, nodeId, seedEntityId, includeProvenance)
-                    else resolver.ensureCached(tree, nodeId, seedEntityId, includeProvenance, selection, applied)
+        result   <- resolver.ensureCached(tree, nodeId, seedEntityId, includeProvenance, selection, applied)
       } yield ExceedanceSeries(result.probOfExceedance(threshold), reached)
     }
 

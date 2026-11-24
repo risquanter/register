@@ -1,9 +1,10 @@
 package com.risquanter.register.simulation
 
 import io.github.iltotore.iron.refineUnsafe
+import io.github.iltotore.iron.constraint.numeric.GreaterEqual
 import com.risquanter.register.domain.data.Loss
 import com.risquanter.register.domain.data.LECNodeCurve.QuantileLevel
-import com.risquanter.register.domain.data.iron.{Probability, ProbabilityConstraint, PositiveInt}
+import com.risquanter.register.domain.data.iron.{NonNegativeLong, Probability, ProbabilityConstraint, PositiveInt}
 
 /** Generates Loss Exceedance Curve data from simulation outcomes.
   *
@@ -88,13 +89,15 @@ object LECGenerator {
 
   /** The thresholds a curve is sampled at. Tick 0 is always included so every
     * curve starts on the y-axis at its occurrence-probability plateau (see
-    * `exceedanceAt` for the y-intercept convention).
+    * `exceedanceAt` for the y-intercept convention). Tick 0 is stated, and
+    * `getTicks` starts at `max(minLoss, 1)` and only rises, so the refinement
+    * cannot fail.
     */
-  private def curveTicks(minLoss: Long, maxLoss: Long, nEntries: PositiveInt): Vector[Long] =
-    (0L +: getTicks(minLoss, maxLoss, nEntries)).distinct
+  private def curveTicks(minLoss: Long, maxLoss: Long, nEntries: PositiveInt): Vector[NonNegativeLong] =
+    (0L +: getTicks(minLoss, maxLoss, nEntries)).distinct.map(_.refineUnsafe[GreaterEqual[0L]])
 
   /** One node's curve, evaluated at the given thresholds. */
-  private def curveAt(result: LossDistribution, ticks: Vector[Long]): Vector[(Long, Probability)] =
+  private def curveAt(result: LossDistribution, ticks: Vector[NonNegativeLong]): Vector[(Long, Probability)] =
     ticks.map(loss => (loss, exceedanceAt(result, loss)))
 
   /** Upper end of the tick range: the p99.5 quantile, so outliers do not
@@ -112,7 +115,7 @@ object LECGenerator {
     * instead, meeting the y-axis at the occurrence-probability plateau. Above
     * 0 the two readings coincide on integer losses.
     */
-  private def exceedanceAt(result: LossDistribution, loss: Long): Probability =
+  private def exceedanceAt(result: LossDistribution, loss: NonNegativeLong): Probability =
     // The complement of a probability in [0, 1] is in [0, 1], so the
     // refinement cannot fail.
     if (loss == 0L) (1.0 - probabilityOfNoLoss(result)).refineUnsafe[ProbabilityConstraint]
