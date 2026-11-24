@@ -267,7 +267,7 @@ run_example_script() {
 }
 
 @test "C17: examples/demo-simple-curl.sh runs and every query is evaluated" {
-    run_example_script demo-simple-curl.sh 8
+    run_example_script demo-simple-curl.sh 10
 }
 
 @test "C18: examples/demo-enterprise-curl.sh runs and every query is evaluated" {
@@ -276,7 +276,7 @@ run_example_script() {
 
 @test "C19: examples/demo-simple-httpie.sh runs and every query is evaluated" {
     require_httpie
-    run_example_script demo-simple-httpie.sh 8
+    run_example_script demo-simple-httpie.sh 10
 }
 
 @test "C20: examples/demo-enterprise-httpie.sh runs and every query is evaluated" {

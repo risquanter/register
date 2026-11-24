@@ -29,6 +29,8 @@ where:
 - `range(x)` restricts the domain (e.g. `leaf(x)`, `portfolio(x)`, `leaf_descendant_of(x, node_named("Name"))`)
 - `predicate(x)` is the condition evaluated against the simulation cache
 
+Every quantifier also carries a tolerance, which is 0.1 unless the query states another. `Q[>=]^{1/2}` is therefore satisfied from a proportion of 0.4 up, and not only from 0.5. [The tolerance](#the-tolerance) explains it and shows how to change it.
+
 Query syntax errors are reported at parse time with position information.
 
 In the examples below, the simple 4-leaf tree and the 21-leaf enterprise tree produce different outcomes for the same query, illustrating how the quantifier fraction controls stringency.
@@ -93,7 +95,7 @@ Relaxing the proportion to 1/3 and targeting the more extreme 1-in-100 tail — 
 Q[>=]^{1/3} x (leaf(x), gt_loss(p99(x, "inherent"), 5000000))
 ```
 
-Both queries test the same condition — only the fraction changes. Raising the bar from 1/3 to 1/2 is what tips the result from passing to failing.
+The first query asks for a half and finds a quarter. The second asks for a third and finds a half.
 
 ---
 
@@ -113,18 +115,18 @@ Q[<=]^{1/2} x (leaf(x), gt_prob(lec(x, 2000000, "inherent"), 0.05))
 
 ## Fuzzy "approximately" quantifier
 
-The `~` operator matches proportions that are roughly equal to the stated fraction — think "about half" rather than "at least half".
+The `~` operator matches proportions that are roughly equal to the stated fraction — think "about half" rather than "at least half". How close counts as roughly equal is [the tolerance](#the-tolerance).
 
-*"Do about half of all leaves carry a loss above $5M in 1-in-20 occurrences?"* — only ~24% qualify across the enterprise tree, so this is **not satisfied** even with fuzzy tolerance:
-
-```
-Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))
-```
-
-Restating the same question at the proportion the data actually supports — *"Do about a fifth of all leaves carry a loss above $5M in 1-in-20 occurrences?"* — is **satisfied**:
+*"Do about half of all leaves carry a loss above $8M in 1-in-20 occurrences?"* — 2 of the 21 leaves of the enterprise tree qualify, about 10%, so this is **not satisfied** even with the tolerance:
 
 ```
-Q[~]^{1/5} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))
+Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))
+```
+
+Restating the same question at the proportion the data actually supports — *"Do about a tenth of all leaves carry a loss above $8M in 1-in-20 occurrences?"* — is **satisfied**:
+
+```
+Q[~]^{1/10} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))
 ```
 
 This pair shows the key distinction from `>=`: `~` expects the proportion to be *close to* the stated fraction, not merely at or above it.
@@ -140,6 +142,36 @@ Replacing `leaf(x)` with `portfolio(x)` shifts the quantifier range to aggregate
 ```
 Q[<=]^{1/3} x (portfolio(x), gt_loss(p95(x, "inherent"), 50000000))
 ```
+
+---
+
+## The tolerance
+
+A quantifier does not compare the proportion with its fraction exactly. It allows a margin, the **tolerance**, on the side that favours the query:
+
+- `Q[>=]^{p/q}` is satisfied when the proportion is at least `p/q` minus the tolerance.
+- `Q[<=]^{p/q}` is satisfied when the proportion is at most `p/q` plus the tolerance.
+- `Q[~]^{p/q}` is satisfied when the proportion is within the tolerance of `p/q`, on either side.
+
+The tolerance is 0.1 unless the query states another, a default the query engine sets. A query states its own in brackets directly after the fraction, as a number between 0 and 1. `[0]` makes the comparison exact.
+
+The margin comes from the paper the language follows. There a proportion is estimated from a sample, and the tolerance is the precision of that estimate. Register evaluates every node of the range, so the proportion it reports is exact, and the tolerance is only the margin the query grants.
+
+The pair below uses the simple tree, and the simple scripts run it as Q-T1 and Q-T2. Two of the three portfolios, Operations and IT Risk, carry a P95 above $2M. That is a proportion of 0.667, which lies below 3/4 and above 3/4 minus 0.1.
+
+*"Do at least three quarters of the portfolios carry a loss above $2M in 1-in-20 occurrences?"* — **satisfied** at 2 of 3, because 0.667 is at least 0.65:
+
+```
+Q[>=]^{3/4} x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))
+```
+
+*The same question with tolerance 0* — **not satisfied**, because 0.667 is below 0.75:
+
+```
+Q[>=]^{3/4}[0] x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))
+```
+
+Every other verdict in this document is given under the default tolerance.
 
 ---
 
@@ -178,17 +210,19 @@ Swapping the named scope while holding the quantifier and predicate constant is 
 
 The predicate position can contain a second quantified formula over a second variable, enabling structural questions about children of portfolio nodes.
 
-**Existential** — *"Do at least two-thirds of portfolio nodes have at least one direct child carrying a loss above $1M in 1-in-20 occurrences?"*:
+**Existential** — *"Do at least two-thirds of portfolio nodes have at least one direct child carrying a loss above $500K in 1-in-20 occurrences?"*:
 
 ```
-Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 1000000)))
+Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 500000)))
 ```
 
-**Universal** — *"Do at least half of portfolio nodes have ALL their direct children carrying a loss above $1M in 1-in-20 occurrences?"*:
+**Universal** — *"Do at least half of portfolio nodes have ALL their direct children carrying a loss above $500K in 1-in-20 occurrences?"*:
 
 ```
-Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 1000000)))
+Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 500000)))
 ```
+
+On the simple tree all three portfolios pass the first, and two of the three pass the second. Third Party Risk fails it, because Regulatory Fine stays below $500K.
 
 The `exists` / `forall` forms are particularly useful for asserting structural properties — for example, that no portfolio is composed entirely of low-severity risks.
 

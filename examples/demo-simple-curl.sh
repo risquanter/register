@@ -178,20 +178,37 @@ run_query \
 
 # Existential quantifier in scope: does each portfolio harbour at least one high-severity child?
 run_query \
-  "Existential (exists): Do at least 2/3 of portfolio nodes have at least one direct child with P95 above \$1M?" \
-  'Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 1000000)))'
+  "Existential (exists): Do at least 2/3 of portfolio nodes have at least one direct child with P95 above \$500K?" \
+  'Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 500000)))'
 
 # Universal quantifier in scope: are all direct children of most portfolios above a severity floor?
+# Third Party Risk fails it, because Regulatory Fine's P95 is below $500K.
 run_query \
-  "Universal (forall): Do at least half of portfolio nodes have ALL direct children with P95 above \$1M?" \
-  'Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 1000000)))'
+  "Universal (forall): Do at least half of portfolio nodes have ALL direct children with P95 above \$500K?" \
+  'Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 500000)))'
+
+# ── The tolerance (Q-T1, Q-T2) ────────────────────────────────────────────────
+# Every quantifier carries a tolerance, 0.1 unless the query states another in
+# brackets after the fraction. Q[>=] is satisfied from the fraction minus the
+# tolerance. Two of the three portfolios have a P95 above $2M, a proportion of
+# 0.667. That is below 3/4 and above 3/4 - 0.1.
+
+# Q-T1 — the default tolerance: satisfied at 2 of 3
+run_query \
+  "Q-T1: Do at least 3/4 of portfolio nodes have P95 above \$2M? (default tolerance 0.1)" \
+  'Q[>=]^{3/4} x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))'
+
+# Q-T2 — tolerance 0: the same 2 of 3 is not enough
+run_query \
+  "Q-T2: The same question with tolerance 0" \
+  'Q[>=]^{3/4}[0] x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))'
 
 # ── Sub-portfolio scoped queries (Q-S1 – Q-S3) ────────────────────────────────
 # Same thresholds as Q1/Q2 above, but the quantifier is scoped to a named
 # sub-portfolio. Q-S1 vs Q-S2 directly contrast IT Risk (heavy-tailed) with
 # Third Party Risk (lighter-tailed) at the same $2M P95 bar.
 
-# Q-S1 — IT Risk sub-scope: both leaves are heavy-tailed (Ransomware P95=$15M)
+# Q-S1 — IT Risk sub-scope: Cyber Breach's P95 is above $3M, so one of the two leaves passes
 run_query \
   "Q-S1: Do at least half of IT Risk leaves have P95 above \$2M?" \
   'Q[>=]^{1/2} x (leaf_descendant_of(x, node_named("IT Risk")), gt_loss(p95(x, "inherent"), 2000000))'

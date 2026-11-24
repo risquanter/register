@@ -438,8 +438,8 @@ run_query \
 
 # Q3 — Tail breadth at the P95 level
 run_query \
-  "Q3: Do at least 3/4 of all leaves have P95 above \$1M?" \
-  'Q[>=]^{3/4} x (leaf(x), gt_loss(p95(x, "inherent"), 1000000))'
+  "Q3: Do at least half of all leaves have P95 above \$1M?" \
+  'Q[>=]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 1000000))'
 
 # Q4 — Mid-band materiality (~ vague quantifier)
 # NOT SATISFIED by design: p95(x, "inherent") is the *unconditional* P95 — computed over
@@ -447,16 +447,16 @@ run_query \
 # (loss = $0). For a leaf with 15% annual probability, the unconditional P95
 # corresponds only to the conditional ~67th percentile ((0.95−0.85)/0.15).
 # Any leaf with probability ≤ 5% has unconditional P95 = $0 by definition.
-# At a $5M bar, only 5/21 leaves qualify (24%) — far from "about half".
+# At an $8M bar, only 2/21 leaves qualify (10%) — far from "about half".
 # Q4b keeps the same threshold and restates the proportion to match reality.
 run_query \
-  "Q4: Do about half of all leaves have unconditional P95 above \$5M?" \
-  'Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))'
+  "Q4: Do about half of all leaves have unconditional P95 above \$8M?" \
+  'Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))'
 
-# Q4b — same $5M threshold: ~1/5 of leaves qualify; Q[~]^{1/5} showcases vague "about" tolerance
+# Q4b — same $8M threshold: ~1/10 of leaves qualify; Q[~]^{1/10} showcases vague "about" tolerance
 run_query \
-  "Q4b: Do about 1/5 of all leaves have unconditional P95 above \$5M? (around-quantifier contrast)" \
-  'Q[~]^{1/5} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))'
+  "Q4b: Do about 1/10 of all leaves have unconditional P95 above \$8M? (around-quantifier contrast)" \
+  'Q[~]^{1/10} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))'
 
 # Q5 — Portfolio aggregation view (board-level filter)
 run_query \
@@ -470,17 +470,17 @@ run_query \
 
 # Q7 — existential quantifier in scope: which portfolios harbour at least one severe child?
 # NOT SATISFIED by design: same unconditional-P95 effect applies to direct
-# children. 8/11 portfolios (73%) have at least one child clearing the $5M
+# children. 5/11 portfolios (45%) have at least one child clearing the $8M
 # bar — short of the 9/10 threshold. Q7b uses the ~ quantifier to state
 # the same question at the proportion the data actually supports.
 run_query \
-  "Q7 (exists): Do at least 9/10 of portfolio nodes have at least one direct child with unconditional P95 above \$5M?" \
-  'Q[>=]^{9/10} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 5000000)))'
+  "Q7 (exists): Do at least 9/10 of portfolio nodes have at least one direct child with unconditional P95 above \$8M?" \
+  'Q[>=]^{9/10} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 8000000)))'
 
-# Q7b — same $5M threshold, proportion expressed as "about 3/4" (satisfied)
+# Q7b — same $8M threshold, proportion expressed as "about half" (satisfied)
 run_query \
-  "Q7b (exists): Do about 3/4 of portfolio nodes have at least one direct child with unconditional P95 above \$5M?" \
-  'Q[~]^{3/4} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 5000000)))'
+  "Q7b (exists): Do about half of portfolio nodes have at least one direct child with unconditional P95 above \$8M?" \
+  'Q[~]^{1/2} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 8000000)))'
 
 # Q8 — universal quantifier in scope: are all direct children of most portfolios above a material floor?
 run_query \
@@ -491,10 +491,10 @@ run_query \
 # Scope the quantifier range to a sub-portfolio named by node_named("…").
 
 # Q-A — descendant scoping + P95: tail severity within the Cyber sub-portfolio
-# NOT SATISFIED: no Cyber leaf has unconditional P95 > $5M (prob ≤ 30% means most are zero at P95)
+# NOT SATISFIED: no Cyber leaf has unconditional P95 > $8M (a likelihood of 30% or less keeps the P95 low)
 run_query \
-  "Q-A: Do at least 2/3 of Technology and Cyber leaf risks have P95 above \$5M?" \
-  'Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Technology and Cyber")), gt_loss(p95(x, "inherent"), 5000000))'
+  "Q-A: Do at least 2/3 of Technology and Cyber leaf risks have P95 above \$8M?" \
+  'Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Technology and Cyber")), gt_loss(p95(x, "inherent"), 8000000))'
 
 # Q-Ab — same scope, P99 > $1M: all 4 Cyber leaves clear it (Insider Threat P99 well above $1M even at 5% prob)
 run_query \
@@ -513,7 +513,7 @@ run_query \
   'Q[>=]^{1/2} x (child_of(x, node_named("Enterprise Risk")), gt_prob(lec(x, 10000000, "inherent"), 0.05))'
 
 # Q-C1 / Q-C2 — cross-branch comparison: same P99 bar across two domains
-# Q-C1 NOT SATISFIED: only 1/5 Financial Risk leaves (Counterparty Default) clears $20M P99
+# Q-C1 NOT SATISFIED: only 1/5 Financial Risk leaves (Equity Portfolio Drawdown) clears $20M P99
 run_query \
   "Q-C1: Do at least 2/3 of Financial Risk leaf descendants have P99 above \$20M?" \
   'Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Financial Risk")), gt_loss(p99(x, "inherent"), 20000000))'
@@ -523,7 +523,7 @@ run_query \
   "Q-C1b: Do at most 1/3 of Financial Risk leaf descendants have P99 above \$20M? (quantifier flip contrast)" \
   'Q[<=]^{1/3} x (leaf_descendant_of(x, node_named("Financial Risk")), gt_loss(p99(x, "inherent"), 20000000))'
 
-# Q-C2 NOT SATISFIED: only 1/10 Operational Risk leaves clear $20M P99 (even fewer than Financial Risk)
+# Q-C2 NOT SATISFIED: at most 1/10 Operational Risk leaves clear $20M P99 (even fewer than Financial Risk)
 run_query \
   "Q-C2: Do at least 2/3 of Operational Risk leaf descendants have P99 above \$20M?" \
   'Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Operational Risk")), gt_loss(p99(x, "inherent"), 20000000))'
@@ -534,7 +534,7 @@ run_query \
   'Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Compliance and Legal Risk")), gt_loss(p99(x, "inherent"), 5000000))'
 
 # Q-D — exclusion via negation: leaves outside the Cyber cluster
-# NOT SATISFIED: 9/21 non-Cyber leaves have P95 > $1M (43%) — clearly not "about 1/4"
+# NOT SATISFIED: between 9 and 12 of the 21 leaves are non-Cyber with P95 > $1M (43% to 57%) — clearly not "about 1/4"
 run_query \
   "Q-D: Do about 1/4 of non-Cyber leaves have P95 above \$1M?" \
   'Q[~]^{1/4} x (leaf(x), ~descendant_of(x, node_named("Technology and Cyber")) /\ gt_loss(p95(x, "inherent"), 1000000))'

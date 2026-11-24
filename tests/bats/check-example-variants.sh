@@ -5,7 +5,8 @@
 #
 # Each demo in examples/ exists twice, once per HTTP client. Only the transport
 # may differ between the two. This script compares, for each demo:
-#   - the bootstrap body: name, portfolios and leaves, as canonical JSON;
+#   - the bootstrap body: name, portfolios and leaves, as canonical JSON, at
+#     whatever depth the script indents it;
 #   - everything after the run_query function: every query, label and comment.
 # It prints the difference and exits non-zero when a pair has drifted.
 #
@@ -16,7 +17,7 @@
 set -euo pipefail
 
 EXAMPLES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../examples" && pwd)"
-DEMOS=(simple enterprise)
+DEMOS=(simple enterprise mitigations)
 
 # Everything after the closing brace of the run_query function.
 query_section() {
@@ -26,22 +27,22 @@ query_section() {
 # The bootstrap body of a curl variant: the JSON document passed to -d.
 curl_tree() {
   awk '/-d \047\{$/ {on=1; print "{"; next}
-       on && /^  \}\047\)$/ {print "}"; exit}
+       on && /^ *\}\047\)?$/ {print "}"; exit}
        on' "$1" | jq -S '{name, portfolios, leaves}'
 }
 
 # One httpie JSON field (portfolios or leaves): the array between := and its
 # closing bracket.
 httpie_array() {
-  awk -v field="$2" '$0 == "  " field ":=\047[" {on=1; print "["; next}
-       on && /^  \]\047/ {print "]"; exit}
+  awk -v field="$2" '$0 ~ "^ *" field ":=\047\\[$" {on=1; print "["; next}
+       on && /^ *\]\047/ {print "]"; exit}
        on' "$1"
 }
 
 # The bootstrap body of an httpie variant, assembled from its three fields.
 httpie_tree() {
   local name
-  name=$(sed -n 's/^  name="\(.*\)" \\$/\1/p' "$1" | head -1)
+  name=$(sed -n 's/^ *name="\(.*\)" \\$/\1/p' "$1" | head -1)
   jq -n -S \
     --arg name "$name" \
     --argjson portfolios "$(httpie_array "$1" portfolios)" \

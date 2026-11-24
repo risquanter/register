@@ -316,12 +316,12 @@ run_mitigation_walkthrough() {
         fi
     done
 
-    # The script issues one screening query for the inherent reading and one for
-    # the residual reading. A rejected query prints no verdict line.
+    # The script issues eight screening queries about the mitigations. A rejected
+    # query prints no verdict line.
     local verdicts
     verdicts=$(echo "$output" | grep -c 'proportion=[0-9]' || true)
-    if [[ "$verdicts" -ne 2 ]]; then
-        echo "expected 2 evaluated queries, got ${verdicts}" >&2
+    if [[ "$verdicts" -ne 8 ]]; then
+        echo "expected 8 evaluated queries, got ${verdicts}" >&2
         echo "$output" >&2
         return 1
     fi

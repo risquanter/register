@@ -230,6 +230,7 @@ Queries are submitted via HTTP POST to the tree's query endpoint. The response r
 | `Q[>=]^{2/3} x (range(x), pred(x))` | True when at least 2/3 of elements in `range` satisfy `pred` |
 | `Q[<=]^{1/2} x (range(x), pred(x))` | True when at most 1/2 of elements in `range` satisfy `pred` |
 | `Q[~]^{1/2} x (range(x), pred(x))` | True when approximately 1/2 of elements satisfy `pred` (fuzzy) |
+| `Q[>=]^{2/3}[0.05] x (…)` | The bracket states the tolerance. Each of the three forms allows that margin around its fraction, and the margin is 0.1 when no bracket is written, so `Q[>=]^{2/3}` is true from a proportion of 0.567 up. `[0]` makes the comparison exact |
 | `leaf(x)` | x is a leaf risk node |
 | `portfolio(x)` | x is a portfolio node |
 | `node_named("Name")` | the one node that has this name; stands wherever a node is expected |

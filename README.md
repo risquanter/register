@@ -46,10 +46,10 @@ Only the edited node and its ancestors are re-simulated when a parameter changes
 Analysts can ask proportional screening questions across a live risk tree using a first-order logic query language with *vague quantifiers* (based on Fermüller, Hofer & Ortiz, FQAS 2017):
 
 ```
-Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))
+Q[>=]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 2000000))
 ```
 
-*"Do at least two-thirds of all leaf risks carry a loss above $5M in 1-in-20 occurrences?"*
+*"Do at least half of all leaf risks carry a loss above $2M in 1-in-20 occurrences?"*
 
 Queries are evaluated server-side against the current simulation cache. Available terms include structural predicates (`leaf`, `portfolio`, `child_of`, `descendant_of`, `leaf_descendant_of`) and simulation-backed functions (`p95`, `p99`, `lec`). Query syntax errors are reported at parse time with position information.
 
@@ -183,7 +183,7 @@ Under each node in the tree, one row per mitigation that reaches that node shows
 
 ## VQL Query Examples
 
-Register's query language is the **Vague Query Language (VQL)**, a proportional first-order logic dialect with fuzzy quantifiers. Every query has the shape `Q[op]^{p/q} x (range(x), predicate(x))` where `op` is `>=` (at least), `<=` (at most), or `~` (approximately).
+Register's query language is the **Vague Query Language (VQL)**, a proportional first-order logic dialect with fuzzy quantifiers. Every query has the shape `Q[op]^{p/q} x (range(x), predicate(x))` where `op` is `>=` (at least), `<=` (at most), or `~` (approximately). Each allows a tolerance around its fraction, 0.1 unless the query states another.
 
 *"Do at least a third of all leaves carry a loss above $5M in 1-in-100 occurrences?"* — satisfied (2 of 4 leaves in the simple tree):
 
