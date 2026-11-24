@@ -470,16 +470,52 @@ show "every mitigation (residual)"                    "$RESIDUAL"
 P_INHERENT=$(exceedance with-controls "$ROOT_ID" "$THRESHOLD" "$INHERENT")
 P_RESIDUAL=$(exceedance with-controls "$ROOT_ID" "$THRESHOLD" "$RESIDUAL")
 
-# ── Step 9: Screening queries, inherent against residual ─────────────────────
-header "Step 9 — The same screening query, inherent and residual"
+# ── Step 9: Screening queries about the mitigations ──────────────────────────
+header "Step 9 — Screening queries: inherent, residual, and one mitigation"
 
+# Q-M1, Q-M2 — the same question under the two selections a word names.
 run_query with-controls \
-  "Do at least two thirds of the leaves have a 5% or higher chance of losing \$500K or more — with no mitigation?" \
+  "Q-M1: Do at least two thirds of the leaves have a 5% or higher chance of losing \$500K or more — with no mitigation?" \
   'Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "inherent"), 0.05))'
 
 run_query with-controls \
-  "The same question with every mitigation applied" \
+  "Q-M2: The same question with every mitigation applied" \
   'Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))'
+
+# Q-M3 — two figures of the same leaf compared with each other, in place of a
+# figure compared with a fixed amount.
+run_query with-controls \
+  "Q-M3: Do at least two thirds of the leaves have a lower P95 with every mitigation applied than with none?" \
+  'Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, "inherent"), p95(x, "residual")))'
+
+# Q-M4, Q-M5 — one mitigation by name. "exists m" ranges over the tree's
+# mitigations, mitigation_named keeps the one with that name, and p95(x, m) is
+# the leaf's figure with that mitigation alone. Only the fraction differs
+# between the two.
+run_query with-controls \
+  "Q-M4: Does MFA and awareness training alone lower the P95 of at least a third of the leaves?" \
+  'Q[>=]^{1/3} x (leaf(x), exists m . (mitigation_named(m, "MFA and awareness training") /\ gt_loss(p95(x, "inherent"), p95(x, m))))'
+
+run_query with-controls \
+  "Q-M5: Does MFA and awareness training alone lower the P95 of at least two thirds of the leaves?" \
+  'Q[>=]^{2/3} x (leaf(x), exists m . (mitigation_named(m, "MFA and awareness training") /\ gt_loss(p95(x, "inherent"), p95(x, m))))'
+
+# Q-M6 — one mitigation by identifier, at one portfolio. A mitigation's name can
+# be edited and its identifier cannot.
+run_query with-controls \
+  "Q-M6: Does Cyber insurance, selected by its identifier, alone lower Cyber's P99?" \
+  "Q[>=]^{1/1} x (eq(x, node_named(\"Cyber\")), exists m . (mitigation_id(m, \"$INSURANCE_ID\") /\\ gt_loss(p99(x, \"inherent\"), p99(x, m))))"
+
+# Q-M7 — a question about scope, with no simulated figure in it. mitigate(x, m)
+# holds when the node is in the mitigation's resolved scope.
+run_query with-controls \
+  "Q-M7: Does MFA and awareness training reach every leaf under Cyber?" \
+  'Q[>=]^{1/1} x (leaf_descendant_of(x, node_named("Cyber")), exists m . (mitigation_named(m, "MFA and awareness training") /\ mitigate(x, m)))'
+
+# Q-M8 — unmitigated(x) holds for a node no mitigation's resolved scope holds.
+run_query with-controls \
+  "Q-M8: Are at most a third of the leaves in no mitigation's scope?" \
+  'Q[<=]^{1/3} x (leaf(x), unmitigated(x))'
 
 # ── Step 10: A stale absolute statement, and re-affirming it ─────────────────
 header "Step 10 — Re-estimate Regulatory Fine (S3), then re-affirm the statement (S4)"

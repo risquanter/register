@@ -6,12 +6,12 @@ The **Vague Query Language (VQL)** is Register's proportional first-order logic 
 
 | Requirement | Detail |
 |---|---|
-| Running Register instance | The examples assume the **docker-compose stack** (`docker compose --profile frontend up -d`): `localhost:18080` serves the UI and proxies all API calls (the demo scripts default to it). In-memory mode is the default; no persistence backend needed. See [Getting Started (in-memory storage)](../README.md#getting-started-in-memory-storage) in the README. |
+| Running Register instance | The examples assume the **docker-compose stack** (`docker compose --profile frontend up -d`): `localhost:18080` serves the UI and proxies all API calls (the demo scripts default to it). In-memory mode is the default; no persistence backend needed. See [Getting Started (in-memory storage)](../../README.md#getting-started-in-memory-storage) in the README. |
 | Bootstrapped workspace & tree | You need a `workspaceKey` and `treeId`. Quickest path: `chmod +x examples/*.sh && ./examples/demo-simple-httpie.sh` — the script prints both values. Alternatively follow [API-TUTORIAL.md](API-TUTORIAL.md) step 1. |
 | Exported variables | `export WS_KEY=<workspaceKey>` and `export TREE_ID=<treeId>`. |
 | Running queries via UI | Navigate to `http://localhost:18080/w/<workspaceKey>`, open the **Analyze** view, select the tree from the dropdown, and type queries in the query pane. |
 | Running queries via API | POST the query string to the tree's query endpoint. See [API-TUTORIAL.md](API-TUTORIAL.md) step 3 for the endpoint and response format. |
-| Reference trees | The examples use two trees: the **simple 4-leaf operational risk tree** (Cyber Breach, Ransomware, Supply Chain Disruption, Regulatory Fine) and the **21-leaf enterprise financial services tree** — both are bootstrapped by the scripts in [`examples/`](../../examples/) and documented fully in [API-TUTORIAL.md](API-TUTORIAL.md). |
+| Reference trees | The examples use two trees: the **simple 4-leaf operational risk tree** (Cyber Breach, Ransomware, Supply Chain Disruption, Regulatory Fine) and the **21-leaf enterprise financial services tree** — both are bootstrapped by the scripts in [`examples/`](../../examples/) and documented fully in [API-TUTORIAL.md](API-TUTORIAL.md). The section [Queries about mitigations](#queries-about-mitigations) uses a third tree, which carries mitigations and needs the persistent stack. |
 
 ---
 
@@ -64,8 +64,10 @@ query runs, because the function's declared signature takes two arguments. Note
 that for `lec` the mitigation argument comes **third**, after the loss
 threshold: `lec(x, 2000000, "inherent")`.
 
-Every example in this document uses `"inherent"`, and the two reference trees
-carry no mitigations, so `"residual"` would return the same figures for them.
+The two reference trees carry no mitigations, so `"residual"` would return the
+same figures for them, and the examples on those trees use `"inherent"`. The
+other two forms are shown in [Queries about mitigations](#queries-about-mitigations),
+on a tree that carries four.
 
 ---
 
@@ -246,6 +248,105 @@ An identifier is accepted by `node_id` only, so `node_named("<node id>")` finds 
 
 ---
 
+## Queries about mitigations
+
+The examples so far give every figure the argument `"inherent"`. This section uses the other two forms of [the mitigation argument](#the-mitigation-argument), and three predicates that ask where a mitigation applies.
+
+The tree is the Regional Bank Risk Register on its scenario `with-controls`. It has seven leaves and four mitigations. [MITIGATION-WALKTHROUGH.md](MITIGATION-WALKTHROUGH.md) builds it one request at a time, and the two mitigation scripts build it and run the queries below as Q-M1 to Q-M8. Send each query with the header `X-Branch: with-controls`, because the mitigations are stored on the scenario and `main` holds none.
+
+Two of the four mitigations are named in the queries:
+
+- **MFA and awareness training** halves the likelihood of every leaf under Cyber. Those are Ransomware, Data Breach and Phishing.
+- **Cyber insurance** is an insurance policy on the total of the Cyber portfolio.
+
+### The same question, inherent and residual
+
+Changing the word changes which valuation the figure comes from, and nothing else in the query.
+
+*"Do at least two thirds of the leaves have a greater-than-5% chance of losing $500K or more, with no mitigation applied?"* — 6 of 7 do, so this is **satisfied**:
+
+```
+Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "inherent"), 0.05))
+```
+
+*The same question with every mitigation applied* — 3 of 7 do, so this is **not satisfied**:
+
+```
+Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))
+```
+
+### Comparing two valuations of one node
+
+`gt_loss` compares two losses, and the second need not be a fixed amount. It can be the same node's figure under another valuation. The query then asks where the mitigations change anything.
+
+*"Do at least two thirds of the leaves have a lower P95 with every mitigation applied than with none?"* — 5 of 7 do, so this is **satisfied**:
+
+```
+Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, "inherent"), p95(x, "residual")))
+```
+
+The two leaves that do not are Cloud Outage and Key Supplier Failure. No mitigation reaches them, so their residual figure equals their inherent one, and a figure is not greater than itself.
+
+### One mitigation by name
+
+[Existential and universal quantifiers in scope](#existential-and-universal-quantifiers-in-scope) put a second variable over nodes into the predicate. A second variable can range over the tree's mitigations in the same way. The query below has three parts:
+
+- `exists m . (…)` introduces `m`. Its uses decide that it stands for a mitigation.
+- `mitigation_named(m, "MFA and awareness training")` holds for the one mitigation that has that name. Mitigation names are unique within a tree.
+- `p95(x, m)` is the leaf's P95 with that one mitigation applied and no other.
+
+*"Does MFA and awareness training alone lower the P95 of at least a third of the leaves?"* — it lowers 3 of 7, so this is **satisfied**:
+
+```
+Q[>=]^{1/3} x (leaf(x), exists m . (mitigation_named(m, "MFA and awareness training") /\ gt_loss(p95(x, "inherent"), p95(x, m))))
+```
+
+Raising the fraction — *"…of at least two thirds of the leaves?"* — is **not satisfied**, on the same 3 of 7:
+
+```
+Q[>=]^{2/3} x (leaf(x), exists m . (mitigation_named(m, "MFA and awareness training") /\ gt_loss(p95(x, "inherent"), p95(x, m))))
+```
+
+The three leaves are Ransomware, Data Breach and Phishing, the mitigation's [resolved scope](TERMINOLOGY.md#39-resolved-scope). At every other leaf `p95(x, m)` equals the inherent figure.
+
+A name no mitigation of the tree has is refused with `422` before the query runs. The refusal's `problem.kind` is `UnreadableLiteral`, and it carries the name.
+
+### One mitigation by identifier
+
+`mitigation_id(m, "<mitigation id>")` holds for the one mitigation that has that identifier. A mitigation's name can be edited and its identifier cannot, so this form keeps selecting the same mitigation after a rename. The range here is one portfolio, selected with `eq` as in [Selecting one risk, or a set picked by hand](#selecting-one-risk-or-a-set-picked-by-hand).
+
+*"Does Cyber insurance alone lower the P99 of Cyber?"* — **satisfied**:
+
+```
+Q[>=]^{1/1} x (eq(x, node_named("Cyber")), exists m . (mitigation_id(m, "<mitigation id>") /\ gt_loss(p99(x, "inherent"), p99(x, m))))
+```
+
+A mitigation's identifier is read from the tree structure, where each entry of `tree.mitigations` carries its `id` beside its `name`. The `mitigation_id` function in the mitigation scripts does this lookup.
+
+### Where a mitigation applies
+
+Three predicates ask about scope and use no simulated figure:
+
+- `mitigate(x, m)` holds when node `x` is in the resolved scope of mitigation `m`.
+- `mitigated(x)` holds when `x` is in the resolved scope of one mitigation or more.
+- `unmitigated(x)` holds when `x` is in no mitigation's resolved scope.
+
+*"Does MFA and awareness training reach every leaf under Cyber?"* — it reaches 3 of 3, so this is **satisfied**:
+
+```
+Q[>=]^{1/1} x (leaf_descendant_of(x, node_named("Cyber")), exists m . (mitigation_named(m, "MFA and awareness training") /\ mitigate(x, m)))
+```
+
+*"Are at most a third of the leaves in no mitigation's scope?"* — 2 of 7 are, so this is **satisfied**:
+
+```
+Q[<=]^{1/3} x (leaf(x), unmitigated(x))
+```
+
+All three read the scope itself, and not the nodes above it. Enterprise sits above mitigated leaves, yet `mitigated(x)` does not hold for it, because no mitigation's resolved scope holds Enterprise. Of the four portfolios it holds for Cyber alone, which the insurance targets.
+
+---
+
 ## Targeting predicates
 
 A mitigation's `target` is written in this language too, as a [targeting predicate](TERMINOLOGY.md#38-targeting-predicate). It is a condition over one node, `x`, with no quantifier around it: the server finds every node it holds for, and that set is the mitigation's [resolved scope](TERMINOLOGY.md#39-resolved-scope). [API-TUTORIAL.md](API-TUTORIAL.md) section 4 shows where the target goes in a request.
@@ -304,3 +405,4 @@ Ready-to-run scripts for both the simple and enterprise trees — including colo
 |---|---|
 | [`examples/demo-simple-httpie.sh`](../../examples/demo-simple-httpie.sh) / [`demo-simple-curl.sh`](../../examples/demo-simple-curl.sh) | Simple operational risk (4 leaves) |
 | [`examples/demo-enterprise-httpie.sh`](../../examples/demo-enterprise-httpie.sh) / [`demo-enterprise-curl.sh`](../../examples/demo-enterprise-curl.sh) | Financial services enterprise risk (21 leaves, 11 portfolios) |
+| [`examples/demo-mitigations-httpie.sh`](../../examples/demo-mitigations-httpie.sh) / [`demo-mitigations-curl.sh`](../../examples/demo-mitigations-curl.sh) | Regional bank risk register with four mitigations (7 leaves, 4 portfolios). Needs the persistent stack, as [MITIGATION-WALKTHROUGH.md](MITIGATION-WALKTHROUGH.md) describes. |

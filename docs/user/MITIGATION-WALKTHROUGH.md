@@ -665,7 +665,7 @@ The server answers `422`, and the body names each mitigation with the problem `M
 
 **In the scripts:** the section that starts at `# ── Step 9:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L473) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L476).
 
-A screening query takes the selection as a word inside the query: `"inherent"` or `"residual"`. [VQL-QUERY-EXAMPLES.md](VQL-QUERY-EXAMPLES.md#the-mitigation-argument) describes the argument in full.
+A screening query takes the selection inside the query, as the last argument of a figure. The words `"inherent"` and `"residual"` name the two selections of step 3 and step 8. [VQL-QUERY-EXAMPLES.md](VQL-QUERY-EXAMPLES.md#the-mitigation-argument) describes the argument in full.
 
 The question: do at least two thirds of the leaves have a 5% or higher chance of losing 500 thousand or more?
 
@@ -695,9 +695,42 @@ done
 
 **Check:** six of the seven leaves pass the test with no mitigation, and three pass with all of them.
 
+### Ask about one mitigation
+
+A query can also name one mitigation, which is the query's form of the `Selected` selection of step 8. `exists m` introduces a variable over the tree's mitigations, `mitigation_named` keeps the one with that name, and `p95(x, m)` is a leaf's 95th percentile with that mitigation alone.
+
+The question: does MFA and awareness training alone lower the 95th percentile of at least a third of the leaves?
+
+```bash
+Q='Q[>=]^{1/3} x (leaf(x), exists m . (mitigation_named(m, "MFA and awareness training") /\ gt_loss(p95(x, "inherent"), p95(x, m))))'
+```
+
+**curl:**
+```bash
+curl -s -X POST "$BASE/w/$WS_KEY/risk-trees/$TREE_ID/query" \
+  -H 'Content-Type: application/json' -H "X-Branch: with-controls" \
+  -d "{\"query\": $(echo "$Q" | jq -Rs .)}" | jq -c '{satisfied, proportion, satisfyingCount, rangeSize}'
+```
+
+**httpie:**
+```bash
+http --ignore-stdin POST "$BASE/w/$WS_KEY/risk-trees/$TREE_ID/query" "X-Branch:with-controls" query="$Q" \
+  | jq -c '{satisfied, proportion, satisfyingCount, rangeSize}'
+```
+
+```json
+{"satisfied":true,"proportion":0.42857142857142855,"satisfyingCount":3,"rangeSize":7}
+```
+
+The three leaves are Ransomware, Data Breach and Phishing, the mitigation's scope from step 6. At the other four leaves the figure with the mitigation equals the inherent figure, so they are not counted.
+
+The scripts run this query as Q-M4, with six more about the mitigations beside it. [VQL-QUERY-EXAMPLES.md](VQL-QUERY-EXAMPLES.md#queries-about-mitigations) explains each of them.
+
+**Check:** the answer counts three of the seven leaves.
+
 ## Step 10 — Make the statement stale and re-affirm it
 
-**In the scripts:** the section that starts at `# ── Step 10:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L484) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L487).
+**In the scripts:** the section that starts at `# ── Step 10:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L520) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L523).
 
 The absolute statement from step 7 was written about Regulatory Fine as it stood then. Re-estimate that leaf, and send the statement back as it is. `KEEP_ALL` sends it with `"stamp": {"kind": "KeepIfUnchanged"}`, which keeps the stored fingerprint:
 
@@ -839,7 +872,13 @@ Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))
 
 Click **Run**, or press Ctrl+Enter. The answer says whether the query holds. The leaves that satisfy it are marked in the tree, and their boxes under **Inherent** are checked, so their curves are drawn. Those boxes cannot be unchecked while the query matches. Replace `"residual"` with `"inherent"` and run it again.
 
-**Check:** the two runs give the two answers step 9 printed.
+Then run the query of step 9 that names one mitigation:
+
+```
+Q[>=]^{1/3} x (leaf(x), exists m . (mitigation_named(m, "MFA and awareness training") /\ gt_loss(p95(x, "inherent"), p95(x, m))))
+```
+
+**Check:** the first two runs give the two answers step 9 printed. The third marks `Ransomware`, `Data Breach` and `Phishing`.
 
 ### Re-affirm a stale statement in the browser
 

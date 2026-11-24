@@ -6,12 +6,12 @@ This guide walks through the HTTP API step by step: parameterising leaf risks, b
 
 | Requirement | Detail |
 |---|---|
-| Running Register instance | The examples target the **docker-compose stack** started with `docker compose --profile frontend up -d` — the nginx frontend on `localhost:18080` proxies all API paths through to the backend. In-memory mode is the default; no persistence backend is required. See [Getting Started (in-memory storage)](../README.md#getting-started-in-memory-storage) in the README. |
+| Running Register instance | The examples target the **docker-compose stack** started with `docker compose --profile frontend up -d` — the nginx frontend on `localhost:18080` proxies all API paths through to the backend. In-memory mode is the default; no persistence backend is required. See [Getting Started (in-memory storage)](../../README.md#getting-started-in-memory-storage) in the README. |
 | API endpoint | `http://localhost:18080` throughout (the frontend container). If you run the bare backend instead (`docker compose up -d register-server`, or Vite dev mode), substitute `localhost:8090`. |
 | HTTP client | Examples use [httpie](https://httpie.io/) (`http` command) and [curl](https://curl.se/). Install either one — both produce the same results. |
 | `jq` | Used in curl examples for pretty-printing JSON responses. Install via your OS package manager (`brew install jq`, `apt install jq`, etc.). |
 | `workspaceKey` | The 128-bit capability token returned by the bootstrap step. It is embedded in every subsequent URL. **Treat it like a shared secret** — anyone who holds it can read and modify that workspace. |
-| Ready-to-run scripts | The [`examples/`](../examples/) directory contains fully self-contained scripts for all scenarios shown here. `chmod +x examples/*.sh` and run directly. |
+| Ready-to-run scripts | The [`examples/`](../../examples/) directory contains fully self-contained scripts for all scenarios shown here. `chmod +x examples/*.sh` and run directly. |
 
 ---
 
@@ -243,6 +243,14 @@ Queries are submitted via HTTP POST to the tree's query endpoint. The response r
 | `lec(x, 1000000, "inherent")` | Exceedance probability at \$1 M for node x (returns Probability) |
 | `gt_loss(p95(x, "inherent"), 5000000)` | P95 loss exceeds \$5 M (Loss comparison) |
 | `gt_prob(lec(x, 1000000, "inherent"), 0.05)` | Exceedance probability at \$1 M exceeds 5 % (Probability comparison) |
+| `"inherent"`, `"residual"` | As the last argument of `p95`, `p99` or `lec`: the figure with no mitigation applied, or with every mitigation applied |
+| `exists m . (…)` with `p95(x, m)` | `m` stands for one of the tree's mitigations, and the figure is the one with that mitigation alone |
+| `mitigation_named(m, "Name")` | m is the one mitigation that has this name |
+| `mitigation_id(m, "<mitigation id>")` | m is the one mitigation that has this identifier |
+| `mitigate(x, m)` | x is in the resolved scope of mitigation m |
+| `mitigated(x)`, `unmitigated(x)` | x is in the resolved scope of one mitigation or more, or of none |
+
+The mitigation rows are shown at work in [VQL-QUERY-EXAMPLES.md](VQL-QUERY-EXAMPLES.md#queries-about-mitigations), on a tree that carries mitigations.
 
 ## 4. Mitigations
 

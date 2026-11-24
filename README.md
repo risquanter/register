@@ -197,6 +197,12 @@ Q[>=]^{1/3} x (leaf(x), gt_loss(p99(x, "inherent"), 5000000))
 Q[>=]^{1/2} x (leaf_descendant_of(x, node_named("IT Risk")), gt_loss(p95(x, "inherent"), 2000000))
 ```
 
+*"Does MFA and awareness training alone lower the P95 of at least a third of the leaves?"* — a question about one mitigation, on the tree the mitigation scripts build (satisfied, 3 of 7 leaves):
+
+```
+Q[>=]^{1/3} x (leaf(x), exists m . (mitigation_named(m, "MFA and awareness training") /\ gt_loss(p95(x, "inherent"), p95(x, m))))
+```
+
 For the full query reference — all operators, predicates, fuzzy quantifier, nested quantifiers, and annotated PASS/FAIL contrast pairs — see [docs/user/VQL-QUERY-EXAMPLES.md](docs/user/VQL-QUERY-EXAMPLES.md).
 
 ---
