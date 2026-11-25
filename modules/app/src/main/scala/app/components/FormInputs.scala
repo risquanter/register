@@ -12,6 +12,9 @@ import app.state.{ParentSelection, SummaryEntry}
  */
 object FormInputs:
 
+  /** The label of `parentSelect`'s placeholder option. */
+  private val UnsetOptionLabel: String = "— none selected —"
+
   /**
    * Text input with filtering and error display.
    * 
@@ -103,6 +106,7 @@ object FormInputs:
           value <-- valueVar.signal,
           onInput.mapToValue.filter(filter) --> valueVar
         ),
+        // The value as it is when the user leaves the field, as in `textInput`.
         onBlur --> (_ => if valueVar.now().nonEmpty then onBlurCallback())
       ),
       errorLines(errorSignal)
@@ -210,18 +214,10 @@ object FormInputs:
    * rather than per call site.
    *
    * @param options Signal of (value, label) pairs, in display order.
-   * @param disabledValues Option values to render as `disabled` (present but
-   *                       not user-selectable) rather than removing them — so
-   *                       an excluded value that is the current selection stays
-   *                       displayed instead of dropping the select to its
-   *                       placeholder. Default disables nothing.
    */
-  def splitOptions(
-    options: Signal[List[(String, String)]],
-    disabledValues: Signal[Set[String]] = Val(Set.empty)
-  ): Modifier[HtmlElement] =
+  def splitOptions(options: Signal[List[(String, String)]]): Modifier[HtmlElement] =
     children <-- options.split(_._1) { (key, initial, _) =>
-      option(value := key, disabled <-- disabledValues.map(_.contains(key)), initial._2)
+      option(value := key, initial._2)
     }
 
   /** A form's summary list, rendered under its submit button. Empty renders
@@ -352,22 +348,21 @@ object FormInputs:
         cls := "form-input",
         cls("error") <-- errorSignal.map(_.nonEmpty),
         disabled <-- disabledSignal,
-        option(value := unsetValue, disabled := true, "— none selected —"),
+        option(value := unsetValue, disabled := true, UnsetOptionLabel),
         splitOptions(options.map(_.map(opt => opt -> opt))),
         controlled(
           value <-- parentVar.signal.combineWith(options).map(correctedDisplay(_, _)),
           onChange.mapToValue.map(fromValue) --> parentVar
         ),
         // See the doc comment above: triggered by `existingNames` alone
-        // (never by a target switch), reading `parentVar` only via `.now()`
-        // — never combined with it — so this cannot re-fire itself and
-        // cannot fire as a side effect of a caller's own reset/populate
-        // sequence touching `parentVar`.
-        existingNames --> { names =>
-          parentVar.now() match
-            case ParentSelection.Under(name) if !names.contains(name) =>
-              parentVar.set(ParentSelection.Unset)
-            case _ => ()
+        // (never by a target switch), sampling `parentVar` with it — never
+        // combined with it — so this cannot re-fire itself and cannot fire as
+        // a side effect of a caller's own reset/populate sequence touching
+        // `parentVar`.
+        existingNames.withCurrentValueOf(parentVar.signal) --> {
+          case (names, ParentSelection.Under(name)) if !names.contains(name) =>
+            parentVar.set(ParentSelection.Unset)
+          case _ => ()
         }
       ),
       errorLines(errorSignal)

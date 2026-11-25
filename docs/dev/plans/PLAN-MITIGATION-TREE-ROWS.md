@@ -1405,9 +1405,13 @@ Removed, each with the reason nothing reads it any more:
 
 - `excludedBranchValues` and `excludedTreeOverrideValues`, and the two signals
   built from them, `disabledBranchValues` and `excludedTreeOverrides`. The
-  branch select calls `FormInputs.splitOptions(optionEntries)`, whose second
-  parameter defaults to no disabled value. The tree select's options lose
-  their `disabled` attribute.
+  branch select calls `FormInputs.splitOptions(optionEntries)`. The tree
+  select's options lose their `disabled` attribute.
+- The `disabledValues` parameter of `FormInputs.splitOptions`, in
+  `modules/app/src/main/scala/app/components/FormInputs.scala`, which no
+  caller sets once the branch select stops passing it. The signature is
+  `def splitOptions(options: Signal[List[(String, String)]]): Modifier[HtmlElement]`.
+  Approved 2026-11-25.
 - The observer of `scenarioState.activeBranch.signal.changes` that sets a
   colliding slot's target to `NotChosen` (rule 2). The observer beside it,
   which clears a slot whose scenario was deleted, stays.
@@ -1415,7 +1419,10 @@ Removed, each with the reason nothing reads it any more:
   place to `engagedPoolSlots`. The Overlay signal also takes the active branch
   from it, for the baseline's legend line, and reads
   `scenarioState.activeBranch.signal` in its place.
-- The condition `!coord.collidesWith(...)` in `seedCompareCard`.
+- The condition `!coord.collidesWith(...)` in `seedCompareCard`, and the three
+  `SeedInput` fields only it read: `activeBranch`, `activeTreeId` and
+  `baselineAt`. `seedInput` then takes `(treeViewState: TreeViewState, slot:
+  CompareSlot)`. Approved 2026-11-25.
 - `SlotCoordinate.samePlaceAs` and `SlotCoordinate.collidesWith`, in
   `modules/app/src/main/scala/app/state/CompareState.scala`.
   `SlotCoordinate.activeTab` stays, because the baseline's copy button builds

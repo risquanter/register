@@ -270,7 +270,7 @@ object AnalyzeView:
     /** Per slot, what seeding its card reads, sampled by the two seeding
       * subscriptions. */
     val seedInputs: Vector[Signal[SeedInput]] =
-      compareSlots.map(seedInput(treeViewState, _, compareState, scenarioState))
+      compareSlots.map(seedInput(treeViewState, _))
 
     // ── Node lookup for name resolution in QueryResultCard ───────
     val nodeLookup: Signal[Map[NodeId, RiskNode]] =
@@ -1052,15 +1052,12 @@ object AnalyzeView:
 
   /** What seeding one comparand card reads, sampled with the event that seeds
     * it: the slot's target, pending copy grid, Mirror flag and grid, and the
-    * tab's branch, tree id, pin, query matches, grid and loaded tree. */
+    * tab's query matches, grid and loaded tree. */
   private final case class SeedInput(
     target:       CompareTarget,
     pendingSeed:  Option[CurveGrid],
     mirror:       Boolean,
     slotGrid:     CurveGrid,
-    activeBranch: BranchChoice,
-    activeTreeId: Option[TreeId],
-    baselineAt:   Option[CommitHash],
     query:        Set[NodeId],
     baselineGrid: CurveGrid,
     activeTree:   LoadState[RiskTree]
@@ -1068,16 +1065,10 @@ object AnalyzeView:
 
   /** The values `seedCompareCard` decides on for `slot`, combined into one
     * signal so a seeding subscription samples them with its trigger. */
-  private def seedInput(
-    treeViewState: TreeViewState,
-    slot:          CompareSlot,
-    compareState:  CompareState,
-    scenarioState: ScenarioState
-  ): Signal[SeedInput] =
+  private def seedInput(treeViewState: TreeViewState, slot: CompareSlot): Signal[SeedInput] =
     slot.state.target.signal
-      .combineWith(slot.state.pendingSeed.signal, slot.state.mirror.signal, slot.treeViewState.chartState.grid,
-        scenarioState.activeBranch.signal, treeViewState.selectedTreeId.signal)
-      .combineWith(compareState.baselineAt.signal, treeViewState.chartState.satisfyingNodeIds.signal,
+      .combineWith(slot.state.pendingSeed.signal, slot.state.mirror.signal, slot.treeViewState.chartState.grid)
+      .combineWith(treeViewState.chartState.satisfyingNodeIds.signal,
         treeViewState.chartState.grid, treeViewState.selectedTree)
       .map(SeedInput.apply.tupled)
 
