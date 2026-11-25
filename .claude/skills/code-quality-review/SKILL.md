@@ -211,6 +211,9 @@ all of the following before being accepted as clean:
 - Near-identical blocks differing only in a type parameter or constant?
 - A new enum, case class or rule object that restates an existing one's cases,
   fields or rule under another name is a semantic duplicate. **MUST-FIX.**
+- A duplicate is reported with its outcome from the family search (reuse,
+  generalise or replace) and the fix. "Logic is duplicated" without the fix is
+  not a finding.
 
 ---
 

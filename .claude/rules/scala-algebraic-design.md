@@ -104,11 +104,10 @@ outcomes, even when the new member is kept. The search has already read them,
 so nothing else will report them.
 
 **When a fix found here is made.** The proposal it applies to is corrected
-before it is presented. A fix to existing code that has one defensible form and
-changes no behaviour is straightforward. It is made as soon as the step in hand
-has landed, in the same plan, with an echo first where it changes a signature.
-A fix that rests on an unchecked premise is checked before it is recommended,
-and a fix with consequences on both sides is a decision.
+before it is presented. A fix to existing code is made when the global
+instructions' "Do the work now" section says, with an echo first where it
+changes a signature. A fix that rests on an unchecked premise is checked before
+it is recommended, and a fix with consequences on both sides is a decision.
 
 A worked example, for a new refinement holding a non-blank label of at most 50
 characters. The declaration search:
