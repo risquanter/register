@@ -2264,3 +2264,55 @@ observer.
 
 New specs for both classes pin, for each causing event, the values the request
 carries. All tiers green, then a complex review of the part.
+
+#### Duplicates removed in this part
+
+Part D edits the files that hold two duplicates this plan added, so it
+removes them.
+
+- `CurveGrid.handChecked` is `handOnly.checkedNodes`. Its one caller,
+  `LECChartState.nodeColorMap`, reads `grid.handOnly.checkedNodes`, and
+  `handChecked` goes.
+- The nodes a tree holds are written as `tree.nodes.map(_.id).toSet` at three
+  sites in the app: in `AnalyzeView`'s `mirrorSource` and `seedCompareCard`,
+  and in `TreeViewState`'s refresh answer. Each reads `tree.index.nodes.keySet`,
+  the member the server already reads.
+
+### Part E — duplicates found by review, removed after Part D
+
+Each one restates an existing rule under another name, and removing it changes
+no behaviour. Ruled 2026-11-25: every straightforward item is made as soon as
+Part D has landed. Item 6 is checked first, because it rests on an unchecked
+premise.
+
+1. **The mitigations a selection names.** Four sites match on
+   `MitigationSelection`'s cases for it: `SelectionEdit.entries`,
+   `RiskTreeServiceLive.requireKnownMitigations`,
+   `LECChartState.namesMitigation` and the `Selected` arm of
+   `MitigationApplication.scoped`. One function on the companion replaces the
+   first three, and `namesMitigation` becomes `entries(...).nonEmpty`:
+   `def entries(selection: MitigationSelection): Map[MitigationId, ScopeRestriction]`.
+   `Residual` gives an empty map. `scoped` keeps its own `Residual` arm.
+2. **`AnalyzeView.copySeed(pending, ids)` is `pending.restrictedTo(ids)`.** Its
+   callers call `restrictedTo`. Its test in `AnalyzeViewSeedSpec` moves to
+   `CurveGridSpec` as a `restrictedTo` case.
+3. **`SelectionEdit.build(entries)` is `MitigationSelection.create(entries)`.**
+   Its callers call `create`.
+4. **The mitigations a tree holds.** `tree.mitigations.map(_.id)` is written at
+   `RiskTreeServiceLive.scala:78`, `RiskTreeKnowledgeBase.scala:303`,
+   `LECChartState.scala:414` and `TreeViewState.scala:206`. A member on
+   `RiskTree` replaces the three that build a set:
+   `def mitigationIds: Set[MitigationId]`. `RiskTreeKnowledgeBase` keeps its
+   own expression, because `OrderedDomain.of` takes the identifiers in the
+   tree's order and a set has none.
+5. **`RiskTreeServiceLive.resultsUnder` forwards to `resolver.ensureCachedAll`
+   with its arguments unchanged.** Its one caller calls the resolver.
+6. **The map-key schema is written three times** in `IronTapirCodecs.scala`:
+   `nodeIdKeyedMapSchema`, `treeIdKeyedMapSchema` and
+   `mitigationIdKeyedMapSchema`, each `Schema.schemaForMap[K, V](_.value)`. One
+   generic given would replace the three if a single way to read the key's
+   string exists for all three identifier types. That is checked by compiling
+   one, and the item is kept as it is if none exists.
+
+Items 1 and 4 add a member to a `common` type, so their signatures are echoed
+before the edit. The others change private code only.

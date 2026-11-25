@@ -61,10 +61,10 @@ document, halt, and get an accepted signal on the document itself.
 1. **Exact signatures** — every new or changed function, type, endpoint and DTO
    written out verbatim as copy-pasteable Scala or Tapir definitions, not
    described in prose. Every new type, enum, case, object or method in the plan
-   carries the family search from `.claude/rules/scala-algebraic-design.md`: the
-   family, its file, one existing member quoted, and either the existing type or
-   rule it reuses or the statement that no existing one denotes the same
-   concept. Every `String` or other raw primitive in a signature the plan writes
+   carries the outcome of the family search in
+   `.claude/rules/scala-algebraic-design.md`: reuse, generalise, replace or
+   keep, with the existing member quoted or the difference stated. A plan
+   proposes only members whose outcome is replace or keep. Every `String` or other raw primitive in a signature the plan writes
    or calls — parameter or return — carries either the existing type that
    replaces it or the stated reason none applies; "the receiver takes `String`"
    is not a reason.

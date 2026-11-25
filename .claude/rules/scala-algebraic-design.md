@@ -56,27 +56,68 @@ produces a compile error that reads like a design problem and is not one.
 
 ### Find the family the type belongs to
 
-Before a signature names a new type, find the family that type joins and state
-three things. The answers come from the repository, never from a list in a
-document. A list goes stale as the code moves, and the code does not.
+The search answers one question for each new type, enum case, field and
+method: should it be written as proposed? Its result is a recommendation for
+each member. A list of families, files and quoted members is not a result.
 
-**Which family it joins.** Iron refinement alias, opaque type, nominal wrapper
-(ADR-018), smart constructor, wire request or response type, Tapir codec,
-validation utility, or domain aggregate.
+**Search two ways, against the code as it stands.** The answers come from the
+repository, never from a list in a document, because a list goes stale as the
+code moves.
 
-**The file that family lives in, with one existing member quoted by name.** The
-quote is the evidence that the search ran.
+- **By declaration.** Find the family the member joins: Iron refinement alias,
+  opaque type, nominal wrapper (ADR-018), smart constructor, wire request or
+  response type, Tapir codec, validation utility, domain aggregate, or the
+  state, trigger and helper members of a class. Compare field names and types,
+  case names and parameter lists, not only type names.
+- **By job.** State in one sentence what the member does, in domain words and
+  without its types. Search for what it would touch: the endpoints, `Var`s,
+  signals and domain types it reads or writes, and the calls it would make.
+  This finds a site that does the same job with another interface.
 
-**The naming pattern the family follows**, read off its members.
+**State one outcome per member.** There are four:
 
-A worked example, for a new refinement holding a short non-blank label. The
-search:
+1. **Reuse.** An existing type or function does the job. The member is not
+   written. Name the existing one, and the call that takes its place.
+2. **Generalise.** An existing one does the job for another type or case. Name
+   the change to the existing member that covers both. The member is not
+   written. A new closed set whose cases name the same domain fields or values
+   as an existing set is that set. A new function whose rule is an existing
+   function's rule applied to another type generalises that function.
+3. **Replace.** The member does a job that existing sites write out
+   separately. Name each site that moves to it.
+4. **Keep.** No clear improvement exists. Either nothing does this job, which
+   is said as "no existing member does this job", or the nearest member differs
+   in a way stated in one sentence.
+
+Each outcome carries its evidence: the existing member quoted with its file and
+line, or the sentence that states the difference.
+
+**Report the result, not the search.** A Reuse, Generalise or Replace outcome
+gets a paragraph: what is written instead, and why. A Keep outcome is one line:
+the member, "keep", and the difference. A member that follows its family's
+naming pattern needs no mention of it. A name that breaks the pattern is a
+finding, with the name it should have.
+
+**Duplicates between existing sites are findings too.** When the job search
+finds two existing sites doing one job, name both and the fix, in the same four
+outcomes, even when the new member is kept. The search has already read them,
+so nothing else will report them.
+
+**When a fix found here is made.** The proposal it applies to is corrected
+before it is presented. A fix to existing code that has one defensible form and
+changes no behaviour is straightforward. It is made as soon as the step in hand
+has landed, in the same plan, with an echo first where it changes a signature.
+A fix that rests on an unchecked premise is checked before it is recommended,
+and a fix with consequences on both sides is a decision.
+
+A worked example, for a new refinement holding a non-blank label of at most 50
+characters. The declaration search:
 
 ```bash
 grep -rn "^type .* = .*:|" modules/common/src/main/scala/
 ```
 
-returns, among others,
+returns, in
 `modules/common/src/main/scala/com/risquanter/register/domain/data/iron/OpaqueTypes.scala`
 line 11:
 
@@ -84,29 +125,12 @@ line 11:
 type SafeShortStr = String :| (Not[Blank] & MaxLength[50])
 ```
 
-The three answers follow from it. The family is the Iron refinement aliases.
-The file is `OpaqueTypes.scala`. The pattern is a purpose name with no `Type`
-suffix, and the constraint written as an intersection inside the alias rather
-than repeated at each use site. The new type is written into that file under
-that pattern, and the echo carries all three answers.
-
-Where the search finds nothing, say so — "no existing family, this is the
-first". A type with no family is a different situation from a type whose family
-was never looked for, and only the first is a reason to start a new file.
-
-A new closed set whose cases name the same domain fields or values as an
-existing set is that set, not a new family. A new function whose rule is an
-existing function's rule applied to another type generalises the existing
-function. The search compares case names and parameter lists, not only type
-names.
-
-**The job it does.** State in one sentence what the new member does, in domain
-words and without its types. Search for that job by what it would touch: the
-endpoints, `Var`s, signals and domain types it reads or writes, and the calls it
-would make. List each existing site that does the same job, with its interface.
-For each one, say whether the new member reuses it, generalises it, or differs
-from it, and how. A site that does the same job with another interface is
-reported even when it is not a duplicate.
+That alias admits exactly the values the label admits. The outcome is **Reuse**:
+the field is typed `SafeShortStr`, and no alias is written. Had the label
+allowed 80 characters, the outcome would be **Keep**, with the difference "the
+bound is 80, not 50", and the new alias would go into `OpaqueTypes.scala` under
+the family's pattern: a purpose name, no `Type` suffix, the constraint written
+inside the alias.
 
 ---
 

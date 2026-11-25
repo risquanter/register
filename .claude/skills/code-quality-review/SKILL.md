@@ -62,9 +62,11 @@ diff, apply the Layer A₀ questions from `.claude/rules/scala-algebraic-design.
   **MUST-FIX.**
 - Does the field originate from user input and lack an Iron refinement? **MUST-FIX.**
 - Does the diff, or a plan, echo or decision guide behind it, introduce a new type
-  without the family search from `.claude/rules/scala-algebraic-design.md`: the
-  family, its file, one existing member quoted, and the naming pattern? This binds
-  wherever a new type is proposed, in any form. For a refinement, the search looks
+  without the outcome of the family search in
+  `.claude/rules/scala-algebraic-design.md`: reuse, generalise, replace or keep,
+  with the existing member quoted or the difference stated? A member whose
+  outcome is reuse or generalise is not written. This binds wherever a new type
+  is proposed, in any form. For a refinement, the search looks
   for the same base type with any nearby constraint, not only an identical one.
   Where an existing type is slightly wider, the finding states whether the code can
   be made correct for the extra values, so that the existing type can be reused. A
