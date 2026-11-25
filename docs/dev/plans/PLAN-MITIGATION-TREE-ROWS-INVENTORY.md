@@ -73,3 +73,15 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/server/src/test/scala/com/risquanter/register/services/cache/CachedResultResolverSpec.scala
 - modules/server/src/test/scala/com/risquanter/register/services/cache/CacheTransparencySpec.scala
 - modules/server/src/test/scala/com/risquanter/register/simulation/ProvenanceSpec.scala
+- modules/common/src/main/scala/com/risquanter/register/http/endpoints/WorkspaceQueryEndpoints.scala
+- modules/common/src/main/scala/com/risquanter/register/http/responses/QueryResponse.scala
+- modules/common/src/main/scala/com/risquanter/register/domain/data/iron/OpaqueTypes.scala
+- modules/server/src/main/scala/com/risquanter/register/http/controllers/QueryController.scala
+- modules/server/src/main/scala/com/risquanter/register/services/QueryService.scala
+- modules/server/src/main/scala/com/risquanter/register/services/QueryServiceLive.scala
+- modules/server/src/main/scala/com/risquanter/register/foladapter/QueryResponseBuilder.scala
+- modules/server/src/test/scala/com/risquanter/register/foladapter/QueryResponseBuilderSpec.scala
+- modules/server/src/test/scala/com/risquanter/register/simulation/LECGeneratorSpec.scala
+- modules/server-it/src/test/scala/com/risquanter/register/http/QueryEndpointSpec.scala
+- modules/app/src/main/scala/app/views/QueryResultCard.scala
+- modules/app/src/main/scala/app/views/DesignView.scala

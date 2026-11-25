@@ -7,7 +7,7 @@ import scala.scalajs.js
 
 import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel}
 import app.chart.{LECSpecBuilder, ColorAssigner, CompareColorAssigner, GridColumn, PaletteData, PinnedAxes}
-import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CompareLayout, CompareState, CompareSlot, CompareSlotState, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
+import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CompareLayout, CompareState, CompareSlot, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, ScenarioName}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
@@ -140,19 +140,9 @@ object AnalyzeView:
     /** Comparand slots taking part right now, as (poolIdx, branch) in row
       * order — `engagedSlots` run over the row-ordered targets with its
       * returned row positions translated back to pool indices. */
-    def engagedPoolSlots(
-      rowTs: Vector[(Int, CompareTarget)],
-      activeBranch: BranchChoice,
-      activeTid: Option[TreeId],
-      activeAt: Option[CommitHash]
-    ): Vector[(Int, BranchChoice)] =
-      engagedSlots(rowTs.map(_._2), activeBranch, activeTid, activeAt)
+    def engagedPoolSlots(rowTs: Vector[(Int, CompareTarget)]): Vector[(Int, BranchChoice)] =
+      engagedSlots(rowTs.map(_._2))
         .map { (rowPos, branch) => (rowTs(rowPos)._1, branch) }
-
-    /** The baseline tab's place, as every engagement check reads it. */
-    val activeTabSignal: Signal[(BranchChoice, Option[TreeId], Option[CommitHash])] =
-      scenarioState.activeBranch.signal.combineWith(
-        treeViewState.selectedTreeId.signal, compareState.baselineAt.signal)
 
     /** Per-slot Overlay inputs (`SlotOverlayInput`): the curves the slot's
       * card draws (deduplicated at their producer), the nodes its card holds
@@ -196,17 +186,15 @@ object AnalyzeView:
               treeViewState.chartState.explicitColors),
           compareState.rowTargets
             .combineWith(compareState.hiddenFlags, compareState.baselineHidden.signal)
-            .combineWith(slotOverlayInputs, activeTabSignal)
+            .combineWith(slotOverlayInputs, scenarioState.activeBranch.signal)
         )
         .map {
           case (layout, (singleSpec, thisCurves, thisVisible, thisPalette, thisOrigin, thisExplicitColors),
-                (rowTs, hidden, baselineHidden, slotInputs, (activeBranch, activeTid, baselineAt))) =>
-            // Visible comparand sides: engaged (tab-collision + duplicate-place
-            // dedup) minus the eye-hidden ones. Hide is a display filter only —
-            // a hidden earlier slot still wins the dedup, so its duplicate
-            // stays inert regardless.
+                (rowTs, hidden, baselineHidden, slotInputs, activeBranch)) =>
+            // Visible comparand sides: the engaged ones minus the eye-hidden
+            // ones.
             val visibleComparands =
-              engagedPoolSlots(rowTs, activeBranch, activeTid, baselineAt).collect { case (pi, _) if !hidden(pi) => pi }
+              engagedPoolSlots(rowTs).collect { case (pi, _) if !hidden(pi) => pi }
             (layout, visibleComparands.isEmpty) match
               // With comparands in side by side, the panel grid renders them and this signal isn't mounted.
               case (_, true) | (CompareLayout.SideBySide, false) =>
@@ -255,17 +243,17 @@ object AnalyzeView:
           treeViewState.chartState.drawnCurves
             .combineWith(visibleNodeIds, treeViewState.nodeColorMap, treeViewState.chartOrigin),
           compareState.rowTargets
-            .combineWith(compareState.hiddenFlags, slotPanelInputs, activeTabSignal)
+            .combineWith(compareState.hiddenFlags, slotPanelInputs)
         )
         .map {
           case (baselineHidden, (thisCurves, thisVisible, thisColors, thisOrigin),
-                (rowTs, hidden, slotInputs, (activeBranch, activeTid, baselineAt))) =>
-            // Panels shown = engaged (tab collision + duplicate-place dedup)
-            // minus the eye-hidden ones — so the panel grid always agrees with
-            // the overlay and the card stack on which sides show. Hidden panels
-            // also drop out of the shared pinned-axis extents.
+                (rowTs, hidden, slotInputs)) =>
+            // Panels shown = the engaged slots minus the eye-hidden ones — so
+            // the panel grid always agrees with the overlay and the card stack
+            // on which sides show. Hidden panels also drop out of the shared
+            // pinned-axis extents.
             val visiblePool =
-              engagedPoolSlots(rowTs, activeBranch, activeTid, baselineAt).collect { case (pi, _) if !hidden(pi) => pi }.toSet
+              engagedPoolSlots(rowTs).collect { case (pi, _) if !hidden(pi) => pi }.toSet
             val thisPairs = ColorAssigner.pairWithColors(curvesOf(thisCurves), thisVisible, thisColors)
             val slotPairs = slotInputs.zipWithIndex.map { case ((curves, visible, colors, _), pi) =>
               Option.when(visiblePool.contains(pi))(ColorAssigner.pairWithColors(curvesOf(curves), visible, colors))
@@ -358,7 +346,6 @@ object AnalyzeView:
           BranchCard(
             header = renderComparandHead(
               scenarioState, slot, poolIdx, compareState,
-              otherSlots = compareSlots.map(_.state).filterNot(_ eq slot.state),
               activeTreeId = treeViewState.selectedTreeId.signal
             ),
             body = TreeDetailView(
@@ -490,36 +477,14 @@ object AnalyzeView:
           case (Some(tid), branch) => baselineHistoryState.loadHistory(tid, branch)
           case _                   => baselineHistoryState.reset()
         },
-      // Per slot: reset the slot's target when it stops being a
-      // valid choice. Two independent triggers, deliberately kept separate so
-      // a scenario-list refresh can never be mistaken for a branch change:
-      //   - the tab's own (branch, effective tree) pair moving onto the slot
-      //     (a side compared against itself) — driven by active-branch changes
-      //     only;
-      //   - the scenario the slot names being deleted from the shared list
-      //     (reachable via any view's per-row delete) — driven by list changes
-      //     only, and trusted only from a Loaded list.
-      // Without this the picker's option disappears (DOM shows the placeholder)
-      // while the Var keeps the stale value, so fetches keep firing against it.
-      // Tree browsing on the active tab is NOT a reset trigger: a collision
-      // caused by switching the active tree onto the slot leaves the slot
-      // chosen but disengaged (the effective-tree subscription handles that)
-      // and re-engages when the tree moves away — reversible, never destroyed.
-      // Each samples its own target and the tab's selected tree with the
-      // trigger, and is triggered only by the external signal (ADR-019,
-      // Self-Correcting Reactive Var).
-      compareSlots.map { slot =>
-        // Samples the baseline pin but is NOT triggered by it — a rewind must
-        // never clear a comparand's chosen target.
-        scenarioState.activeBranch.signal.changes
-          .withCurrentValueOf(slot.state.target.signal, treeViewState.selectedTreeId.signal,
-            compareState.baselineAt.signal) --> {
-            case (active, CompareTarget.Target(coord), activeTid, baselineAt)
-                if coord.collidesWith(active, activeTid, baselineAt) =>
-              slot.state.target.set(CompareTarget.NotChosen)
-            case _ => ()
-          }
-      },
+      // Per slot: reset the slot's target when the scenario it names is
+      // deleted from the shared list (reachable via any view's per-row
+      // delete). Driven by list changes only, and trusted only from a Loaded
+      // list. Without this the picker's option disappears (DOM shows the
+      // placeholder) while the Var keeps the stale value, so fetches keep
+      // firing against it. It samples its own target with the trigger, and is
+      // triggered only by the external signal (ADR-019, Self-Correcting
+      // Reactive Var).
       compareSlots.map { slot =>
         scenarioState.scenarios.changes.withCurrentValueOf(slot.state.target.signal) --> { (list, target) =>
           (target, list) match
@@ -536,7 +501,7 @@ object AnalyzeView:
       // list — the same authoritative-list evidence the deletion reset above
       // uses. A follow-active slot (no pinned override) is never touched: a
       // tree the active tab browses to that is missing on the slot's branch
-      // disengages reversibly rather than invalidating the choice.
+      // leaves the choice as it is.
       compareSlots.map { slot =>
         slot.treeViewState.availableTrees.changes.withCurrentValueOf(slot.state.target.signal) --> { (list, target) =>
           (target, list) match
@@ -550,10 +515,7 @@ object AnalyzeView:
       // slot's tree override if it pins one (cross-tree compare), otherwise
       // the tab's own selected tree (the default: the slot follows the active
       // tree). Drop its state when the row is torn down (target cleared) or
-      // there is no effective tree. A slot sharing the tab's place loads its
-      // tree too, so a copy shows its card and its grid can be edited;
-      // it stays out of the chart until its coordinate differs (engagement),
-      // and `seedCompareCard` seeds it only from a copy's pending seed.
+      // there is no effective tree.
       // No "wait for the branch to catch up" guard is needed: the slot's
       // branch is derived from the same `target`, so it never lags the tree
       // across a transaction (the slot's own branch subscription refetches on
@@ -725,11 +687,10 @@ object AnalyzeView:
         div(
           cls := "analyze-lec-chart-area",
           child <-- compareState.layout.signal
-            .combineWith(compareState.rowTargets, compareState.hiddenFlags, activeTabSignal)
-            .map { (layout, rowTs, hidden, activeTab) =>
-              val (activeBranch, activeTid, baselineAt) = activeTab
+            .combineWith(compareState.rowTargets, compareState.hiddenFlags)
+            .map { (layout, rowTs, hidden) =>
               val visibleComparands =
-                engagedPoolSlots(rowTs, activeBranch, activeTid, baselineAt).collect { case (pi, _) if !hidden(pi) => pi }
+                engagedPoolSlots(rowTs).collect { case (pi, _) if !hidden(pi) => pi }
               (layout, visibleComparands)
             }
             .distinct
@@ -933,7 +894,6 @@ object AnalyzeView:
     slot: CompareSlot,
     poolIdx: Int,
     compareState: CompareState,
-    otherSlots: Vector[CompareSlotState],
     activeTreeId: Signal[Option[TreeId]]
   ): HtmlElement =
     div(
@@ -945,7 +905,7 @@ object AnalyzeView:
           slot.state.palette.set,
           () => slot.state.palette.set(slot.state.defaultPalette)
         ),
-        renderBranchPicker(scenarioState, slot, otherSlots, activeTreeId)
+        renderBranchPicker(scenarioState, slot)
       ),
       // History slider under the picker: rewind this comparand to an earlier
       // stop (past-vs-current against the baseline at head).
@@ -1041,65 +1001,10 @@ object AnalyzeView:
       }
     )
 
-  /** Slots taking part in the comparison right now, as (slot index, branch)
-    * in slot order. A slot is engaged when it holds a chosen target whose
-    * place (branch, effective tree, pin) differs from the tab's own — the
-    * tab at its current pin `activeAt` (`baselineAt`) — AND from every earlier
-    * engaged slot's. A duplicate is inert (earlier slot wins), exactly like a
-    * tab collision: the slot's target is untouched, so it re-engages as soon
-    * as a tree, branch or pin change differentiates it. */
-  private[views] def engagedSlots(
-    targets:      Vector[CompareTarget],
-    activeBranch: BranchChoice,
-    activeTreeId: Option[TreeId],
-    activeAt:     Option[CommitHash]
-  ): Vector[(Int, BranchChoice)] =
-    targets.zipWithIndex
-      .foldLeft((Vector.empty[SlotCoordinate], Vector.empty[(Int, BranchChoice)])) {
-        case ((engaged, acc), (t, i)) =>
-          t.toCoordinate match
-            case Some(c)
-                if !c.collidesWith(activeBranch, activeTreeId, activeAt) &&
-                   !engaged.exists(e => c.samePlaceAs(e, activeTreeId)) =>
-              (engaged :+ c, acc :+ (i, c.branch))
-            case _ => (engaged, acc)
-      }
-      ._2
-
-  /** Branch-select values to hide: a branch is excluded when picking it would
-    * duplicate another slot's current coordinate. Picking a branch keeps the
-    * slot's tree override and reads the head, so that is the coordinate
-    * compared. */
-  private[views] def excludedBranchValues(
-    ownOverride: Option[TreeId],
-    otherCoords: Vector[SlotCoordinate],
-    activeTid: Option[TreeId]
-  ): Set[String] =
-    otherCoords
-      .filter(c => SlotCoordinate(c.branch, ownOverride, None).samePlaceAs(c, activeTid))
-      .map(c => BranchBar.branchOptionValue(c.branch))
-      .toSet
-
-  /** Tree-override values to hide (including "" = follow-active): a value is
-    * excluded when choosing it would make this slot's coordinate equal another
-    * slot's current one. Choosing a tree keeps the slot's pin, so that is the
-    * coordinate compared. The same-branch restriction falls out of
-    * `samePlaceAs` (a different-branch other can never match). An unparseable
-    * non-empty value yields no candidate and so excludes nothing — it is
-    * never treated as follow-active. */
-  private[views] def excludedTreeOverrideValues(
-    ownBranch: BranchChoice,
-    ownAt: Option[CommitHash],
-    overrideValues: List[String],   // "" plus each available tree id string
-    otherCoords: Vector[SlotCoordinate],
-    activeTid: Option[TreeId]
-  ): Set[String] =
-    overrideValues.filter { v =>
-      val candidate = v match
-        case "" => Some(SlotCoordinate(ownBranch, None, ownAt))
-        case id => TreeId.fromString(id).toOption.map(t => SlotCoordinate(ownBranch, Some(t), ownAt))
-      candidate.exists(cand => otherCoords.exists(c => cand.samePlaceAs(c, activeTid)))
-    }.toSet
+  /** The comparison cards holding a chosen target, as (slot index, branch) in
+    * slot order. */
+  private[views] def engagedSlots(targets: Vector[CompareTarget]): Vector[(Int, BranchChoice)] =
+    targets.zipWithIndex.flatMap { (target, i) => target.toCoordinate.map(c => (i, c.branch)) }
 
   /** Pure seeding rule for a branch entering the comparison.
     *
@@ -1184,8 +1089,7 @@ object AnalyzeView:
     * mirroring row is skipped, and a pending seed it carries is dropped: its
     * grid is driven by the baseline sync, which supersedes entry seeding (and
     * must not check the active root on the baseline through the empty-baseline
-    * fallback). So is a slot whose
-    * coordinate equals the tab's, which charts nothing. The derived seed waits
+    * fallback). The derived seed waits
     * for the tab's tree to load, and the tab's own load seeds every waiting
     * card. It is checked under Inherent through `setChecked`, so the limit
     * applies. The
@@ -1208,9 +1112,8 @@ object AnalyzeView:
       case (CompareTarget.Target(_), Some(seed), false, _) if in.slotGrid.checkedNodes.isEmpty =>
         slot.state.pendingSeed.set(None)
         slotChart.setGrid(copySeed(seed, compareIds))
-      case (CompareTarget.Target(coord), None, false, LoadState.Loaded(activeTree))
-          if in.slotGrid.checkedNodes.isEmpty &&
-             !coord.collidesWith(in.activeBranch, in.activeTreeId, in.baselineAt) =>
+      case (CompareTarget.Target(_), None, false, LoadState.Loaded(activeTree))
+          if in.slotGrid.checkedNodes.isEmpty =>
         val active = treeViewState.chartState
         val baseline = in.query ++ in.baselineGrid.checkedNodes
         val (rootToSelect, seeds) =
@@ -1219,27 +1122,16 @@ object AnalyzeView:
         seeds.foreach(slotChart.setChecked(GridColumn.Inherent, _, on = true))
       case _ => ()
 
-  /** Branch picker for one Compare slot — options are `scenarioState
-    * .scenarios` plus `main`. The tab's own active branch is offered too: a
-    * slot on the active branch is a valid comparison once it pins a different
-    * tree, so that collision is resolved through the tree select rather than by
-    * hiding the branch. A branch that would duplicate another slot's current
-    * (branch, effective tree) pair is shown disabled (greyed), not removed — so
-    * the same branch can occupy two slots on different trees, the picker never
-    * lets two slots show the identical comparison, and it always keeps
-    * displaying this slot's chosen branch. `""` in the DOM
+  /** Branch and tree picker for one Compare slot — the branch options are
+    * `scenarioState.scenarios` plus `main`, and every branch and every tree is
+    * offered, whatever the baseline and the other slots show. `""` in the DOM
     * `<select>` means "nothing chosen yet" — a third state `BranchBar`'s
     * own picker doesn't need to represent, so the option list and sentinel
     * come from `BranchBar` (shared with `BranchBar.picker`, Analyze's
     * baseline-branch selector) but the `CompareTarget` parsing stays local
     * to Compare.
     */
-  private def renderBranchPicker(
-    scenarioState: ScenarioState,
-    slot: CompareSlot,
-    otherSlots: Vector[CompareSlotState],
-    activeTreeId: Signal[Option[TreeId]]
-  ): HtmlElement =
+  private def renderBranchPicker(scenarioState: ScenarioState, slot: CompareSlot): HtmlElement =
     // Branch select sets the coordinate's branch, preserving any tree
     // override already chosen; clearing it clears the whole slot. Another
     // branch is read at its head: the pin named a version of the branch left
@@ -1272,23 +1164,8 @@ object AnalyzeView:
           slot.state.target.set(CompareTarget.Target(coord.copy(treeOverride = over)))
         case CompareTarget.NotChosen => ()
 
-    // The full branch list is always offered; a branch that would duplicate
-    // another slot's current (branch, effective tree) pair is shown disabled
-    // (greyed), not removed, so the picker keeps displaying this slot's chosen
-    // branch. The tab's active branch is offered too — its collision with the
-    // active pair is resolvable in place via the tree select.
     val optionEntries: Signal[List[(String, String)]] =
       BranchBar.branchOptionEntries(scenarioState.lastLoadedScenarios)
-
-    val disabledBranchValues: Signal[Set[String]] = activeTreeId
-      .combineWith(slot.state.target.signal, Signal.combineSeq(otherSlots.map(_.target.signal)))
-      .map { (activeTid, own, otherTargets) =>
-        excludedBranchValues(
-          own.toCoordinate.flatMap(_.treeOverride),
-          otherTargets.flatMap(_.toCoordinate).toVector,
-          activeTid
-        )
-      }
 
     // Tree options come from the slot's own branch's tree list (the slot's
     // TreeViewState tracks the slot's chosen branch).
@@ -1302,38 +1179,15 @@ object AnalyzeView:
     val treeDisabled: Signal[Boolean] =
       slot.state.target.signal.map(_ == CompareTarget.NotChosen)
 
-    // Tree-override values — "same tree as active" (`""`) included — that would
-    // make this slot's (branch, effective tree) pair equal another slot's
-    // current pair. A tree is taken only by another slot on the SAME branch as
-    // this one; with no branch chosen nothing is excluded (the whole select is
-    // disabled then anyway). Wired as a per-option `disabled` on top of
-    // `treeDisabled`, so the tree select enforces the same no-duplicate-pair
-    // rule the branch select already does.
-    val excludedTreeOverrides: Signal[Set[String]] =
-      slot.state.target.signal
-        .combineWith(activeTreeId, treeOptions, Signal.combineSeq(otherSlots.map(_.target.signal)))
-        .map { (own, activeTid, trees, otherTargets) =>
-          own.toCoordinate match
-            case None => Set.empty
-            case Some(ownCoord) =>
-              excludedTreeOverrideValues(
-                ownCoord.branch,
-                ownCoord.at,
-                "" :: trees.map(_._1),
-                otherTargets.flatMap(_.toCoordinate).toVector,
-                activeTid
-              )
-        }
-
     div(
       cls := "slot-select-pair",
       select(
         cls := "compare-tree-select",
         cls("compare-select--disabled") <-- treeDisabled,
         disabled <-- treeDisabled,
-        children <-- treeOptions.combineWith(excludedTreeOverrides).map { (trees, excluded) =>
+        children <-- treeOptions.map { trees =>
           (("" -> "same tree as active") :: trees).map { (v, treeLabel) =>
-            option(value := v, disabled := excluded.contains(v), treeLabel)
+            option(value := v, treeLabel)
           }
         },
         controlled(
@@ -1348,7 +1202,7 @@ object AnalyzeView:
         cls := "compare-branch-select",
         onMountCallback(_ => scenarioState.refresh()),
         option(value := "", "— compare against —"),
-        FormInputs.splitOptions(optionEntries, disabledBranchValues),
+        FormInputs.splitOptions(optionEntries),
         controlled(
           value <-- slot.state.target.signal.map {
             case CompareTarget.NotChosen     => ""

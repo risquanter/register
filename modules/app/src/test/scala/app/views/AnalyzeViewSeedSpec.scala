@@ -3,14 +3,13 @@ package app.views
 import zio.test.*
 
 import app.chart.GridColumn
-import app.components.BranchBar
 import app.state.{CompareTarget, CurveGrid, LECChartState, SlotCoordinate}
-import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, NodeId, ScenarioName, TreeId}
+import com.risquanter.register.domain.data.iron.{BranchChoice, NodeId, ScenarioName, TreeId}
 
 /** Pure tests for `AnalyzeView`'s comparison rules: `computeSeed` (which
   * nodes a compare card gets checked when its branch enters the comparison),
-  * `copySeed` (the grid a copied card gets instead), `engagedSlots` (which
-  * slots take part), and the two picker exclusion functions.
+  * `copySeed` (the grid a copied card gets instead) and `engagedSlots` (which
+  * slots take part).
   */
 object AnalyzeViewSeedSpec extends ZIOSpecDefault:
 
@@ -143,102 +142,22 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
       )
     },
 
-    test("engagedSlots drops a slot whose place duplicates an earlier engaged slot's (earlier wins)") {
+    test("engagedSlots returns every chosen target in slot order, two targets on one place included") {
       val targets = Vector(
         CompareTarget.Target(coord(scenarioB, Some(tid))),
-        CompareTarget.Target(coord(scenarioB, None)) // follows active tree = tid: same place
+        CompareTarget.Target(coord(BranchChoice.Main, Some(tid2))),
+        CompareTarget.Target(coord(scenarioB, Some(tid)))
       )
-      val engaged = AnalyzeView.engagedSlots(targets, BranchChoice.Main, Some(tid), None)
-      assertTrue(engaged == Vector((0, scenarioB)))
+      val engaged = AnalyzeView.engagedSlots(targets)
+      assertTrue(engaged == Vector((0, scenarioB), (1, BranchChoice.Main), (2, scenarioB)))
     },
 
-    test("engagedSlots keeps a same-branch slot on a different tree") {
+    test("engagedSlots leaves out a slot with no chosen target and keeps the others' slot indices") {
       val targets = Vector(
-        CompareTarget.Target(coord(scenarioB, Some(tid))),
-        CompareTarget.Target(coord(scenarioB, Some(tid2)))
-      )
-      val engaged = AnalyzeView.engagedSlots(targets, BranchChoice.Main, None, None)
-      assertTrue(engaged == Vector((0, scenarioB), (1, scenarioB)))
-    },
-
-    test("engagedSlots drops a slot colliding with the tab's own place") {
-      val targets = Vector(
-        CompareTarget.Target(coord(BranchChoice.Main, None)), // = the tab's own place
+        CompareTarget.NotChosen,
         CompareTarget.Target(coord(scenarioB, None))
       )
-      val engaged = AnalyzeView.engagedSlots(targets, BranchChoice.Main, Some(tid), None)
+      val engaged = AnalyzeView.engagedSlots(targets)
       assertTrue(engaged == Vector((1, scenarioB)))
-    },
-
-    test("engagedSlots keeps a comparand at head when the baseline is pinned to the past") {
-      val commit = CommitHash.fromString("c" * 40).toOption.get
-      // same branch + effective tree as the tab, at the live head
-      val targets = Vector(CompareTarget.Target(coord(BranchChoice.Main, None)))
-      // active tab pinned to `commit`: the comparand at head is a distinct point
-      // in time, so it engages instead of colliding
-      val engaged = AnalyzeView.engagedSlots(targets, BranchChoice.Main, Some(tid), Some(commit))
-      assertTrue(engaged == Vector((0, BranchChoice.Main)))
-    },
-
-    test("excludedBranchValues hides another slot's branch exactly when the effective trees coincide") {
-      assertTrue(
-        // no other slots: nothing excluded
-        AnalyzeView.excludedBranchValues(None, Vector.empty, Some(tid)).isEmpty,
-        // other slot's effective tree equals this slot's would-be effective tree
-        AnalyzeView.excludedBranchValues(None, Vector(coord(scenarioB, None)), Some(tid))
-          == Set(BranchBar.branchOptionValue(scenarioB)),
-        // other slot pinned to a different tree: its branch stays available
-        AnalyzeView.excludedBranchValues(None, Vector(coord(scenarioB, Some(tid2))), Some(tid)).isEmpty
-      )
-    },
-
-    test("excludedBranchValues compares the head, which is what a branch pick produces") {
-      val commit = CommitHash.fromString("d" * 40).toOption.get
-      val rewound = SlotCoordinate(scenarioB, None, Some(commit))
-      assertTrue(AnalyzeView.excludedBranchValues(None, Vector(rewound), Some(tid)).isEmpty)
-    },
-
-    test("excludedTreeOverrideValues hides follow-active when another same-branch slot follows the active tree") {
-      val values = "" :: List(tid.value.toString, tid2.value.toString)
-      val excluded = AnalyzeView.excludedTreeOverrideValues(
-        scenarioB, None, values, Vector(coord(scenarioB, None)), Some(tid)
-      )
-      // pinning the active tree resolves to the same place as following it,
-      // so its explicit value is excluded alongside ""
-      assertTrue(excluded == Set("", tid.value.toString))
-    },
-
-    test("excludedTreeOverrideValues hides a pinned tree another same-branch slot already pins") {
-      val values = "" :: List(tid.value.toString, tid2.value.toString)
-      val excluded = AnalyzeView.excludedTreeOverrideValues(
-        scenarioB, None, values, Vector(coord(scenarioB, Some(tid2))), Some(tid)
-      )
-      assertTrue(excluded == Set(tid2.value.toString))
-    },
-
-    test("excludedTreeOverrideValues compares at the slot's own pin, which a tree pick keeps") {
-      val commit = CommitHash.fromString("e" * 40).toOption.get
-      val values = "" :: List(tid.value.toString, tid2.value.toString)
-      val other  = SlotCoordinate(scenarioB, Some(tid2), Some(commit))
-      assertTrue(
-        AnalyzeView.excludedTreeOverrideValues(scenarioB, Some(commit), values, Vector(other), Some(tid)) == Set(tid2.value.toString),
-        AnalyzeView.excludedTreeOverrideValues(scenarioB, None, values, Vector(other), Some(tid)).isEmpty
-      )
-    },
-
-    test("excludedTreeOverrideValues excludes nothing across branches") {
-      val values = "" :: List(tid.value.toString, tid2.value.toString)
-      val excluded = AnalyzeView.excludedTreeOverrideValues(
-        scenarioB, None, values, Vector(coord(BranchChoice.Main, None)), Some(tid)
-      )
-      assertTrue(excluded.isEmpty)
-    },
-
-    test("excludedTreeOverrideValues never treats an unparseable value as follow-active") {
-      val values = "not-a-tree-id" :: Nil
-      val excluded = AnalyzeView.excludedTreeOverrideValues(
-        scenarioB, None, values, Vector(coord(scenarioB, None)), Some(tid)
-      )
-      assertTrue(excluded.isEmpty)
     }
   )

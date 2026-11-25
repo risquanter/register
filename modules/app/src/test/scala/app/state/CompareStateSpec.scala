@@ -44,24 +44,6 @@ object CompareStateSpec extends ZIOSpecDefault:
       )
     },
 
-    test("samePlaceAs is true exactly when branch, effective tree and pin all agree") {
-      val main = BranchChoice.Main
-      val other = BranchChoice.Scenario(scenarioA)
-      val commit = CommitHash.fromString("c" * 40).toOption.get
-      assertTrue(
-        // both follow the active tree under the same active tree
-        coord(main, None).samePlaceAs(coord(main, None), Some(tid)),
-        // one pinned to the tree the other effectively resolves to
-        coord(main, Some(tid)).samePlaceAs(coord(main, None), Some(tid)),
-        // different branch, same effective tree
-        !coord(main, None).samePlaceAs(coord(other, None), Some(tid)),
-        // same branch, different effective tree
-        !coord(main, Some(tid2)).samePlaceAs(coord(main, None), Some(tid)),
-        // same branch and tree, different point in time
-        !coord(main, None).samePlaceAs(SlotCoordinate(main, None, Some(commit)), Some(tid))
-      )
-    },
-
     test("activeTab carries the branch, the active tree and the given pin") {
       val commit = CommitHash.fromString("a" * 40).toOption.get
       val tabHead = SlotCoordinate.activeTab(BranchChoice.Main, None)
@@ -72,25 +54,6 @@ object CompareStateSpec extends ZIOSpecDefault:
         tabHead.effectiveTree(Some(tid)).contains(tid),
         tabHead.at.isEmpty,
         tabPinned.at.contains(commit)
-      )
-    },
-
-    test("collidesWith accounts for branch, tree and the active tab's own pin") {
-      val activeBranch = BranchChoice.Main
-      val otherBranch = BranchChoice.Scenario(scenarioA)
-      val commit = CommitHash.fromString("b" * 40).toOption.get
-      assertTrue(
-        // active tab at head (activeAt = None): the (branch, tree) rules hold
-        coord(activeBranch, None).collidesWith(activeBranch, Some(tid), None),
-        coord(activeBranch, Some(tid)).collidesWith(activeBranch, Some(tid), None),
-        !coord(activeBranch, Some(tid2)).collidesWith(activeBranch, Some(tid), None),
-        !coord(otherBranch, None).collidesWith(activeBranch, Some(tid), None),
-        !coord(otherBranch, Some(tid)).collidesWith(activeBranch, Some(tid), None),
-        !coord(activeBranch, Some(tid)).collidesWith(activeBranch, None, None),
-        // baseline rewound to `commit` — a comparand at head is NOT a collision
-        !coord(activeBranch, None).collidesWith(activeBranch, Some(tid), Some(commit)),
-        // and a comparand at the baseline's same pin IS a collision
-        SlotCoordinate(activeBranch, None, Some(commit)).collidesWith(activeBranch, Some(tid), Some(commit))
       )
     },
 
@@ -285,6 +248,19 @@ object CompareStateSpec extends ZIOSpecDefault:
         seen.map(_._2) == Vector(1, 2),
         seen.forall((sampled, now) => sampled == now)
       )
+    },
+
+    test("of two observers of one event, the second samples a Var as it was before the first observer wrote it") {
+      val owner   = new ManualOwner
+      val written = Var(0)
+      val trigger = new EventBus[Int]
+      var seen    = Vector.empty[Int]
+      trigger.events.withCurrentValueOf(written.signal).foreach { case (_, _) => written.update(_ + 1) }(using owner)
+      trigger.events.withCurrentValueOf(written.signal).foreach { case (_, sampled) => seen :+= sampled }(using owner)
+      trigger.emit(0)
+      val afterEvent = written.now()
+      owner.killSubscriptions()
+      assertTrue(seen == Vector(0), afterEvent == 1)
     },
 
     test("the cards start side by side, and the card layout is independent of the chart layout") {

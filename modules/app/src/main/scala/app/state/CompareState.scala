@@ -23,26 +23,6 @@ final case class SlotCoordinate(
   def effectiveTree(activeTree: Option[TreeId]): Option[TreeId] =
     treeOverride.orElse(activeTree)
 
-  /** True when this coordinate and `other` resolve to the same branch,
-    * effective tree and point in time under the tab's current active tree —
-    * the one relation every exclusion, engagement, and collision check
-    * delegates to. Two such coordinates read the same tree version. The pin
-    * is part of identity: a rewound slot on the baseline's tree is a distinct
-    * place (both chart), not a collision. */
-  def samePlaceAs(other: SlotCoordinate, activeTree: Option[TreeId]): Boolean =
-    branch == other.branch && effectiveTree(activeTree) == other.effectiveTree(activeTree) && at == other.at
-
-  /** True when this coordinate resolves to the same place the tab itself
-    * shows. The tab is the coordinate (activeBranch, follow-active, its
-    * current pin), so a comparand at a different point in time is a distinct
-    * place, not a collision. */
-  def collidesWith(
-    activeBranch: BranchChoice,
-    activeTree: Option[TreeId],
-    activeAt: Option[CommitHash]
-  ): Boolean =
-    samePlaceAs(SlotCoordinate.activeTab(activeBranch, activeAt), activeTree)
-
 object SlotCoordinate:
   /** The active tab as a coordinate: its branch, following the active tree
     * (no pinned override), at its current history pin (`baselineAt`), so

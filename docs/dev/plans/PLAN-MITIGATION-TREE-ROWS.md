@@ -1,16 +1,23 @@
 # Plan: the tree card is a grid of mitigations and nodes against selections
 
-**Status:** Implemented. `commonJVM/test`, `server/test`, `app/test` and
-`serverIt/test` are green. BATS suites C and A and the browser check of Part
-B's verification plan are the user's and close the plan.
+**Status:** The tree rows, Part A, Part B and Part B2 are implemented, and
+`commonJVM/test`, `server/test`, `app/test` and `serverIt/test` are green for
+them. Part C is designed and not yet implemented. Part D states
+its scope, and its signatures are written after Part C lands. BATS suites C and A
+and the browser checks are the user's. The plan closes when Part D has landed.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which the user writes.
 
-The plan has three parts. The first sections cover the rows of a tree card and
+The plan has six parts. The first sections cover the rows of a tree card and
 the order of its selects, in the `app` module (Scala.js frontend) alone. Part
 A changes the body and the answer of both analysis endpoints, in the `common`,
 `server` and `app` modules. Part B makes the card's body a grid, in the `app`
-module.
+module. Part B2 lets every chosen comparison card take part in the
+comparison, in the `app` module. Part C lets a query run set a card's checked
+boxes, in all three modules. Part D makes a card's requests sample their
+inputs, in the `app` module. The remaining parts are implemented in the order
+B2, C, D, each with all test tiers green and its own commit before the next
+starts.
 
 ---
 
@@ -154,7 +161,7 @@ has no rule of its own.
 
 ## Open decisions
 
-None.
+None for the tree rows, Part A and Part B. Parts B2, C and D state their own.
 
 ---
 
@@ -181,12 +188,14 @@ covers the whole card.
 
 ## A curve request states valuations, and the card is a grid
 
-### What the two parts deliver
+### What the parts deliver
 
 A caller can ask for one node's inherent curve beside another node's mitigated
 curve, and for one node under several selections, in one request whose curves
 share one loss axis. In the browser, one card compares several selections at
-one node.
+one node. Parts A and B deliver that. Part B2 lets every chosen comparison
+card take part in the comparison. Part C lets a query run set a card's
+checked boxes. Part D makes each card's requests sample their inputs.
 
 ### Rulings
 
@@ -214,7 +223,9 @@ Labels MTR-D-1 to MTR-D-5 are not in use.
 ### How the parts relate
 
 The grid's state is built from the request types of Part A: a column is a
-selection, and a checked box is one node of one valuation.
+selection, and a checked box is one node of one valuation. Part C writes a
+query run's matches into that grid. Part D changes how the requests of Parts
+B and C take their inputs, and is implemented after Part C.
 
 ---
 
@@ -816,8 +827,9 @@ Rules the pure functions below implement:
 4. A hidden column is still requested. Hiding changes what is drawn and
    nothing else, as the card's eye does.
 5. A tree switch and clearing a card's tree empty the grid. A branch switch, a
-   refresh and a rewind keep the columns and their selections. The first two
-   clear the checked boxes, and a rewind keeps them.
+   refresh and a rewind keep the columns and their selections. A branch switch
+   clears the checked boxes. A rewind keeps them. A refresh keeps those on
+   nodes the reloaded tree holds (MTR-D-23, in Part C).
 6. While no tree is loaded, the curves drawn are derived with the mitigations
    of the tree last loaded, so the chart does not change while a reload is in
    flight. A tree read that fails settles the card's curves as that failure.
@@ -1078,8 +1090,6 @@ display mode.
 ```scala
 final case class SlotCoordinate(branch: BranchChoice, treeOverride: Option[TreeId], at: Option[CommitHash]):
   def effectiveTree(activeTree: Option[TreeId]): Option[TreeId]
-  def samePlaceAs(other: SlotCoordinate, activeTree: Option[TreeId]): Boolean
-  def collidesWith(activeBranch: BranchChoice, activeTree: Option[TreeId], activeAt: Option[CommitHash]): Boolean
 
 object SlotCoordinate:
   def activeTab(branch: BranchChoice, at: Option[CommitHash]): SlotCoordinate
@@ -1108,12 +1118,7 @@ subscription on `requested`, debounced by `FetchDebounceMillis`, calling
   * milliseconds. Chosen by this project. */
 private val FetchDebounceMillis: Int = 100
 
-private[views] def engagedSlots(
-  targets:      Vector[CompareTarget],
-  activeBranch: BranchChoice,
-  activeTreeId: Option[TreeId],
-  activeAt:     Option[CommitHash]
-): Vector[(Int, BranchChoice)]
+private[views] def engagedSlots(targets: Vector[CompareTarget]): Vector[(Int, BranchChoice)]
 
 /** The grid a copied slot takes: the source's, with its checked boxes kept to the
   * nodes the slot's tree holds. */
@@ -1295,13 +1300,12 @@ Tests in `modules/app/src/test/scala/app/`:
   is unknown and a column names a mitigation, and reports a refused request as
   a failed form; `drawn` gives each node its curve per shown column and leaves
   out a hidden column; `curvesBySelection` keys the answer by selection.
-- `state/CompareStateSpec.scala`: a coordinate is a place; `collidesWith`
-  reads branch, tree and pin; a copy carries the source's grid as its pending
-  seed.
+- `state/CompareStateSpec.scala`: a coordinate is a place; a copy carries the
+  source's grid as its pending seed.
 - `state/SelectionEditSpec.scala`: `toggleWhole`, `toggleAt`, `toggleOf`,
   `appliesAt` and `present`.
 - `views/AnalyzeViewSeedSpec.scala`: `computeSeed`, `engagedSlots` over
-  places, `copySeed` over a grid, and the two exclusion functions.
+  chosen targets, and `copySeed` over a grid.
 - `chart/CompareColorAssignerSpec.scala`: built with `GridColumn`.
 - `state/TreeHistoryStateSpec.scala`: `deriveDropped` over the cache keyed by
   selection.
@@ -1332,3 +1336,918 @@ and shows the hover background.
 
 Version: PATCH on landing, because shipped frontend code changes and no
 external API does.
+
+---
+
+### Part B2 — every chosen comparison card takes part in the comparison
+
+Implemented before Part C, as one change with its own commit. Part C rewrites
+card seeding, and with this part done first that code has no case for a card
+on the baseline's own place.
+
+#### What this part delivers
+
+A comparison card is drawn and filled like any other, whatever it shows. Part
+B kept a card out of the chart while it showed the same branch, tree and
+version as the baseline or as an earlier card, and its pickers refused a
+choice that would produce such a card. Both rules go.
+
+#### Ruling
+
+- **MTR-D-24 — a comparison card with a chosen target always takes part.** A
+  card on the same branch, tree and version as the baseline, or as another
+  card, has its curves drawn, is offered in every picker and is filled when
+  its tree arrives. In the Overlay layout its curves lie on the other card's
+  curves, each in its own card's colour, and the legend lists both. Ruled
+  2026-11-25. It replaces the rule Part B's `engagedSlots` stated: "A
+  duplicate is inert (earlier slot wins), exactly like a tab collision".
+
+#### Rules derived from the ruling
+
+Each is reversible.
+
+1. **A card's branch select and tree select offer every option.** None is
+   disabled for producing a card that another card already shows.
+2. **Switching the baseline's branch onto a card's place leaves the card's
+   target as it is.** The observer that cleared it existed because the
+   disabled option could no longer display the card's choice.
+3. **The changed-nodes comparison is unchanged.** Two sides on the same
+   branch and version have no difference to show, so no request is sent for
+   them, as today.
+4. **A copy draws from the moment its tree arrives.**
+
+#### Exact signatures
+
+All in `modules/app/src/main/scala/app/views/AnalyzeView.scala` unless a file
+is named. No type and no method is added, so there is no family search. Two
+functions keep their names and lose the parameters the removed rule read.
+
+```scala
+/** The comparison cards holding a chosen target, as (slot index, branch) in
+  * slot order. */
+private[views] def engagedSlots(targets: Vector[CompareTarget]): Vector[(Int, BranchChoice)]
+
+// inside `apply`
+def engagedPoolSlots(rowTs: Vector[(Int, CompareTarget)]): Vector[(Int, BranchChoice)]
+
+private def renderComparandHead(
+  scenarioState: ScenarioState,
+  slot: CompareSlot,
+  poolIdx: Int,
+  compareState: CompareState,
+  activeTreeId: Signal[Option[TreeId]]
+): HtmlElement
+
+private def renderBranchPicker(scenarioState: ScenarioState, slot: CompareSlot): HtmlElement
+```
+
+Removed, each with the reason nothing reads it any more:
+
+- `excludedBranchValues` and `excludedTreeOverrideValues`, and the two signals
+  built from them, `disabledBranchValues` and `excludedTreeOverrides`. The
+  branch select calls `FormInputs.splitOptions(optionEntries)`, whose second
+  parameter defaults to no disabled value. The tree select's options lose
+  their `disabled` attribute.
+- The observer of `scenarioState.activeBranch.signal.changes` that sets a
+  colliding slot's target to `NotChosen` (rule 2). The observer beside it,
+  which clears a slot whose scenario was deleted, stays.
+- `activeTabSignal`, which three chart signals read to pass the baseline's
+  place to `engagedPoolSlots`. The Overlay signal also takes the active branch
+  from it, for the baseline's legend line, and reads
+  `scenarioState.activeBranch.signal` in its place.
+- The condition `!coord.collidesWith(...)` in `seedCompareCard`.
+- `SlotCoordinate.samePlaceAs` and `SlotCoordinate.collidesWith`, in
+  `modules/app/src/main/scala/app/state/CompareState.scala`.
+  `SlotCoordinate.activeTab` stays, because the baseline's copy button builds
+  its snapshot with it.
+
+The chart needs no change. A series is named by its curve and its card:
+`CompareColorAssigner.scala` builds
+`s"${LECSpecBuilder.seriesIdOf(nid, column)}@${s.slotLabel}"`, and each card
+has its own `slotLabel`, so two cards on one place give two series.
+
+#### ADR alignment
+
+- **ADR-019**: compliant. The removed observer was one of its
+  "Self-Correcting Reactive Var" cases, and no observer replaces it.
+- No endpoint, DTO or serialized shape changes, and no other record bears on
+  the change.
+
+#### Open decisions
+
+None.
+
+#### Terminology impact
+
+None. `docs/user/TERMINOLOGY.md` has no entry for a comparison card or its
+place.
+
+#### Documents that describe this
+
+- This plan's Part B: the `SlotCoordinate` signatures, the `engagedSlots`
+  signature and the two test lines that named `collidesWith` and the exclusion
+  functions state what this part left.
+- `docs/dev/plans/PLAN-RISKTRANSFORM.md` names `samePlaceAs`, `collidesWith`,
+  `engagedSlots` and the two exclusion functions, and states under "What
+  stays inert" the rule this part removes. That plan is the user's to bring
+  forward.
+
+#### Verification plan
+
+Tests removed with the functions they pin, and nothing else:
+
+- `modules/app/src/test/scala/app/views/AnalyzeViewSeedSpec.scala`: the two
+  `excludedBranchValues` tests and the five `excludedTreeOverrideValues`
+  tests.
+- `modules/app/src/test/scala/app/state/CompareStateSpec.scala`: the
+  `samePlaceAs` test and the `collidesWith` test.
+
+Tests changed, in `AnalyzeViewSeedSpec.scala`. The four `engagedSlots` tests
+become two: every chosen target is returned in slot order, two targets on one
+place included, and a slot with no chosen target is left out.
+
+Commands, each green:
+
+```bash
+sbt app/test
+sbt 'commonJVM/test; server/test'
+sbt serverIt/test
+```
+
+A check in the browser: add a comparison card on the baseline's own branch and
+tree. It is filled with the baseline's boxes, and Overlay lists both cards in
+the legend. Both selects on a second card offer the first card's branch and
+tree. Switching the baseline's branch to a card's branch leaves that card's
+selects as they were.
+
+Version: PATCH on landing, because shipped code changes and no endpoint does.
+
+---
+
+### Part C — a query run sets a card's checked boxes
+
+#### What this part delivers
+
+A query's matches become ordinary checked boxes under Inherent, which the user
+can uncheck. A mark on the Inherent cell shows where the last run matched. The
+query answer orders its matches by size, and a run checks at most 13 of them.
+Every card's query runs at the version of the tree the card shows. A card can
+hold its boxes against further runs, and a mirrored comparison card runs the
+baseline's query against its own tree. A comparison card is filled once, and
+a refresh keeps every card's boxes on the nodes the reloaded tree holds. The
+baseline's branch and tree pickers are blocked while it shows an earlier
+commit.
+
+The design of this part was approved on 2026-11-25, with MTR-D-12 to
+MTR-D-23. Part D follows it.
+
+#### Rulings
+
+The user ruled these on 2026-11-24 and 2026-11-25.
+
+- **MTR-D-12 — a run writes its matches into the grid.** A run checks its
+  matches as boxes under Inherent. A new run unchecks the boxes the previous
+  run checked and leaves the boxes the user checked alone. A box the run
+  checked is an ordinary box: the user may uncheck it. A mark on a node's
+  Inherent cell shows that the last run matched the node. The mark moves with
+  each run and stays otherwise.
+- **MTR-D-13 — the answer lists every match, largest first.** Each match
+  carries the figure of MTR-D-14. Equal figures are ordered by node identifier.
+  A run checks matches in that order until 13 nodes hold a box. A match past
+  the limit carries the mark with its box unchecked, and the limit notice is
+  shown.
+- **MTR-D-14 — the figure is the mean loss with each trial's loss capped at
+  the node's own P99.5**, under the inherent valuation, rounded down to a whole
+  loss unit. With every trial capped at a loss `c`, the mean is the area under
+  the node's exceedance curve from 0 to `c`. P99.5 is where the chart trims a
+  curve's tail (`docs/dev/LEC-TAIL-TRIMMING.md`, the 0.5% exceedance
+  threshold), so the figure is the area of the part of the curve the user
+  sees. The inherent valuation is used because a run checks its boxes under
+  Inherent.
+- **MTR-D-15 — the query request names a version.** It takes the optional
+  `at` commit the curve request takes. Every card's query runs at the version
+  the card shows. Moving a card's history slider runs the last query again,
+  which replaces the boxes the previous run checked.
+- **MTR-D-16 — a card's "Pin curves" box.** While it is checked, a run changes
+  no box on that card, and the card's marks still move. Clearing a card's
+  checked boxes clears this box too: a branch switch and a tree switch. A
+  rewind and a refresh keep the boxes, so they keep this box.
+- **MTR-D-17 — Mirror carries the query.** While a comparison card's Mirror is
+  on, the card's boxes follow the baseline's hand-checked boxes, and the card
+  runs the baseline's last query against its own place, by the rules of this
+  part. A mirrored card can therefore hold run boxes the baseline does not
+  hold. There is no separate switch for the query. The Run button runs the
+  query against the baseline. Ruled 2026-11-25, replacing a "Mirror query"
+  switch beside Mirror.
+- **MTR-D-18 — the Load Trees band sits above the query panel**, and Run is
+  blocked until a tree is selected, through `FormInputs.blockable`, as every
+  blocked button in the Design view is.
+- **MTR-D-19 — a reload's refusal of the query text is a failure of the
+  result.** A refresh, a branch switch and a rewind send the last run's query
+  again. If the server refuses its text, the result card shows the failure. The
+  sentence under the input box is kept for a run of the text the box holds.
+- **MTR-D-20 — Pin curves is blocked while Mirror is on.** Its hover box says
+  to turn Mirror off. Each card then has one owner of its boxes. Ruled
+  2026-11-25.
+- **MTR-D-21 — the baseline's branch and tree pickers are blocked while the
+  baseline is pinned to an earlier commit.** Their hover box says to return
+  the history slider to the latest version first. The refresh button stays
+  enabled. This closes finding 1 of the 2026-11-24 complex review: a pinned
+  baseline could send a commit to a branch or a tree that does not hold it,
+  and the answer cleared the tree selection with no way to move the pin.
+  Ruled 2026-11-25.
+- **MTR-D-22 — a request takes its inputs by sampling them with the event
+  that causes it.** A snapshot read stays only in the handler of a user's
+  action. This closes finding 4 of the 2026-11-24 complex review. This part
+  applies it to `AnalyzeQueryState`. Part D applies it to `LECChartState`,
+  `TreeViewState` and the `AnalyzeView` observers that start a card's
+  requests. Ruled 2026-11-25.
+- **MTR-D-23 — a comparison card is filled once, and a refresh only
+  reloads.** A card with Mirror off gets the baseline's counterparts when it
+  comes to show a tree or a branch it did not show before, and at no other
+  time. A refresh reloads each card's tree and keeps the card's checked boxes
+  on the nodes the reloaded tree holds. A card that runs a query then gets its
+  run boxes from the new run. A card the user emptied stays empty. This closes
+  finding 2 of the 2026-11-24 complex review: after a refresh a card was
+  filled again from the baseline, with a result that depended on whether the
+  query's answer or the trees arrived first. Ruled 2026-11-25.
+
+#### Rules derived from the rulings
+
+These follow from the rulings and are stated so the code can be checked
+against them. Each is reversible.
+
+1. **Turning Mirror on unchecks Pin curves.** Mirror takes over the card's
+   boxes, and MTR-D-20 then blocks the box.
+2. **A mirrored card keeps its own run boxes when the baseline's hand-checked
+   boxes change.** The card's grid is the baseline's hand-checked boxes kept to
+   the card's tree, plus the boxes the card's own last run checked.
+3. **What seeding copies.** A mirrored card is not seeded, as today. A card
+   with Mirror off seeds from every checked box the baseline holds, the
+   baseline's run boxes included, at the first moment both its own tree and
+   the baseline's tree are loaded. A run of the baseline that settles later
+   does not reach that card. MTR-D-23 states when a card is seeded.
+4. **A copy carries the source's grid, including which boxes its run checked,
+   kept to the copy's tree.** Its Mirror is off, as today.
+5. **Colours keep their meaning.** A box the run checked draws in the query
+   palette (green). A box the user checked on a node the run matched draws in
+   the overlap palette (purple). Any other box the user checked draws in the
+   user palette (aqua).
+6. **A row's left border shows the curve's colour only.** The dotted border for
+   a match with no curve goes, because the Inherent cell's mark now shows a
+   match.
+7. **Turning Mirror off keeps the card's boxes, as today, and clears its
+   marks.** A reset of a card's query sends no matches, so the boxes its last
+   run checked stay checked.
+8. **Plan rule 1 of Part B is replaced** by MTR-D-12 and MTR-D-13. Plan rule 5
+   of Part B gains the rewind's re-run of MTR-D-15, and already states the
+   refresh of MTR-D-23. Part B's `pendingSeed: Var[Option[CurveGrid]]` becomes
+   the `CardSeed` of this part. All are swept in this document when this part
+   lands.
+9. **A change of the baseline's branch that no picker made returns the pin to
+   the head.** `ScenarioState` sets the active branch to main when the active
+   scenario is deleted, in this view or another. MTR-D-21 blocks the pickers
+   and cannot block that write.
+10. **A baseline whose tree selection is cleared has no pin.** With no tree
+    selected the slider has no stops, so a pin kept there could not be moved,
+    and under MTR-D-21 it would block both pickers for good.
+11. **A card is owed boxes when its branch or the tree it shows changes.**
+    Moving its history slider and a refresh do not make it owed. A copy is
+    owed the grid it carries.
+12. **A refresh also keeps the expanded rows and the selected row** that the
+    reloaded tree holds, and the card's colour choices.
+
+#### Worked example
+
+The baseline holds `Company` with leaves `Cyber`, `Fraud` and `Outage`. Query A
+matches `Fraud` (figure 900 000) and `Cyber` (figure 400 000). Query B matches
+`Outage` alone.
+
+| Step | Checked under Inherent | Marked | Drawn |
+|---|---|---|---|
+| run A | `Fraud`, `Cyber` by the run | `Fraud`, `Cyber` | both, green |
+| uncheck `Cyber` | `Fraud` by the run | `Fraud`, `Cyber` | `Fraud` |
+| check `Outage` | `Fraud` by the run, `Outage` by the user | `Fraud`, `Cyber` | `Fraud` green, `Outage` aqua |
+| run B | `Outage` by the user | `Outage` | `Outage`, purple |
+| check Pin curves, run A | unchanged | `Fraud`, `Cyber` | `Outage`, aqua |
+| uncheck Pin curves, run B | `Outage` by the user | `Outage` | `Outage`, purple |
+
+#### Exact signatures
+
+**`QueryMatch` and `QueryResponse`**, in
+`modules/common/src/main/scala/com/risquanter/register/http/responses/QueryResponse.scala`.
+Family search: the answer entries beside their answers, quoted member
+`final case class ExceedanceSeries(probability: Probability, withMitigations: List[MitigationId])`
+in `AnalysisResponses.scala`. Pattern: a case class named for what one entry
+is, with a derived codec. Job search: the job is "one matched node with the
+figure the matches are ordered by". `LECNodeCurve` (`LEC.scala`) carries
+`averageAnnualLoss` beside a whole curve. It differs: a match needs one figure
+and no curve, so it is not reused. `cappedMeanLoss` is a `NonNegativeLong`,
+the type of a loss threshold, because the figure is a loss amount.
+
+```scala
+/** One node the query matched, with the figure the matches are ordered by:
+  * the node's mean inherent loss with each trial's loss capped at its P99.5. */
+final case class QueryMatch(nodeId: NodeId, cappedMeanLoss: NonNegativeLong)
+
+object QueryMatch:
+  given JsonCodec[QueryMatch] = DeriveJsonCodec.gen
+
+final case class QueryResponse(
+  satisfied: Boolean,
+  proportion: Double,
+  rangeSize: Int,
+  sampleSize: Int,
+  satisfyingCount: Int,
+  matches: List[QueryMatch],
+  queryEcho: String
+)
+```
+
+`satisfyingNodeIds: List[NodeId]` is removed. The other fields are unchanged.
+
+**`Revision.of`**, in
+`modules/common/src/main/scala/com/risquanter/register/domain/data/iron/OpaqueTypes.scala`.
+It generalises `RiskTreeServiceLive.revisionOf`, which is removed, and both
+services call it.
+
+```scala
+object Revision:
+  /** The head of `branch` when `at` is absent, else `at` pinned to `branch`. */
+  def of(branch: BranchRef, at: Option[CommitHash]): Revision =
+    at.fold[Revision](Revision.Head(branch))(Revision.Pinned(branch, _))
+```
+
+**The query endpoint**, in
+`modules/common/src/main/scala/com/risquanter/register/http/endpoints/WorkspaceQueryEndpoints.scala`.
+The `at` input is the curve request's, copied verbatim from
+`WorkspaceAnalysisEndpoints.scala`.
+
+```scala
+val queryWorkspaceTreeEndpoint =
+  authedBaseEndpoint
+    .tag("workspaces")
+    .name("queryWorkspaceTree")
+    .description("Evaluate a vague quantifier query against a risk tree")
+    .in(treeRoute / "query")
+    .post
+    .in(jsonBody[QueryRequest])
+    .in(branchHeader)
+    .in(query[Option[CommitHash]]("at").description("Commit pin for point-in-time read — absent = branch head."))
+    .out(jsonBody[QueryResponse])
+```
+
+**`QueryService.evaluate`**, in `QueryService.scala` and `QueryServiceLive.scala`
+under `modules/server/src/main/scala/com/risquanter/register/services/`. The
+controller passes `at` through. `QueryServiceLive` loads
+`Revision.of(branch, at)` in place of `Revision.Head(branch)`. After the
+evaluation it computes the inherent results of the matched nodes with
+`resolver.ensureCachedAll(tree, matched.toSet, seedEntityId, selection = MitigationSelection.Inherent, resolvedScopes = resolved.appliedScopes)`
+and ranks them.
+
+```scala
+def evaluate(
+  wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, seedEntityId: SeedEntityId.SeedEntityId,
+  branch: BranchRef, at: Option[CommitHash]
+)(using Checked[Authority]): IO[Failure, QueryResponse]
+```
+
+**`QueryResponseBuilder`**, in
+`modules/server/src/main/scala/com/risquanter/register/foladapter/QueryResponseBuilder.scala`.
+
+```scala
+/** The matched nodes, in the engine's order. */
+def matchedNodeIds(output: EvaluationOutput[Value]): List[NodeId]
+
+/** `matched` with each node's figure, largest first, equal figures by node id. */
+def ranked(matched: List[NodeId], inherent: Map[NodeId, LossDistribution]): List[QueryMatch]
+
+def from(output: EvaluationOutput[Value], queryEcho: String, matches: List[QueryMatch]): QueryResponse
+```
+
+**`LECGenerator.cappedMeanLoss`**, in
+`modules/server/src/main/scala/com/risquanter/register/simulation/LECGenerator.scala`,
+beside `averageAnnualLoss`, whose summation it shares.
+
+```scala
+/** The mean loss with each trial's loss capped at the loss at `level`, rounded
+  * down: the area under the exceedance curve from zero to that loss. Zero when
+  * no trial recorded an outcome. */
+def cappedMeanLoss(result: LossDistribution, level: QuantileLevel): NonNegativeLong
+```
+
+**`CurveGrid`**, in `modules/app/src/main/scala/app/state/CurveGrid.scala`.
+Family search: the grid's own edits. The new field joins the grid's state, and
+`MatchesApplied` is the first result type of a grid edit.
+
+```scala
+final case class CurveGrid private (
+  userColumns:  Map[UserColumn, MitigationSelection.Enumerated],
+  checked:      Map[GridColumn, Set[NodeId]],
+  hidden:       Set[GridColumn],
+  checkedByRun: Set[NodeId]
+)
+
+/** The nodes with a checked box the user checked: every node holding a box
+  * other than an Inherent box the last run checked. */
+def handChecked: Set[NodeId]
+
+/** The previous run's Inherent boxes unchecked, then `matches` checked under
+  * Inherent in order until `cap` nodes hold a box. A match the user already
+  * checked stays the user's. */
+def withMatches(matches: List[NodeId], cap: Int): MatchesApplied
+
+/** What the card asks for: each column holding a checked box, with its
+  * selection and its nodes. */
+def requested: Map[GridColumn, (MitigationSelection, Set[NodeId])]
+
+/** This grid with every Inherent box the last run checked unchecked: the
+  * boxes the user checked, only. */
+def handOnly: CurveGrid
+
+/** `nodes` checked under Inherent as boxes a run checked. A node already
+  * checked under Inherent stays the user's. For a mirrored card, whose run
+  * boxes were capped when its run applied them. */
+def withRunBoxes(nodes: Set[NodeId]): CurveGrid
+
+final case class MatchesApplied(grid: CurveGrid, pastLimit: Boolean)
+```
+
+Job search for the two mirror operations: `withMatches` also writes run boxes.
+It differs, because it replaces the previous run's boxes and applies the limit
+in the answer's order. `withRunBoxes` restores a set the card already holds, so
+it neither replaces nor limits. `handOnly` reuses the rule `handChecked`
+states, as a grid rather than a node set.
+
+`uncheck(GridColumn.Inherent, node)` removes `node` from `checkedByRun`.
+`withNoneChecked` empties it. `restrictedTo` keeps it to the given nodes.
+`following` takes the source's. `withInherentChecked` is removed, because
+nothing calls it.
+
+**`LECChartState`**, in `modules/app/src/main/scala/app/state/LECChartState.scala`.
+`satisfyingNodeIds` keeps its name and now holds only the last run's matches,
+for the marks and the colours. `visibleCurves` is the checked nodes, and
+`requested` is `grid.map(_.requested)`. `nodeColorMap` calls
+`ColorAssigner.assign(queryNodes = matches ∩ grid.checkedNodes, userNodes = grid.handChecked, …)`.
+`reset()` and `clearGrid()` uncheck Pin curves.
+
+```scala
+/** Whether the card's boxes hold against a run. */
+val curvesPinned: StrictSignal[Boolean]
+
+def setCurvesPinned(on: Boolean): Unit
+
+/** Apply a run's matches, in the answer's order, unless curves are pinned.
+  * `before` is the grid sampled with the answer, and decides the limit
+  * notice. */
+def applyMatches(matches: List[NodeId], before: CurveGrid): Unit
+```
+
+**`AnalyzeQueryState`**, in `modules/app/src/main/scala/app/state/AnalyzeQueryState.scala`.
+Its branch and its version are sampled with the trigger (MTR-D-22), so a run
+takes both from one instant. `Main.scala` passes
+`analyzeScenarioState.activeBranch.signal`. `executeQuery` handles the Run
+click and keeps its snapshot of the key and the tree.
+
+```scala
+final class AnalyzeQueryState(
+  keySignal:      StrictSignal[Option[WorkspaceKeySecret]],
+  selectedTreeId: StrictSignal[Option[TreeId]],
+  branchSignal:   StrictSignal[BranchChoice],
+  atSignal:       StrictSignal[Option[CommitHash]],
+  sendQuery:      (WorkspaceKeySecret, TreeId, QueryRequest, BranchChoice, Option[CommitHash])
+                    => EventStream[Either[RequestFailure, QueryResponse]]
+)
+
+private enum RunOrigin:
+  case Typed
+  case Reload
+
+private enum Trigger:
+  case Reset
+  case Run(key: WorkspaceKeySecret, treeId: TreeId, request: QueryRequest,
+           branch: BranchChoice, at: Option[CommitHash], origin: RunOrigin)
+
+/** The request of the last run, until a reset clears it. */
+val lastRun: Signal[Option[QueryRequest]]
+
+/** Each run's matches when its answer arrives. A reset sends nothing. */
+val runSettled: EventStream[List[QueryMatch]]
+
+/** Run `request` against this state's tree, branch and version, or reset when
+  * `None`. For a card that follows the baseline's query. */
+def follow(request: Option[QueryRequest]): Unit
+```
+
+`satisfyingNodeIds` becomes the node ids of `runSettled`, held, so the marks do
+not clear while a run is in flight. A reset empties it, which clears the marks. The pipeline's response type becomes
+`(RunOrigin, Either[RequestFailure, QueryResponse])`. A refusal of a `Typed` run
+settles as today's `DomainError`, and of a `Reload` run as `Failed`
+(MTR-D-19). `overHttp` passes `at`. `follow` is called from observers, so its
+run samples the key, the tree, the branch and the version with its trigger,
+as a reload does, and its origin is `Reload`.
+
+**`CompareSlot`**, in
+`modules/app/src/main/scala/app/state/CompareState.scala`. `CompareSlotState`
+gains no field for the query: its `mirror` flag now also carries the query
+(MTR-D-17), and `removeRow` already resets it. Its `pendingSeed` changes type,
+as `CardSeed` below states.
+
+```scala
+final class CompareSlot(
+  val state:         CompareSlotState,
+  val treeViewState: TreeViewState,
+  val diffState:     ChangedNodesState,
+  val historyState:  TreeHistoryState,
+  val queryState:    AnalyzeQueryState
+)
+```
+
+`Main.scala` builds each slot's `AnalyzeQueryState` over the slot's tree id,
+branch and version, and the baseline's over `analyzeCompareState.baselineAt.signal`.
+
+**`AnalyzeView`**, in `modules/app/src/main/scala/app/views/AnalyzeView.scala`.
+
+- The panel order is the Load Trees band, the query panel, the result card,
+  the chart.
+- Run's blocked reasons gain `BlockedMessages.QueryNoTree` while no tree is
+  selected.
+- Per card, `queryState.runSettled.withCurrentValueOf(chart.grid)` calls
+  `chart.applyMatches`. The baseline's history pin changing calls
+  `queryState.reloadResult()`.
+- Per slot, the baseline's `lastRun` changing, the slot's `mirror` changing,
+  and the slot's tree loading call `slot.queryState.follow(request)` with the
+  request when Mirror is on, and `None` when it is off.
+- Turning a slot's Mirror on calls `setCurvesPinned(false)` and sets the grid
+  to `mirrorSource(baselineGrid, Set.empty, slotTree)`. While Mirror is on, a
+  change of the baseline's grid or of the slot's tree samples the slot's grid
+  and calls `follow(mirrorSource(baselineGrid, slotGrid.checkedByRun, slotTree))`.
+- `mirrorSource` becomes:
+
+  ```scala
+  /** The grid a mirroring slot follows: the baseline's hand-checked boxes kept
+    * to the nodes the slot's tree holds, plus the slot's own run boxes. While
+    * the slot's tree is not loaded it is the baseline's grid without checked
+    * boxes. */
+  private def mirrorSource(baseline: CurveGrid, runBoxes: Set[NodeId], slotTree: LoadState[RiskTree]): CurveGrid
+  ```
+
+- `SeedInput` drops `query`. The baseline seeding reads is
+  `baselineGrid.checkedNodes`. The copy snapshot takes the grid as it is.
+- Each card's action row gains a "Pin curves" checkbox, styled as
+  `.form-preview-toggle`, the labelled checkbox of the Design view. On a
+  comparison card it is wrapped in `FormInputs.blockable`, blocked while
+  Mirror is on with `BlockedMessages.PinWhileMirrored`.
+- The Mirror toggle's hover sentences become
+  `MirrorOffTooltip = "Mirror the baseline's checked boxes and its query"` and
+  `MirrorOnTooltip = "Stop mirroring the baseline's checked boxes and its query"`.
+- A comparison card's `TreeDetailView` takes
+  `slot.queryState.satisfyingNodeIds` as its matched nodes.
+- Seeding acts on the slot's `CardSeed` (MTR-D-23) and no longer on whether
+  the card is empty. `SeedInput.pendingSeed` is a `CardSeed`.
+  `seedCompareCard` matches on it:
+  - `NotOwed`: nothing.
+  - `Copied(grid)`: the card takes `copySeed(grid, compareIds)`, or nothing
+    while Mirror is on. The slot becomes `NotOwed`.
+  - `FromBaseline` with Mirror on: the slot becomes `NotOwed`.
+  - `FromBaseline` with Mirror off and the baseline's tree loaded:
+    `computeSeed` as today, and the slot becomes `NotOwed`.
+  - `FromBaseline` with Mirror off while the baseline's tree is not loaded:
+    the slot stays owed, and the baseline's own load seeds it.
+
+  Under MTR-D-24 a card is seeded whatever place it shows, so a card is owed
+  boxes only from its target being chosen until both trees are loaded.
+
+  Two observers per slot make it owed, by rule 11. The observer that points
+  the slot's tree view at its effective tree calls
+  `slot.state.pendingSeed.update(_.afterSwitch)` beside its `selectTree(tid)`.
+  A second one does the same on `slot.state.branchSignal.changes`.
+- The baseline's pickers are blocked while it is pinned (MTR-D-21). One signal
+  carries the reason:
+
+  ```scala
+  /** Why the baseline's branch and tree pickers are blocked: the baseline is
+    * pinned to an earlier commit. Empty at the head. */
+  private val pickersBlockedBy: Signal[List[String]] =
+    compareState.baselineAt.signal.map(_.fold(List.empty[String])(_ => List(BlockedMessages.SwitchWhilePinned)))
+  ```
+
+  The branch picker is passed as
+  `FormInputs.blockable(BranchBar.picker(...), pickersBlockedBy)`, and the
+  tree picker takes the same signal through `TreeListView`'s new parameter.
+- Rules 9 and 10 are two observers. Each samples the pin in the graph and
+  writes only when a pin is held, so an unpinned baseline sends no extra tree
+  request:
+
+  ```scala
+  scenarioState.activeBranch.signal.changes
+    .withCurrentValueOf(compareState.baselineAt.signal)
+    .collect { case (_, Some(_)) => None } --> compareState.baselineAt.writer,
+  ```
+
+  The existing observer of `LoadState.TreeAbsent`, which clears the tree
+  selection, also sets `compareState.baselineAt` to `None`. The tree request
+  the pin's reset sends supersedes the one the branch change sent, because
+  `TreeViewState` runs its requests through one `flatMapSwitch`.
+
+**`TreeListView`**, in `modules/app/src/main/scala/app/views/TreeListView.scala`.
+`apply` gains one required parameter, and `renderSelector` wraps the tree
+`<select>` in `FormInputs.blockable` with it. The refresh button is not
+wrapped. `DesignView.scala` passes `Signal.fromValue(Nil)`.
+
+```scala
+def apply(
+  state: TreeViewState,
+  onNewTree: Option[() => Unit],
+  leadingControl: Option[HtmlElement],
+  selectBlockedBy: Signal[List[String]],
+  onRefreshExtra: () => Unit = () => (),
+  bare: Boolean = false
+): HtmlElement
+```
+
+**`CardSeed`**, in `modules/app/src/main/scala/app/state/CompareState.scala`,
+beside `CompareTarget`. It replaces `Option[CurveGrid]` as the type of
+`CompareSlotState.pendingSeed`, whose `None` could not tell a card that is
+owed the baseline's counterparts from one that is owed nothing. The family is
+the slot's state enums in that file, whose member `CompareTarget` has the
+cases `NotChosen` and `Target`. No existing type states what a card is owed.
+The job is to say whether a card's next tree load fills it. Two sites do that
+job today, and this type replaces both: `pendingSeed: Var[Option[CurveGrid]]`,
+and the test `in.slotGrid.checkedNodes.isEmpty` in `seedCompareCard`.
+`copyToNextFree` writes `Copied(source.grid)` and `removeRow` writes `NotOwed`.
+
+```scala
+/** What a comparison card is owed when its tree next arrives. */
+enum CardSeed:
+  /** Nothing: the card's boxes are its own. */
+  case NotOwed
+  /** The baseline's counterparts on the card's tree. */
+  case FromBaseline
+  /** The grid a copy carries, kept to the card's tree. */
+  case Copied(grid: CurveGrid)
+
+  /** What the card is owed once it shows another branch or tree. A copy
+    * still waiting for its tree keeps its grid. */
+  def afterSwitch: CardSeed = this match
+    case Copied(grid)           => Copied(grid)
+    case FromBaseline | NotOwed => FromBaseline
+
+// CompareSlotState
+val pendingSeed: Var[CardSeed] = Var(CardSeed.NotOwed)
+```
+
+**`TreeViewState`**, in `modules/app/src/main/scala/app/state/TreeViewState.scala`.
+`refreshSelectedTree` keeps the grid (MTR-D-23). It sends the tree request
+and the curve request as `rewindReload` does. The observers of a branch
+change and of a key appearing call `loadTreeStructure` for the selected tree,
+which clears the boxes as today. A tree request carries where it came from, and the answer carries it
+back, so a request that is superseded takes its origin with it. The family is
+the private enums of the state classes, whose member `RunOrigin` in
+`AnalyzeQueryState.scala` has the cases `Typed` and `Reload`. It states where
+a query run came from, and no existing type states where a tree request came
+from. One site does a neighbouring job with another interface:
+`TreeLoadDecision` in `modules/app/src/main/scala/app/state/TreeLoadPolicy.scala`
+tells a reload of the same tree from a switch, for the Design view's builder.
+It decides when the tree arrives, by comparing the tree and branch loaded
+before with the new ones. That comparison cannot serve here, because a rewind
+and a refresh both reload the same tree on the same branch, and because a
+switch clears the boxes when the request is sent, before any answer. The word
+"origin" in `chartOrigin`, in the same file, names the legend's line and is
+unrelated.
+
+Keeping `expandedNodes` and `selectedNodeId` to a tree's nodes has no existing
+site. The Design view shows no tree card, so a refresh there changes nothing
+it displays.
+
+```scala
+/** What started a tree request. */
+private enum LoadOrigin:
+  /** A tree switch, a branch switch, a key appearing: the boxes were cleared. */
+  case Switch
+  /** A move of the history slider: the grid is kept as it is. */
+  case Rewind
+  /** The refresh button: the grid is kept to the nodes the answer holds. */
+  case Refresh
+
+private val treeTrigger =
+  new EventBus[Option[() => EventStream[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]]]
+
+private def emitStructureFetch(id: TreeId, origin: LoadOrigin): Unit
+
+/** Reload the selected tree and its curves, keeping the card's grid on the
+  * nodes the reloaded tree holds. No-op when no tree is selected. */
+def refreshSelectedTree(): Unit
+```
+
+When a `Refresh` answer loads, the pipeline's observer calls
+`chartState.keepTo(ids)` and keeps `expandedNodes` and `selectedNodeId` to
+`ids`, the node ids of the answer's tree, before it writes the tree.
+
+**`LECChartState`** gains the edit that call uses. `CurveGrid.restrictedTo`
+is the rule, and `follow`, `setGrid` and `clearGrid` are the edits beside it.
+Two sites do a neighbouring job. `copySeed` in `AnalyzeView.scala` applies
+`restrictedTo` to a grid a card is about to take, and `keepTo` applies it to
+the grid a card holds. `droppedSelections` hides the curve of a node absent
+at a pin and leaves its box, which is the rewind's rule and stays.
+
+```scala
+/** Keep the checked boxes on `nodes` only, for a refresh. */
+def keepTo(nodes: Set[NodeId]): Unit =
+  change(_.restrictedTo(nodes))
+```
+
+**`TreeDetailView`**, in `modules/app/src/main/scala/app/views/TreeDetailView.scala`.
+A matched node's Inherent box is no longer disabled. Its cell carries
+`cls("tree-grid-cell--matched") <-- matched`, and its title is
+`NoticeMessages.MatchedByQuery`. `borderStyleFor` drops its `queryMatched`
+parameter.
+
+**Sentences.** `BlockedMessages.QueryNoTree = "Select a tree first."`,
+`BlockedMessages.PinWhileMirrored = "Turn Mirror off to pin this card's curves."`,
+`BlockedMessages.SwitchWhilePinned = "Return the history slider to the latest version first."`
+and `NoticeMessages.CurvesPinned = "Further query runs leave this card's checked boxes as they are."`.
+The family is `BlockedMessages`, in
+`modules/app/src/main/scala/app/views/BlockedMessages.scala`, whose Analyze
+members include `QueryBlank`. No existing member states this reason.
+
+**Stylesheet.** `.tree-grid-cell--matched .tree-grid-box` draws a 2px dotted
+outline in `var(--foreground-variant)`, the colour of the dotted row border it
+replaces. In the baseline's picker row, a `.blockable` wrapper takes the width
+its `<select>` took, and the `<select>` fills the wrapper.
+
+#### ADR alignment
+
+- **ADR-040**, the analysis read contract: compliant after amendment. Its
+  version rule names the curve and exceedance requests. This part amends it to
+  name the query request too, with the same `at` parameter.
+- **ADR-028** and its appendix: compliant after amendment. The appendix's API
+  contract lists `satisfyingNodeIds`. It is amended to `matches`, and to the
+  `at` parameter.
+- **ADR-038**, response shapes: compliant. The answer stays an outcome of an
+  operation, declared in its companion with a derived codec. No raw primitive
+  stands where a refined type exists: the figure is a `NonNegativeLong` and
+  the node a `NodeId`.
+- **ADR-029** and **ADR-035**: unchanged. The query text's path is unchanged.
+- **ADR-019**: compliant. Each card owns its state, and the slot's query state
+  is a parent-owned object passed down. The observers of rules 9 and 10 write
+  the pin from a change of the branch and of the tree, never from the pin's
+  own change, and sample the pin with that trigger, which is the form its
+  "Self-Correcting Reactive Var" passage gives as correct.
+- **ADR-001**: compliant. `at` is decoded as a `CommitHash` in the codec.
+- **ADR-030**: unchanged. The controller's authorization check runs before the
+  service, as today.
+
+#### Open decisions
+
+None is open. Each item below was open and is now a stated rule.
+
+1. **When a comparison card is seeded** is ruled by MTR-D-23.
+2. **Shared files with `PLAN-RBC-REQUEST-BODY-REFUSAL.md`.** `OpaqueTypes.scala`
+   (for `Revision.of`) and
+   `modules/server-it/src/test/scala/com/risquanter/register/http/QueryEndpointSpec.scala`
+   (which decodes `QueryResponse`) are on both plans' inventories. The two plans
+   change different parts of each file: that plan converts the `JsonDecoder`
+   givens of `NodeId` and `MitigationId` and adds a `TooLong` assertion, and
+   this part adds `Revision.of` and the `matches` decoding. This part edits
+   either file only while no change to it from that plan is in the working
+   tree. That is the rule that plan's §5 states for the files it shares with
+   this one.
+3. **The branch is sampled**, by MTR-D-22.
+
+#### Terminology impact
+
+None. No glossary heading names a query's match, a mark or a pinned box.
+`docs/user/TERMINOLOGY.md` 4.5 states that in a screening query a selection is
+a figure's second argument, which is unchanged.
+
+#### Documents that describe this
+
+Brought to current state in the same pass:
+
+- `docs/user/MITIGATION-WALKTHROUGH.md`, step 11: "Those boxes cannot be
+  unchecked while the query matches."
+- `docs/test/TEST-PLAN-QUERY-RESULT-VISUALIZATION.md`, T-F1.11, the fixed box.
+- `docs/user/API-TUTORIAL.md`, the example answer's `satisfyingNodeIds`.
+- `docs/user/VQL-QUERY-EXAMPLES.md`, the sentence naming `satisfyingNodeIds`.
+- `docs/dev/decision-records/ADR-040-analysis-read-contract.md` and
+  `docs/dev/decision-records/ADR-028-appendix-technical-design.md`, as above.
+- This plan's Part B rules 1 and 5.
+
+`docs/dev/plans/PLAN-RISKTRANSFORM.md` names `satisfyingNodeIds` and is the
+user's to bring forward.
+
+#### Verification plan
+
+Tests:
+
+- `modules/server/src/test/scala/com/risquanter/register/simulation/LECGeneratorSpec.scala`:
+  `cappedMeanLoss` caps a trial above P99.5, equals the plain mean when no
+  trial is above it, and is zero with no outcome.
+- `modules/server/src/test/scala/com/risquanter/register/foladapter/QueryResponseBuilderSpec.scala`:
+  `ranked` orders by figure, then node id.
+- `modules/server/src/test/scala/com/risquanter/register/services/QueryServiceLiveSpec.scala`:
+  a query at an earlier commit sees that commit's tree; a commit outside the
+  branch is refused as for the curve request; the matches come ordered.
+- `modules/server-it/src/test/scala/com/risquanter/register/http/QueryEndpointSpec.scala`:
+  the `at` parameter over HTTP.
+- `modules/app/src/test/scala/app/state/CurveGridSpec.scala`: `withMatches`
+  replaces the previous run's boxes, keeps the user's, stops at the limit and
+  reports it; `uncheck` of a run box makes it no run box; `handChecked`;
+  `handOnly` drops the run boxes; `withRunBoxes` keeps a user's box the user's;
+  `requested` with no query parameter.
+- `modules/app/src/test/scala/app/state/LECChartStateSpec.scala`:
+  `applyMatches` with Pin curves on changes nothing; `reset` unchecks Pin
+  curves; the colour groups of rule 5; `keepTo` drops a box on a node outside
+  the set and keeps the columns.
+- `modules/app/src/test/scala/app/state/AnalyzeQueryStateSpec.scala`: a run
+  sends the version; `follow` runs and resets; a reset sends no matches; a
+  reload's refusal settles as a failure and a typed run's under the input.
+- `modules/app/src/test/scala/app/views/AnalyzeViewSeedSpec.scala`: seeding
+  reads every checked box of the baseline, its run boxes included.
+- `modules/app/src/test/scala/app/state/CompareStateSpec.scala`:
+  `afterSwitch` on each case; `copyToNextFree` leaves `Copied`; `removeRow`
+  leaves `NotOwed`.
+
+Commands, each green, with the register-dev skill's cleanup before
+`serverIt/test`:
+
+```bash
+sbt 'commonJVM/test; server/test'
+sbt app/test
+sbt serverIt/test
+```
+
+BATS suites C and A, the user's to run at the end of this part:
+
+```bash
+tests/bats/run-suites.sh C A
+```
+
+A check in the browser, on the data `examples/demo-mitigations-curl.sh`
+leaves: each row of the worked example above; Run blocked before a tree is
+selected; moving the baseline's slider runs the query again at that commit; a
+mirrored comparison card on `with-controls` shows its own matches and keeps
+them when a box is checked by hand on the baseline; Pin curves is blocked on a
+mirrored card; turning Mirror off keeps the card's boxes and clears its marks.
+
+MTR-D-23 in the browser, with a comparison card on `with-controls` and Mirror
+off: a refresh leaves both cards' boxes as they were; a node deleted in the
+Design view loses its box on the next refresh; a card emptied by hand stays
+empty after a refresh and after a move of the baseline's slider; picking
+another branch on the card fills it from the baseline.
+
+MTR-D-21 and rules 9 and 10 are checked in the browser only, because
+`TreeViewState` sends through the endpoint directly and no spec can stand in
+for it. With a tree on a scenario and the baseline's slider on an earlier
+stop: both pickers are disabled and the hover box shows the sentence; the
+refresh button works; the latest stop enables both pickers; deleting the
+active scenario from the Design view, with the baseline pinned, leaves the
+baseline on main at the head with its tree picker usable.
+
+Version: MINOR on landing, because the query endpoint's answer and inputs
+change while the version is below 1.0.0.
+
+---
+
+### Part D — a card's requests sample their inputs
+
+Implemented after Part C has landed, because Part C rewrites the observers
+this part converts. Its exact signatures are written against the code Part C
+leaves, and are presented for approval before any edit of this part. Until
+then this section states its scope and confers no coverage.
+
+#### What this part delivers
+
+Each tree request and each curve request of a card takes every input from the
+instant of the event that caused it. Today `TreeViewState.emitStructureFetch`
+and `LECChartState.reloadCurrentCurves` read the key, the tree and the grid
+when they are called, and the branch and the pin inside the stored request,
+which `requestPipeline` runs in a later transaction when the call came from an
+observer.
+
+#### Scope, by MTR-D-22
+
+- `modules/app/src/main/scala/app/state/LECChartState.scala`: the constructor
+  takes the branch and the pin as signals. The curve request is a stream that
+  samples the grid, the query's matches, the key, the tree id, the tree, the
+  branch and the pin with its trigger.
+- `modules/app/src/main/scala/app/state/TreeViewState.scala`: the tree request
+  is derived from the events that cause it, which are a branch change, a key
+  appearing and a pin change. A method called from a click and from an
+  observer is split: the click path keeps its snapshot, and the observer path
+  is sampled.
+- `modules/app/src/main/scala/app/views/AnalyzeView.scala`: the observers that
+  start a card's requests move onto those streams.
+- A request is derived from its causing event directly. A trigger pushed onto
+  a bus from inside an observer is queued, which would make the sampled values
+  depend on what was queued before it.
+- Both classes take their send functions as constructor parameters, as
+  `AnalyzeQueryState` takes `sendQuery`, so that specs can drive them.
+- Every remaining `.now()` in the two files carries the clause saying why the
+  snapshot is the value wanted, or is replaced.
+
+#### Verification
+
+New specs for both classes pin, for each causing event, the values the request
+carries. All tiers green, then a complex review of the part.
