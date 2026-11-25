@@ -77,29 +77,42 @@ object Main:
     // (`CompareSlotState.palette`, default set by `CompareState`), so two
     // slots on the same branch stay distinct; passing it to the TreeViewState
     // makes the card's tree highlights match its curves.
+    // Each card runs its query against its own tree, branch and commit.
+    val sendQuery = AnalyzeQueryState.overHttp(() => wsState.currentUserId)
     val analyzeCompareSlots = analyzeCompareState.slots.map { slotState =>
+      // The slot's branch and pin derive from its target. TreeViewState and
+      // AnalyzeQueryState need StrictSignals (they read .now()), so observe
+      // the derived signals for the app's lifetime instead of keeping
+      // hand-synced Vars.
+      val slotBranch = slotState.branchSignal.observe(using unsafeWindowOwner)
+      val slotAt     = slotState.atSignal.observe(using unsafeWindowOwner)
+      val slotTreeViewState = new TreeViewState(
+        wsState.keySignal, treeListState, () => wsState.currentUserId,
+        slotBranch,
+        atSignal = slotAt,
+        userPalette = slotState.palette.signal,
+        branchDisplay = Some(BranchBar.branchDisplayName)
+      )
       new CompareSlot(
         state = slotState,
-        treeViewState = new TreeViewState(
-          wsState.keySignal, treeListState, () => wsState.currentUserId,
-          // The slot's branch and pin derive from its target;
-          // TreeViewState needs StrictSignals (it reads .now()), so observe the
-          // derived signals for the app's lifetime instead of keeping
-          // hand-synced Vars.
-          slotState.branchSignal.observe(using unsafeWindowOwner),
-          atSignal = slotState.atSignal.observe(using unsafeWindowOwner),
-          userPalette = slotState.palette.signal,
-          branchDisplay = Some(BranchBar.branchDisplayName)
-        ),
+        treeViewState = slotTreeViewState,
         diffState = new ChangedNodesState(wsState.keySignal, () => wsState.currentUserId),
-        historyState = new TreeHistoryState(wsState.keySignal, () => wsState.currentUserId)
+        historyState = new TreeHistoryState(wsState.keySignal, () => wsState.currentUserId),
+        queryState = new AnalyzeQueryState(
+          keySignal = wsState.keySignal,
+          selectedTreeId = slotTreeViewState.selectedTreeId.signal,
+          branchSignal = slotBranch,
+          atSignal = slotAt,
+          sendQuery = sendQuery
+        )
       )
     }
     val analyzeQueryState = new AnalyzeQueryState(
       keySignal = wsState.keySignal,
       selectedTreeId = analyzeTreeViewState.selectedTreeId.signal,
-      branchAccessor = () => analyzeScenarioState.activeBranch.now(),
-      sendQuery = AnalyzeQueryState.overHttp(() => wsState.currentUserId)
+      branchSignal = analyzeScenarioState.activeBranch.signal,
+      atSignal = analyzeCompareState.baselineAt.signal,
+      sendQuery = sendQuery
     )
 
     // Register the global error observer at the ZJS chokepoint. Every API call

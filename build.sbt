@@ -1,4 +1,4 @@
-ThisBuild / version      := "0.27.9"
+ThisBuild / version      := "0.28.0"
 ThisBuild / scalaVersion := "3.8.4"
 
 ThisBuild / scalacOptions ++= Seq(

@@ -9,7 +9,7 @@ import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, NodeI
 
 /** Tests for the Compare slot model: the target projections, the branch
   * signal derived from the target, slot-identity stability, copy-for-compare,
-  * row and slot defaults, the card layout, and what an observer sampling a
+  * what a card is owed, row and slot defaults, the card layout, and what an observer sampling a
   * slot's state sees when the state is written around its trigger. */
 object CompareStateSpec extends ZIOSpecDefault:
 
@@ -103,7 +103,7 @@ object CompareStateSpec extends ZIOSpecDefault:
       )
     },
 
-    test("copyToNextFree claims the lowest free slot with the source's coordinate, and its grid as the pending seed") {
+    test("copyToNextFree claims the lowest free slot with the source's coordinate, and leaves its card owed the source's grid") {
       val state = new CompareState
       state.addRow()
       val source = SideSnapshot(coord(BranchChoice.Main, None), grid)
@@ -112,8 +112,20 @@ object CompareStateSpec extends ZIOSpecDefault:
         claimed.contains(1),
         state.rows.now() == Vector(0, 1),
         state.slots(1).target.now() == CompareTarget.Target(source.coordinate),
-        state.slots(1).pendingSeed.now().contains(grid)
+        state.slots(1).pendingSeed.now() == CardSeed.Copied(grid)
       )
+    },
+
+    test("afterSwitch owes the baseline's counterparts, and a copy still waiting for its tree keeps its grid") {
+      assertTrue(
+        CardSeed.NotOwed.afterSwitch == CardSeed.FromBaseline,
+        CardSeed.FromBaseline.afterSwitch == CardSeed.FromBaseline,
+        CardSeed.Copied(grid).afterSwitch == CardSeed.Copied(grid)
+      )
+    },
+
+    test("a slot's card starts owed nothing") {
+      assertTrue(new CompareSlotState(PaletteData.Purple).pendingSeed.now() == CardSeed.NotOwed)
     },
 
     test("copyToNextFree refuses when every slot is in use") {
@@ -137,7 +149,7 @@ object CompareStateSpec extends ZIOSpecDefault:
       )
     },
 
-    test("removeRow resets the slot's target, hidden, mirror, palette and pending seed and drops only that row") {
+    test("removeRow resets the slot's target, hidden, mirror and palette, leaves its card owed nothing, and drops only that row") {
       val state = new CompareState
       state.addRow()
       state.addRow()
@@ -145,7 +157,7 @@ object CompareStateSpec extends ZIOSpecDefault:
       state.slots(0).hidden.set(true)
       state.slots(0).mirror.set(true)
       state.slots(0).palette.set(PaletteData.Red)
-      state.slots(0).pendingSeed.set(Some(grid))
+      state.slots(0).pendingSeed.set(CardSeed.Copied(grid))
       state.removeRow(0)
       assertTrue(
         state.rows.now() == Vector(1),
@@ -153,7 +165,7 @@ object CompareStateSpec extends ZIOSpecDefault:
         !state.slots(0).hidden.now(),
         !state.slots(0).mirror.now(),
         state.slots(0).palette.now() == state.slots(0).defaultPalette,
-        state.slots(0).pendingSeed.now().isEmpty,
+        state.slots(0).pendingSeed.now() == CardSeed.NotOwed,
         state.slots(1).target.now() == CompareTarget.NotChosen
       )
     },

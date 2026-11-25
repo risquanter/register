@@ -21,6 +21,17 @@ import com.risquanter.register.http.responses.QueryResponse
   */
 object QueryResultCard:
 
+  /** The card's prompt while no query has run, and its text while one runs. */
+  private val IdlePrompt: String  = "Enter a query and press Run to evaluate."
+  private val Evaluating: String  = "Evaluating query…"
+
+  /** The verdict badge's two texts. */
+  private val Satisfied: String    = "SATISFIED"
+  private val NotSatisfied: String = "NOT SATISFIED"
+
+  private val MatchesLabel: String = "Matching nodes:"
+  private val NoMatches: String    = "No matching nodes."
+
   def apply(
     resultSignal: Signal[LoadState[QueryResponse]],
     nodeLookup: Signal[Map[NodeId, RiskNode]] = Signal.fromValue(Map.empty)
@@ -43,19 +54,19 @@ object QueryResultCard:
   private def renderIdle: HtmlElement =
     div(
       cls := "query-result-idle",
-      p("Enter a query and press Run to evaluate.")
+      p(IdlePrompt)
     )
 
   private def renderLoading: HtmlElement =
     div(
       cls := "query-result-loading",
-      p("Evaluating query…")
+      p(Evaluating)
     )
 
   private def renderResult(r: QueryResponse, nodeLookup: Map[NodeId, RiskNode]): HtmlElement =
     val (satisfiedCls, satisfiedText) = r.satisfied match
-      case true  => ("badge-satisfied", "SATISFIED")
-      case false => ("badge-not-satisfied", "NOT SATISFIED")
+      case true  => ("badge-satisfied", Satisfied)
+      case false => ("badge-not-satisfied", NotSatisfied)
     val pct = (r.proportion * 100).round.toInt
 
     div(
@@ -78,21 +89,24 @@ object QueryResultCard:
         ),
         span(cls := "proportion-label", s"$pct% (${r.satisfyingCount} of ${r.rangeSize})")
       ),
-      // Matching nodes — resolved to "Name (id: ULID)" when possible
-      if r.satisfyingNodeIds.nonEmpty then
-        div(
-          cls := "query-result-matches",
-          span(cls := "matches-label", "Matching nodes:"),
-          ul(
-            cls := "matches-list",
-            r.satisfyingNodeIds.map { nid =>
-              val label = nodeLookup.get(nid) match
-                case Some(node) => s"${node.name} (id: ${nid.value})"
-                case None       => nid.value
-              li(label)
-            }
+      // Matching nodes, in the answer's order — resolved to "Name (id: ULID)"
+      // when possible
+      r.matches match
+        case Nil =>
+          div(cls := "query-result-matches", span(cls := "matches-label", NoMatches))
+        case matches =>
+          div(
+            cls := "query-result-matches",
+            span(cls := "matches-label", MatchesLabel),
+            ul(
+              cls := "matches-list",
+              matches.map { matched =>
+                val nid   = matched.nodeId
+                val label = nodeLookup.get(nid) match
+                  case Some(node) => s"${node.name} (id: ${nid.value})"
+                  case None       => nid.value
+                li(label)
+              }
+            )
           )
-        )
-      else
-        div(cls := "query-result-matches", span(cls := "matches-label", "No matching nodes."))
     )

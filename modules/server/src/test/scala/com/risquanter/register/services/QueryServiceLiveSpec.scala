@@ -38,9 +38,9 @@ import vql.typed.{FolModel, QueryBinder}
   * the part that decides which mitigation valuations a bound query references so
   * the service precomputes exactly those result maps — plus the parse → bind →
   * evaluate integration through [[RiskTreeKnowledgeBase]] that the service's
-  * `evaluate` drives, and `evaluate`'s handling of a failure computing a
-  * referenced selection. The full ZIO/HTTP round trip is covered in the serverIt
-  * `QueryEndpointSpec`.
+  * `evaluate` drives, `evaluate`'s handling of a failure computing a
+  * referenced selection, the version it reads, and the order of its matches.
+  * The full ZIO/HTTP round trip is covered in the serverIt `QueryEndpointSpec`.
   */
 object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
 
@@ -197,6 +197,56 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
       ZIO.succeed(Some((held, readCommit)))
     def getAllForWorkspace(wsId: WorkspaceId, rev: Revision): IO[Failure,List[RiskTree]] = unused
 
+  private val earlierCommit: CommitHash = CommitHash.fromString("b" * 40).toOption.get
+
+  /** The tree as it stood at `earlierCommit`: the root over Alpha alone. */
+  private val earlierTree = RiskTree.fromNodesUnsafe(
+    id     = tree.id,
+    name   = SafeName.fromString("QSL Tree").toOption.get,
+    nodes  = Seq(
+      unsafeGet(RiskPortfolio.create(subject = ErrorSubject.Request,
+        id = rootId.value, name = "Root", childIds = Vector(aId), parentId = None), "portfolio"),
+      aLeaf
+    ),
+    rootId = rootId,
+    seedVarHighWater = Some(SeedVarId.fromLong(1000L).toOption.get),
+    mitigations = Nil
+  )
+
+  /** A repository holding `tree` at the head of every branch and `earlierTree`
+    * at `earlierCommit`. Any other commit holds nothing. */
+  private val versionedRepo: RiskTreeRepository = new RiskTreeRepository:
+    private def unused = ZIO.die(new NotImplementedError("unused by evaluate"))
+    def create(wsId: WorkspaceId, t: RiskTree, branch: BranchRef): IO[Failure,RiskTree] = unused
+    def update(wsId: WorkspaceId, id: TreeId, op: RiskTree => RiskTree, branch: BranchRef): IO[Failure,RiskTree] = unused
+    def delete(wsId: WorkspaceId, id: TreeId, branch: BranchRef): IO[Failure,RiskTree] = unused
+    def revert(wsId: WorkspaceId, id: TreeId, toCommit: CommitHash, branch: BranchRef): IO[Failure,RiskTree] = unused
+    def getById(wsId: WorkspaceId, id: TreeId, rev: Revision): IO[Failure,Option[(RiskTree, CommitHash)]] =
+      ZIO.succeed(rev match
+        case Revision.Head(_)                     => Some((tree, readCommit))
+        case Revision.Pinned(_, `earlierCommit`)  => Some((earlierTree, earlierCommit))
+        case Revision.Pinned(_, _) | Revision.At(_) => None)
+    def getAllForWorkspace(wsId: WorkspaceId, rev: Revision): IO[Failure,List[RiskTree]] = unused
+
+  private val gammaId = nodeId("qsl-gamma")
+
+  /** The root over Alpha and Gamma, whose losses are far larger than Alpha's. */
+  private val rankTree = RiskTree.fromNodesUnsafe(
+    id     = treeId("qsl-rank-tree"),
+    name   = SafeName.fromString("QSL Rank Tree").toOption.get,
+    nodes  = Seq(
+      unsafeGet(RiskPortfolio.create(subject = ErrorSubject.Request,
+        id = rootId.value, name = "Root", childIds = Vector(aId, gammaId), parentId = None), "portfolio"),
+      aLeaf,
+      unsafeGet(RiskLeaf.create(subject = ErrorSubject.Request,
+        id = gammaId.value, name = "Gamma", probability = 0.9,
+        shape = lognormalShape(10000000L, 100000000L), parentId = Some(rootId), seedVarId = 3L), "leaf")
+    ),
+    rootId = rootId,
+    seedVarHighWater = Some(SeedVarId.fromLong(1000L).toOption.get),
+    mitigations = Nil
+  )
+
   /** A resolver whose every computation fails with `resolverFailure`. */
   private val failingResolver: CachedResultResolver = new CachedResultResolver:
     def ensureCached(
@@ -214,7 +264,7 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
       val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (leaf(x), gt_loss(p95(x, "inherent"), 50))""").toOption.get
       (for
         svc  <- ZIO.service[QueryService]
-        exit <- svc.evaluate(WorkspaceId(safeId("qsl-ws")), tree.id, parsed, entity, BranchRef.Main).exit
+        exit <- svc.evaluate(WorkspaceId(safeId("qsl-ws")), tree.id, parsed, entity, BranchRef.Main, None).exit
       yield assertTrue(exit.causeOption.flatMap(_.failureOption) == Some(resolverFailure)))
         .provide(
           ZLayer.succeed(oneTreeRepo),
@@ -231,7 +281,7 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
       val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (eq(x, node_named("NoSuchNode")), leaf(x))""").toOption.get
       (for
         svc  <- ZIO.service[QueryService]
-        exit <- svc.evaluate(WorkspaceId(safeId("qsl-ws")), tree.id, parsed, entity, BranchRef.Main).exit
+        exit <- svc.evaluate(WorkspaceId(safeId("qsl-ws")), tree.id, parsed, entity, BranchRef.Main, None).exit
       yield assertTrue(exit.causeOption.flatMap(_.failureOption) == Some(Failure.rejected(
         TrustZone.Client,
         NonEmptyChunk(ValidationError(
@@ -277,14 +327,78 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
       ).toOption.get
       (for
         svc      <- ZIO.service[QueryService]
-        response <- svc.evaluate(WorkspaceId(safeId("qsl-mfa-ws")), mfaTree.id, parsed, entity, BranchRef.Main)
+        response <- svc.evaluate(WorkspaceId(safeId("qsl-mfa-ws")), mfaTree.id, parsed, entity, BranchRef.Main, None)
       yield assertTrue(
-        response.satisfyingNodeIds == List(aId),
+        response.matches.map(_.nodeId) == List(aId),
         response.rangeSize == 2,
         response.satisfied
       ))
         .provide(
           ZLayer.succeed(repoHolding(mfaTree)),
+          CachedResultResolverLive.layer,
+          ContentCacheRegistry.layer,
+          ZLayer.succeed(TestConfigs.simulation),
+          MitigationScopeResolverRegistry.layer,
+          TestConfigs.telemetryLayer >>> TelemetryLive.configured,
+          QueryServiceLive.layer
+        )
+    },
+    test("a query at an earlier commit sees that commit's tree") {
+      // The head holds both leaves and the earlier commit holds Alpha alone.
+      given Checked[Authority] = TestChecked.value
+      val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (leaf(x), leaf(x))""").toOption.get
+      val wsId   = WorkspaceId(safeId("qsl-at-ws"))
+      (for
+        svc     <- ZIO.service[QueryService]
+        atHead  <- svc.evaluate(wsId, tree.id, parsed, entity, BranchRef.Main, None)
+        earlier <- svc.evaluate(wsId, tree.id, parsed, entity, BranchRef.Main, Some(earlierCommit))
+      yield assertTrue(
+        atHead.matches.map(_.nodeId).toSet == Set(aId, bId),
+        earlier.matches.map(_.nodeId) == List(aId),
+        earlier.rangeSize == 1
+      ))
+        .provide(
+          ZLayer.succeed(versionedRepo),
+          CachedResultResolverLive.layer,
+          ContentCacheRegistry.layer,
+          ZLayer.succeed(TestConfigs.simulation),
+          MitigationScopeResolverRegistry.layer,
+          TestConfigs.telemetryLayer >>> TelemetryLive.configured,
+          QueryServiceLive.layer
+        )
+    },
+    test("a commit the branch does not hold is refused as the curve request refuses it: NotFound at the at parameter") {
+      given Checked[Authority] = TestChecked.value
+      val parsed  = VagueQueryParser.parse("""Q[>=]^{1/1} x (leaf(x), leaf(x))""").toOption.get
+      val wsId    = WorkspaceId(safeId("qsl-at-ws"))
+      val outside = CommitHash.fromString("c" * 40).toOption.get
+      (for
+        svc      <- ZIO.service[QueryService]
+        exit     <- svc.evaluate(wsId, tree.id, parsed, entity, BranchRef.Main, Some(outside)).exit
+        expected <- RiskTreeRepository.treeAbsent(wsId, tree.id, Revision.Pinned(BranchRef.Main, outside)).flip
+      yield assertTrue(exit.causeOption.flatMap(_.failureOption) == Some(expected)))
+        .provide(
+          ZLayer.succeed(versionedRepo),
+          ZLayer.succeed(failingResolver),
+          MitigationScopeResolverRegistry.layer,
+          TestConfigs.telemetryLayer >>> TelemetryLive.configured,
+          QueryServiceLive.layer
+        )
+    },
+    test("the matches come ordered by their figure, largest first") {
+      // Gamma occurs more often than Alpha and loses far more when it does.
+      given Checked[Authority] = TestChecked.value
+      val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (leaf(x), leaf(x))""").toOption.get
+      (for
+        svc      <- ZIO.service[QueryService]
+        response <- svc.evaluate(WorkspaceId(safeId("qsl-rank-ws")), rankTree.id, parsed, entity, BranchRef.Main, None)
+        figures   = response.matches.map(m => (m.cappedMeanLoss: Long))
+      yield assertTrue(
+        response.matches.map(_.nodeId) == List(gammaId, aId),
+        figures.head > figures.last
+      ))
+        .provide(
+          ZLayer.succeed(repoHolding(rankTree)),
           CachedResultResolverLive.layer,
           ContentCacheRegistry.layer,
           ZLayer.succeed(TestConfigs.simulation),

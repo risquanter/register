@@ -276,7 +276,7 @@ Q[>=]^{1/2} x (leaf(x) /\ ~eq(x, node_named("Internal Fraud")), gt_loss(p99(x, "
 Q[>=]^{1/1} x (eq(x, node_id("<node id>")), gt_prob(lec(x, 10000000, "inherent"), 0.01))
 ```
 
-A node's identifier is read from the tree structure, `GET /w/<workspaceKey>/risk-trees/<treeId>/structure`, where each node carries its `id` beside its `name`. The `node_id` function in the enterprise scripts does this lookup. The `satisfyingNodeIds` field of any query response holds identifiers too.
+A node's identifier is read from the tree structure, `GET /w/<workspaceKey>/risk-trees/<treeId>/structure`, where each node carries its `id` beside its `name`. The `node_id` function in the enterprise scripts does this lookup. Each entry of the `matches` field of any query response holds an identifier too, as its `nodeId`.
 
 An identifier is accepted by `node_id` only, so `node_named("<node id>")` finds no node.
 

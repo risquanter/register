@@ -41,7 +41,7 @@ Every type here is correct-by-construction or it is a defect, so the question is
 **Always:** ADR-017 · ADR-038 · ADR-036 · ADR-035 · ADR-010 · ADR-001
 The wire is the one surface where a mistake is published: the request shape and its bounds (ADR-017), the shape a response takes and which of the two kinds it is (ADR-038), what may cross in either direction (ADR-036), what a failure may disclose (ADR-035), how a typed error becomes a status (ADR-010), and that validation happens in the codec rather than the handler (ADR-001).
 
-**Also:** ADR-040 if it is an analysis read — a curve or an exceedance probability under a mitigation selection · ADR-021 if the route is workspace-scoped · ADR-030 and ADR-024 if it reads or mutates protected data · ADR-029 if any field carries user text · ADR-039 for the browser's own side of the crossing, since a response is ingress there too · ADR-025 and ADR-027 if a browser navigates to the path · ADR-004a if the response carries a branch.
+**Also:** ADR-040 if it is an analysis read — a curve or an exceedance probability under a mitigation selection, or a screening query, whose version it rules · ADR-021 if the route is workspace-scoped · ADR-030 and ADR-024 if it reads or mutates protected data · ADR-029 if any field carries user text · ADR-039 for the browser's own side of the crossing, since a response is ingress there too · ADR-025 and ADR-027 if a browser navigates to the path · ADR-004a if the response carries a branch.
 
 ### Adding or changing a service or repository method
 
@@ -116,7 +116,7 @@ Which signal answers which question and at what level (ADR-002), and what a mess
 **Always:** ADR-028 · ADR-029 · ADR-035
 Where evaluation runs, how the model is built, and what is validated before evaluation (ADR-028); that query text is user input reaching a parser (ADR-029); and what of that text a refusal may repeat to the caller and into the log (ADR-035 §5).
 
-**Also:** ADR-014 if simulation results are needed · ADR-034 if mitigation selections are referenced · ADR-017 if tree size bounds the work · the engine's own records, when a change depends on how vql-engine parses, binds or reports a refusal. They are routed by `vql-adr-constraints` in the sibling checkout (`/home/danago/projects/vague-quantifier-logic/.claude/skills/vql-adr-constraints/SKILL.md`), whose Layer 4 lists the register records that depend on an engine decision.
+**Also:** ADR-040 for the version a query run reads · ADR-014 if simulation results are needed · ADR-034 if mitigation selections are referenced · ADR-017 if tree size bounds the work · the engine's own records, when a change depends on how vql-engine parses, binds or reports a refusal. They are routed by `vql-adr-constraints` in the sibling checkout (`/home/danago/projects/vague-quantifier-logic/.claude/skills/vql-adr-constraints/SKILL.md`), whose Layer 4 lists the register records that depend on an engine decision.
 
 ---
 
@@ -166,7 +166,7 @@ Use this when you already know the topic or the record's name. It answers "where
 | ADR-037 | `ADR-037-in-code-constants.md` | Constants and closed sets: enums in their owner's companion, declared versus derived spellings, forbidden defaults |
 | ADR-038 | `ADR-038-response-wire-shapes.md` | Response shapes: the two kinds of response and the shape each takes, no raw primitive where a refined type exists, no serialiser on a confidential identifier, `toWire` owned by the source |
 | ADR-039 | `ADR-039-trust-boundary-ingress-validation.md` | Trust-boundary ingress: where the trust region ends, which crossings have a border, and that everything crossing one is refined |
-| ADR-040 | `ADR-040-analysis-read-contract.md` | The analysis read contract: the version a read names, the selections a POST body states and the valuations of a curve request, absent versus empty-scope mitigations, one curve per valuation and node and one meaning of `withMitigations`, the payload bounds |
+| ADR-040 | `ADR-040-analysis-read-contract.md` | The analysis read contract: the version a read names, a screening query included, the selections a POST body states and the valuations of a curve request, absent versus empty-scope mitigations, one curve per valuation and node and one meaning of `withMitigations`, the payload bounds |
 | ADR-INFRA-006 | `ADR-INFRA-006.md` | Database credential delivery. Binds `register-infra`'s deployment, not this repository's code |
 | — | `ADR-00X.md` | The authoring template for a new record. Not a decision record |
 

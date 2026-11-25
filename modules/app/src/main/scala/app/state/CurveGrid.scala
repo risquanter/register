@@ -8,21 +8,24 @@ import com.risquanter.register.domain.data.iron.NodeId
 import com.risquanter.register.domain.errors.ValidationError
 
 /** One card's grid: the columns the user added with the selection each
-  * states, the nodes whose box is checked in each column, and the columns
-  * hidden from the chart. Built from `empty` by the edits below, so a checked
-  * box or a hidden mark never names a user column the grid does not hold, and
-  * no column holds an empty set of checked boxes.
+  * states, the nodes whose box is checked in each column, the columns hidden
+  * from the chart, and the nodes whose Inherent box the last query run
+  * checked. Built from `empty` by the edits below, so a checked box or a
+  * hidden mark never names a user column the grid does not hold, no column
+  * holds an empty set of checked boxes, and every node of `checkedByRun` is
+  * checked under Inherent.
   *
   * {{{
   * val withA = CurveGrid.empty.addColumn.get            // columns Inherent, Residual, A
   * withA.check(GridColumn.Inherent, cyber, cap = 13)    // Inherent holds cyber
-  *   .map(_.requested(query = Set.empty))               // Inherent -> (Inherent, Set(cyber))
+  *   .map(_.requested)                                  // Inherent -> (Inherent, Set(cyber))
   * }}}
   */
 final case class CurveGrid private (
-  userColumns: Map[UserColumn, MitigationSelection.Enumerated],
-  checked:     Map[GridColumn, Set[NodeId]],
-  hidden:      Set[GridColumn]
+  userColumns:  Map[UserColumn, MitigationSelection.Enumerated],
+  checked:      Map[GridColumn, Set[NodeId]],
+  hidden:       Set[GridColumn],
+  checkedByRun: Set[NodeId]
 ):
   /** Whether the grid holds `column`. Inherent and Residual are always held. */
   private def holds(column: GridColumn): Boolean = column match
@@ -57,6 +60,11 @@ final case class CurveGrid private (
     * these. */
   def checkedNodes: Set[NodeId] = checked.values.flatten.toSet
 
+  /** The nodes with a checked box the user checked: every node holding a box
+    * other than an Inherent box the last run checked. */
+  def handChecked: Set[NodeId] =
+    (checked - GridColumn.Inherent).values.flatten.toSet ++ (checkedIn(GridColumn.Inherent) -- checkedByRun)
+
   /** The grid with the first unused letter added, applying nothing. `None`
     * when all six are held. */
   def addColumn: Option[CurveGrid] =
@@ -87,8 +95,13 @@ final case class CurveGrid private (
       case (true, nodes) if !nodes.contains(node) && nodes.size >= cap => None
       case (true, _)                                                   => Some(copy(checked = checkedWith(column, checkedIn(column) + node)))
 
+  /** The grid with `node`'s box unchecked in `column`. An Inherent box the
+    * last run checked is no longer one of the run's. */
   def uncheck(column: GridColumn, node: NodeId): CurveGrid =
-    copy(checked = checkedWith(column, checkedIn(column) - node))
+    val runBoxes = column match
+      case GridColumn.Inherent                      => checkedByRun - node
+      case GridColumn.Residual | GridColumn.User(_) => checkedByRun
+    copy(checked = checkedWith(column, checkedIn(column) - node), checkedByRun = runBoxes)
 
   /** Hide a shown column of the grid, or show a hidden one. A column not held
     * takes no mark. */
@@ -99,18 +112,56 @@ final case class CurveGrid private (
       case (true, false) => copy(hidden = hidden + column)
 
   /** The columns and their selections, with no box checked. */
-  def withNoneChecked: CurveGrid = copy(checked = Map.empty)
+  def withNoneChecked: CurveGrid = copy(checked = Map.empty, checkedByRun = Set.empty)
 
   /** The checked boxes kept to `nodes`. */
   def restrictedTo(nodes: Set[NodeId]): CurveGrid =
-    copy(checked = checked.view.mapValues(_.intersect(nodes)).filter((_, kept) => kept.nonEmpty).toMap)
+    copy(
+      checked      = checked.view.mapValues(_.intersect(nodes)).filter((_, kept) => kept.nonEmpty).toMap,
+      checkedByRun = checkedByRun.intersect(nodes)
+    )
 
-  /** `nodes` added to the Inherent column's checked boxes, uncapped. */
-  def withInherentChecked(nodes: Set[NodeId]): CurveGrid =
-    copy(checked = checkedWith(GridColumn.Inherent, checkedIn(GridColumn.Inherent) ++ nodes))
+  /** This grid with every Inherent box the last run checked unchecked: the
+    * boxes the user checked, only. */
+  def handOnly: CurveGrid =
+    copy(
+      checked      = checkedWith(GridColumn.Inherent, checkedIn(GridColumn.Inherent) -- checkedByRun),
+      checkedByRun = Set.empty
+    )
 
-  /** `source`'s columns, selections and checked boxes, with this grid's
-    * hidden marks kept for the columns `source` holds.
+  /** The previous run's Inherent boxes unchecked, then `matches` checked under
+    * Inherent in order until `cap` nodes hold a box. A match the user already
+    * checked stays the user's. A match the limit refuses is left unchecked
+    * and reported, and the matches after it are still tried, because a node
+    * holding a box in another column takes its Inherent box at any count.
+    *
+    * {{{
+    * // the user checked outage; the previous run checked cyber
+    * grid.withMatches(List(fraud, outage), cap = 13)
+    * // Inherent holds fraud by the run and outage by the user; cyber is unchecked
+    * }}}
+    */
+  def withMatches(matches: List[NodeId], cap: Int): MatchesApplied =
+    matches.foldLeft(MatchesApplied(handOnly, pastLimit = false)) { (applied, node) =>
+      (applied.grid.isChecked(GridColumn.Inherent, node), applied.grid.check(GridColumn.Inherent, node, cap)) match
+        case (true, _)         => applied
+        case (false, Some(to)) => applied.copy(grid = to.copy(checkedByRun = to.checkedByRun + node))
+        case (false, None)     => applied.copy(pastLimit = true)
+    }
+
+  /** `nodes` checked under Inherent as boxes a run checked. A node already
+    * checked under Inherent stays the user's. For a mirrored card, whose run
+    * boxes were capped when its run applied them. */
+  def withRunBoxes(nodes: Set[NodeId]): CurveGrid =
+    val added = nodes -- checkedIn(GridColumn.Inherent)
+    copy(
+      checked      = checkedWith(GridColumn.Inherent, checkedIn(GridColumn.Inherent) ++ added),
+      checkedByRun = checkedByRun ++ added
+    )
+
+  /** `source`'s columns, selections and checked boxes, with the boxes its run
+    * checked, and with this grid's hidden marks kept for the columns `source`
+    * holds.
     *
     * {{{
     * // this hides Residual and A; source holds Inherent and Residual only
@@ -121,11 +172,14 @@ final case class CurveGrid private (
     source.copy(hidden = hidden.filter(source.holds))
 
   /** What the card asks for: each column holding a checked box, with its
-    * selection and its nodes. `query` counts as checked boxes in the Inherent
-    * column. */
-  def requested(query: Set[NodeId]): Map[GridColumn, (MitigationSelection, Set[NodeId])] =
-    withInherentChecked(query).checked.map((column, nodes) => column -> (selectionOf(column), nodes))
+    * selection and its nodes. */
+  def requested: Map[GridColumn, (MitigationSelection, Set[NodeId])] =
+    checked.map((column, nodes) => column -> (selectionOf(column), nodes))
+
+/** A grid after a query run's matches were applied to it, and whether the
+  * limit refused a match its box. */
+final case class MatchesApplied(grid: CurveGrid, pastLimit: Boolean)
 
 object CurveGrid:
   /** Inherent and Residual, no box checked, nothing hidden. */
-  val empty: CurveGrid = new CurveGrid(Map.empty, Map.empty, Set.empty)
+  val empty: CurveGrid = new CurveGrid(Map.empty, Map.empty, Set.empty, Set.empty)

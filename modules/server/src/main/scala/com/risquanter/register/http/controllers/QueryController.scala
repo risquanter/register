@@ -42,14 +42,14 @@ class QueryController private (
   private given Tracing = tracing
 
   val queryTree: ServerEndpoint[Any, Task] = queryWorkspaceTreeEndpoint.serverLogic {
-    case (maybeUserId, key, treeId, req, activeBranch) =>
+    case (maybeUserId, key, treeId, req, activeBranch, at) =>
       (for
         userId <- userCtx.requireAuthenticated(maybeUserId)
         given Checked[Permission] <- authzService.check(userId, Permission.AnalyzeRun, ResourceRef(ResourceType.RiskTree, treeId.toSafeId))
         ws     <- workspaceStore.resolveTreeWorkspace(key, treeId)
         branch <- ActiveBranch.resolve(ws.id, activeBranch)
         parsed <- ZIO.fromEither(QueryRequest.resolve(req)).mapError(QueryService.rejected)
-        result <- queryService.evaluate(ws.id, treeId, parsed, ws.seedEntityId, branch)
+        result <- queryService.evaluate(ws.id, treeId, parsed, ws.seedEntityId, branch, at)
       yield result).wireEither(TreeScope.InTree(treeId))
   }
 

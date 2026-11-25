@@ -27,6 +27,8 @@ Both analysis endpoints take the required `X-Branch` header and an optional `at`
 .in(query[Option[CommitHash]]("at").description("Commit pin for point-in-time read — absent = branch head."))
 ```
 
+The query endpoint names its version the same way, with the same header and the same `at` parameter. A screening query is a read of the tree's figures, so it is answered at the version it names, and a commit outside the branch's history is refused as it is for a curve request. Its request body and its answer are ruled by ADR-028.
+
 ### 2. Both Endpoints Are POST With a JSON Body Stating Selections
 
 A selection is one of three alternatives, tagged by `kind`: `Inherent` applies no mitigation, `Residual` applies every mitigation the tree holds, and `Selected` maps each mitigation it names to how far it reaches. The reach is tagged by `scope`: `FullScope` is the mitigation's whole resolved scope, and `NodesOnly` carries the nodes it is restricted to. Each tag is the case name (ADR-037 §1). A selection is required: a body that omits it is refused, so one meaning has one spelling.
@@ -133,6 +135,7 @@ valuations.map(v => CurveValuationResponse(v.selection, curvesUnder(v)))
 | Location | Pattern |
 |----------|---------|
 | `WorkspaceAnalysisEndpoints` | Both routes are POST with a JSON body, `X-Branch` and optional `at` |
+| `WorkspaceQueryEndpoints`, `Revision.of` | The query route takes `X-Branch` and optional `at`, and every read turns the pair into its read coordinate with one rule |
 | `MitigationSelection.create`, `ScopeRestriction.nodesOnly` | The selection's three alternatives, their bounds, and the decoder that runs both |
 | `CurveValuationRequest.create` | One valuation and its node-count bound |
 | `LECCurvesMultiRequest.create` | The valuation-count bound, and no selection stated twice |
@@ -145,6 +148,7 @@ valuations.map(v => CurveValuationResponse(v.selection, curvesUnder(v)))
 ## References
 
 - ADR-038 — Response wire shapes; §3 rules the enclosing object
+- ADR-028 — The query endpoint, whose version §1 rules
 - ADR-034 — Mitigation valuation model: the two valuations
 - ADR-017 — The HTTP surface table lists both routes
 - ADR-001 — Validation in the codec through the smart constructor

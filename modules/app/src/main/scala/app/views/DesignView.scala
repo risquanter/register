@@ -104,7 +104,7 @@ object DesignView:
 
     val previewPanel = div(
       cls := "design-preview-panel",
-      TreeListView(treeViewState, Some(onNewTree), leadingControl = None),
+      TreeListView(treeViewState, Some(onNewTree), leadingControl = None, selectBlockedBy = Signal.fromValue(Nil)),
       TreePreview(builderState),
       AbsoluteStatementList(
         builderState.absoluteStatements,

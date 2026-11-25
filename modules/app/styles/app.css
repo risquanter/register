@@ -2068,12 +2068,33 @@ button.summary-list-entry:hover {
   flex: 0 0 auto;
 }
 
-.blockable > button:disabled {
+.blockable > button:disabled,
+.blockable > select:disabled {
   pointer-events: none;
 }
 
-.blockable:has(> button:disabled) {
+.blockable:has(> button:disabled),
+.blockable:has(> select:disabled) {
   cursor: not-allowed;
+}
+
+/* The opacity of the grid's disabled add button. */
+.blockable > select:disabled {
+  opacity: 0.4;
+}
+
+/* A tree or branch picker that may be blocked: the wrapper takes the width
+   its <select> took in the row, and the <select> fills the wrapper. */
+.tree-list-selector > .blockable,
+.tree-list-bare > .blockable {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.tree-list-selector > .blockable > select,
+.tree-list-bare > .blockable > select {
+  flex: 1;
+  min-width: 0;
 }
 
 .blockable-reason {
@@ -2497,6 +2518,12 @@ button.summary-list-entry:hover {
   accent-color: var(--grid-accent, var(--accent));
   margin: 0;
   vertical-align: middle;
+}
+/* The Inherent box of a node the card's last query run matched, checked or
+   not. */
+.tree-grid-cell--matched .tree-grid-box {
+  outline: 2px dotted var(--foreground-variant);
+  outline-offset: 2px;
 }
 .mitigation-name-cell {
   display: flex;

@@ -63,8 +63,15 @@ final class LECChartState(
   /** The card's grid. Changed only through the edits below. */
   val grid: StrictSignal[CurveGrid] = gridVar.signal
 
-  /** Node IDs satisfying the current query (set from AnalyzeView). */
+  /** The nodes the card's last query run matched, for the marks and the
+    * colours (set from AnalyzeView). A match holds a curve only where its box
+    * is checked. */
   val satisfyingNodeIds: Var[Set[NodeId]] = Var(Set.empty)
+
+  private val curvesPinnedVar: Var[Boolean] = Var(false)
+
+  /** Whether the card's boxes hold against a run. */
+  val curvesPinned: StrictSignal[Boolean] = curvesPinnedVar.signal
 
   /** Each requested selection's curves, by node, from the `lec-multi` answer.
     * Keyed by the selection each valuation repeats and by `NodeId`, matching
@@ -126,21 +133,15 @@ final class LECChartState(
   /** The nodes checked in at least one column, distinct. */
   private val checkedNodes: Signal[Set[NodeId]] = grid.map(_.checkedNodes).distinct
 
-  /** Union of query-matched and checked node IDs — the set of nodes whose
-    * curves should be rendered in the chart.
-    */
-  // .distinct at the producer (here and on nodeColorMap below), not at each
-  // consumer: Var.set emits even when the value is unchanged, and every
+  /** The nodes whose curves are rendered in the chart: the checked nodes. */
+  // .distinct at the producer (on checkedNodes and on nodeColorMap below), not
+  // at each consumer: Var.set emits even when the value is unchanged, and every
   // consumer of these signals rebuilds something expensive (the Vega spec in
   // specSignal, AnalyzeView's combined overlay spec, per-row tree
   // styling). Deduplicating once here absorbs any no-op upstream write —
   // e.g. a query re-run writing an equal satisfyingNodeIds set — for all of
   // them.
-  val visibleCurves: Signal[Set[NodeId]] =
-    checkedNodes
-      .combineWith(satisfyingNodeIds.signal)
-      .map { (checked, query) => checked ++ query }
-      .distinct
+  val visibleCurves: Signal[Set[NodeId]] = checkedNodes
 
   /** Checked nodes with no curve in the current cache — nodes that do not
     * exist at the pinned commit. Empty at head (every checked node has a
@@ -152,15 +153,17 @@ final class LECChartState(
       .map(LECChartState.deriveDropped)
       .distinct
 
-  /** Node → hex colour mapping for chart curves and tree highlights.
-    * Derived from current visible nodes classified into query/checked/overlap
-    * groups, each assigned a palette shade via `ColorAssigner`.
+  /** Node → hex colour mapping for chart curves and tree highlights. A node
+    * whose box the run checked takes a shade of the query palette, a node the
+    * user checked that the last run matched a shade of the overlap palette,
+    * and any other node the user checked a shade of the card's palette.
     */
   val nodeColorMap: Signal[Map[NodeId, HexColor]] =
     satisfyingNodeIds.signal
-      .combineWith(checkedNodes, colorOverrides.signal, previewOverride.signal, userPalette)
-      .map { (query, checked, overrides, preview, palette) =>
-        val base = ColorAssigner.assign(query, checked, overrides, aquaPalette = palette)
+      .combineWith(grid, colorOverrides.signal, previewOverride.signal, userPalette)
+      .map { (matches, grid, overrides, preview, palette) =>
+        val base = ColorAssigner.assign(
+          LECChartState.queryColoured(matches, grid), grid.handChecked, overrides, aquaPalette = palette)
         preview match
           case Some((nid, hex)) if base.contains(nid) => base.updated(nid, hex)
           case _                                      => base
@@ -169,7 +172,7 @@ final class LECChartState(
 
   /** What the next curve request states, emitted only when it changes. */
   val requested: Signal[Map[GridColumn, (MitigationSelection, Set[NodeId])]] =
-    grid.combineWith(satisfyingNodeIds.signal).map((g, query) => g.requested(query)).distinct
+    grid.map(_.requested).distinct
 
   /** The mitigations of the tree last loaded. Kept while no tree is loaded —
     * a reload in flight, a failed read — because the curves held were asked
@@ -283,9 +286,32 @@ final class LECChartState(
   def follow(source: CurveGrid): Unit =
     change(_.following(source))
 
-  /** Empty the grid, for a tree switch. */
+  /** Empty the grid, for a tree switch. With no box left to hold, Pin curves
+    * is unchecked. */
   def clearGrid(): Unit =
     change(_ => CurveGrid.empty)
+    curvesPinnedVar.set(false)
+
+  /** Keep the checked boxes on `nodes` only, for a refresh. */
+  def keepTo(nodes: Set[NodeId]): Unit =
+    change(_.restrictedTo(nodes))
+
+  def setCurvesPinned(on: Boolean): Unit =
+    curvesPinnedVar.set(on)
+
+  /** Apply a run's matches, in the answer's order, unless curves are pinned.
+    * `before` is the grid sampled with the answer, and decides the limit
+    * notice. */
+  def applyMatches(matches: List[NodeId], before: CurveGrid): Unit =
+    val cap = LECChartState.MaxCheckedNodes
+    // Pin curves as it is when the answer is applied. It is written by the
+    // user's click, by a switch and by Mirror turning on, each of which comes
+    // before the answer of the run that follows it.
+    curvesPinnedVar.now() match
+      case true  => ()
+      case false =>
+        change(_.withMatches(matches, cap).grid)
+        if before.withMatches(matches, cap).pastLimit then capReachedBus.emit(())
 
   /** Settle the curves as failed with `failure`, superseding an in-flight
     * fetch. For a tree read that failed: the curves held belong to the tree
@@ -318,10 +344,12 @@ final class LECChartState(
       case Some(_) => previewOverride.set(None)
       case None    => ()
 
-  /** Reset chart state for a reload of the tree: the checked boxes go and the columns
-    * stay. Also supersedes an in-flight curve fetch, if one was still running. */
+  /** Reset chart state for a switch of the tree or the branch: the checked
+    * boxes go, Pin curves with them, and the columns stay. Also supersedes an
+    * in-flight curve fetch, if one was still running. */
   def reset(): Unit =
     change(_.withNoneChecked)
+    curvesPinnedVar.set(false)
     satisfyingNodeIds.set(Set.empty)
     clearCurves()
     colorOverrides.set(Map.empty)
@@ -331,9 +359,9 @@ final class LECChartState(
   def clearCurves(): Unit =
     curvesTrigger.emit(None)
 
-  /** What the grid and the query ask for now. */
+  /** What the grid asks for now. */
   private[state] def currentRequest: Map[GridColumn, (MitigationSelection, Set[NodeId])] =
-    gridVar.now().requested(satisfyingNodeIds.now())
+    gridVar.now().requested
 
   /** Fetch the curves the grid asks for, at the current pin. Nothing asked
     * for clears the cache. Nodes absent at the pin come back missing and
@@ -368,6 +396,18 @@ final class LECChartState(
 object LECChartState:
   /** The most nodes a card may hold a checked box for, chosen by this project. */
   val MaxCheckedNodes: Int = 13
+
+  /** The nodes coloured as the query's: the matches holding a checked box, and
+    * every node whose box a run checked. The second set differs from the first
+    * once the matches have moved while the boxes held, as under Pin curves.
+    *
+    * {{{
+    * // the run checked fraud; Pin curves is on; the next run matches outage, unchecked
+    * queryColoured(matches = Set(outage), grid)   // Set(fraud)
+    * }}}
+    */
+  private[state] def queryColoured(matches: Set[NodeId], grid: CurveGrid): Set[NodeId] =
+    matches.intersect(grid.checkedNodes) ++ grid.checkedByRun
 
   /** The mitigations of a loaded tree, or none while it is not loaded. */
   private def heldBy(tree: LoadState[RiskTree]): Option[Set[MitigationId]] = tree match

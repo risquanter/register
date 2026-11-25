@@ -916,6 +916,11 @@ enum Revision:
   case At(commit: CommitHash)
   case Pinned(branch: BranchRef, commit: CommitHash)
 
+object Revision:
+  /** The head of `branch` when `at` is absent, else `at` pinned to `branch`. */
+  def of(branch: BranchRef, at: Option[CommitHash]): Revision =
+    at.fold[Revision](Revision.Head(branch))(Revision.Pinned(branch, _))
+
 // SafeId: Canonical ULID (Crockford base32, 26 chars, uppercase)
 // Accepts input case-insensitively, normalizes to uppercase canonical string.
 type SafeIdStr = String :| Match["^[0-9A-HJKMNP-TV-Z]{26}$"]

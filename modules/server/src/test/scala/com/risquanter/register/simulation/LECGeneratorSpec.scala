@@ -251,6 +251,36 @@ object LECGeneratorSpec extends ZIOSpecDefault {
       }
     ),
 
+    suite("cappedMeanLoss")(
+      test("caps a trial above the level's loss at that loss") {
+        // nTrials=1000, implicitZeros=990, nine trials lose 100 and one loses 10000.
+        // P99.5 is the loss 995 trials are at or below: 100.
+        // Capped mean = (9 * 100 + 1 * 100) / 1000 = 1; the plain mean is 10.9.
+        val tailed = withCfg(1000) {
+          leafOf(nodeId("tailed"), (1 to 9).map(_ -> 100L).toMap + (10 -> 10000L), None)
+        }
+        assertTrue(
+          (LECGenerator.cappedMeanLoss(tailed, QuantileLevel.P995): Long) == 1L,
+          LECGenerator.averageAnnualLoss(tailed) == 10.9
+        )
+      },
+      test("equals the plain mean, rounded down, when no trial is above the level's loss") {
+        // nTrials=10, outcomes {5000, 20000, 50000}: P99.5 is the largest loss.
+        val sparse = withCfg(10) {
+          leafOf(nodeId("sparse"), Map(1 -> 5000L, 2 -> 20000L, 3 -> 50000L), None)
+        }
+        assertTrue((LECGenerator.cappedMeanLoss(sparse, QuantileLevel.P995): Long) == 7500L)
+      },
+      test("rounds a fractional mean down") {
+        // nTrials=5, outcomes {3, 4}: mean 1.4.
+        val small = withCfg(5) { leafOf(nodeId("small"), Map(0 -> 3L, 1 -> 4L), None) }
+        assertTrue((LECGenerator.cappedMeanLoss(small, QuantileLevel.P995): Long) == 1L)
+      },
+      test("is zero when no trial recorded an outcome") {
+        assertTrue((LECGenerator.cappedMeanLoss(emptyResult, QuantileLevel.P995): Long) == 0L)
+      }
+    ),
+
     suite("probabilityOfNoLoss")(
       test("counts both implicit zeros and explicit zero-valued outcomes") {
         // nTrials=5, outcomes: {10000, 25000, 0, 15000, 0} — trials 2 and 4

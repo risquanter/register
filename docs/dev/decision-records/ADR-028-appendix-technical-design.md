@@ -220,7 +220,12 @@ Per query, the dominant costs are:
 
 ```
 POST /w/{key}/risk-trees/{treeId}/query
+POST /w/{key}/risk-trees/{treeId}/query?at={commit}
 ```
+
+The required `X-Branch` header names the branch. The optional `at` parameter
+names a commit of that branch to run against, and without it the query runs
+against the branch head (ADR-040 §1).
 
 ### Request
 
@@ -242,10 +247,19 @@ parameters.
   "rangeSize": 25,
   "sampleSize": 25,
   "satisfyingCount": 18,
-  "satisfyingNodeIds": ["01HX…", "01HY…", "..."],
+  "matches": [
+    { "nodeId": "01HX…", "cappedMeanLoss": 912000 },
+    { "nodeId": "01HY…", "cappedMeanLoss": 407000 }
+  ],
   "queryEcho": "Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, \"inherent\"), 5000000))"
 }
 ```
+
+`matches` lists every node that satisfied the condition. Each carries
+`cappedMeanLoss`: the node's mean inherent loss with each trial's loss capped
+at the node's own P99.5, rounded down to a whole loss unit. That is the area
+under the part of the node's exceedance curve the chart draws. The matches are
+ordered by that figure, largest first, and equal figures by node identifier.
 
 ### Error Responses
 
@@ -290,12 +304,15 @@ Location: `server/.../services/QueryServiceLive.scala`
 ZIO service. Single method:
 
 ```scala
-def evaluate(wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, seedEntityId: SeedEntityId.SeedEntityId, branch: BranchRef)(using Checked[Authority]): IO[Failure, QueryResponse]
+def evaluate(
+  wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, seedEntityId: SeedEntityId.SeedEntityId,
+  branch: BranchRef, at: Option[CommitHash]
+)(using Checked[Authority]): IO[Failure, QueryResponse]
 ```
 
 The text arrives already parsed: `QueryRequest.resolve` parsed it at the
 request boundary. Steps:
-1. Load the tree and the commit it resolved to
+1. Load the tree at `Revision.of(branch, at)`, and the commit it resolved to
 2. Resolve every mitigation's scope for that tree version
 3. Build the schema and bind against its catalog to learn which selections
    the query references
@@ -304,10 +321,12 @@ request boundary. Steps:
 6. Pair catalog and model as a `FolModel`; a mismatch is a wiring defect
 7. Evaluate with `VagueSemantics.evaluateTyped`; a refusal becomes a
    `QueryProblem`
-8. Map the output to `QueryResponse` via `QueryResponseBuilder.from`
+8. Compute the inherent results of the matched nodes and order the matches
+   by their figure, via `QueryResponseBuilder.ranked`
+9. Map the output to `QueryResponse` via `QueryResponseBuilder.from`
 
 `evaluateTyped` returns the satisfying elements as well as the estimate,
-which is what `satisfyingNodeIds` in the response is read from.
+which is what `matches` in the response is read from.
 
 ### `QueryController`
 
@@ -324,7 +343,8 @@ Wires endpoint to service. Auth check via `AuthorizationService`.
 ```
 queryInput         : Var[String]
 queryResult        : Var[LoadState[QueryResponse]]
-satisfyingNodeIds  : Signal[Set[NodeId]]              ← derived from queryResult
+satisfyingNodeIds  : Signal[Set[NodeId]]              ← the last answered run's matches
+runSettled         : EventStream[List[QueryMatch]]    ← each run's matches, in the answer's order
 isExecuting        : Signal[Boolean]                  ← derived from queryResult
 ```
 

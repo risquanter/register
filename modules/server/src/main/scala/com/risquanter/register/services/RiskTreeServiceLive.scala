@@ -58,11 +58,6 @@ class RiskTreeServiceLive private (
   private def nodeAbsent(nodeId: NodeId): ValidationError =
     ValidationError(ErrorLocation.nodeField(nodeId, FieldName.Id), FieldProblem.NodeNotFound)
 
-  /** The read coordinate for a (branch, pin) pair. A pin is the client's
-    * commit, read only when it lies in the branch's history. */
-  private def revisionOf(branch: BranchRef, at: Option[CommitHash]): Revision =
-    at.fold[Revision](Revision.Head(branch))(Revision.Pinned(branch, _))
-
   /** The refusal of a mitigation the tree does not hold. */
   private def mitigationAbsent(id: MitigationId): ValidationError =
     ValidationError(
@@ -606,7 +601,7 @@ class RiskTreeServiceLive private (
     using Checked[Authority]
   ): IO[Failure, (RiskTree, ResolvedScopes, Set[MitigationId])] =
     (for
-      (tree, commit) <- getTreeOrFail(wsId, id, revisionOf(branch, at))
+      (tree, commit) <- getTreeOrFail(wsId, id, Revision.of(branch, at))
       mitResolver    <- scopeResolvers.forWorkspace(wsId)
       scopes         <- mitResolver.resolve(ScopeResolutionContext(id, branch, commit), tree)
       _              <- ResolvedScopes.logFailures(scopes)
@@ -637,7 +632,7 @@ class RiskTreeServiceLive private (
         _ <- tracing.setAttribute("threshold", threshold)
         _ <- tracing.setAttribute("include_provenance", includeProvenance)
 
-        (tree, commit, _) <- lookupNodeInTree(wsId, treeId, nodeId, revisionOf(branch, at))
+        (tree, commit, _) <- lookupNodeInTree(wsId, treeId, nodeId, Revision.of(branch, at))
         _        <- requireKnownMitigations(tree, List(selection))
         scopes   <- resolvedScopesFor(wsId, treeId, branch, commit, tree, List(selection))
         applied   = scopes.appliedScopes
@@ -671,7 +666,7 @@ class RiskTreeServiceLive private (
         // Validate inputs and fetch the tree with every requested node
         _ <- ZIO.when(valuations.exists(_.nodeIds.isEmpty))(refuseAll(List(ValidationError(
                ErrorLocation.requestField(FieldName.Nodes), FieldProblem.NodeIdsEmpty))))
-        rev = revisionOf(branch, at)
+        rev = Revision.of(branch, at)
         (tree, commit, nodesMap) <- lookupNodesInTree(wsId, treeId, requested, rev, omitAbsent)
         // With omitAbsent, nodesMap holds only the ids present at this revision,
         // and each valuation is answered for its present nodes.

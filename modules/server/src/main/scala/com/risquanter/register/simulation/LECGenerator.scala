@@ -1,10 +1,10 @@
 package com.risquanter.register.simulation
 
-import io.github.iltotore.iron.refineUnsafe
+import io.github.iltotore.iron.{refineEither, refineUnsafe}
 import io.github.iltotore.iron.constraint.numeric.GreaterEqual
 import com.risquanter.register.domain.data.Loss
 import com.risquanter.register.domain.data.LECNodeCurve.QuantileLevel
-import com.risquanter.register.domain.data.iron.{NonNegativeLong, Probability, ProbabilityConstraint, PositiveInt}
+import com.risquanter.register.domain.data.iron.{IronConstants, NonNegativeLong, Probability, ProbabilityConstraint, PositiveInt}
 
 /** Generates Loss Exceedance Curve data from simulation outcomes.
   *
@@ -47,8 +47,28 @@ object LECGenerator {
     * budget for on average.
     */
   def averageAnnualLoss(result: LossDistribution): Double =
-    val totalLoss = result.outcomeCount.iterator.map { case (loss, count) => loss.toDouble * count }.sum
-    totalLoss / result.nTrials.toDouble
+    meanOf(result, identity)
+
+  /** The mean loss with each trial's loss capped at the loss at `level`, rounded
+    * down: the area under the exceedance curve from zero to that loss. Zero when
+    * no trial recorded an outcome.
+    *
+    * {{{
+    * // 1000 trials: 990 record 0, 9 record 100, 1 records 10000; P99.5 is 100
+    * cappedMeanLoss(result, QuantileLevel.P995)   // (9 * 100 + 1 * 100) / 1000 = 1
+    * averageAnnualLoss(result)                    // (9 * 100 + 10000) / 1000 = 10.9
+    * }}}
+    */
+  def cappedMeanLoss(result: LossDistribution, level: QuantileLevel): NonNegativeLong =
+    val cap = unconditionalQuantile(result, level.probability)
+    // No loss is negative, so the mean is not and the refinement holds; the
+    // fold states that and answers zero to a value that is not one.
+    math.floor(meanOf(result, math.min(_, cap))).toLong.refineEither[GreaterEqual[0L]].getOrElse(IronConstants.ZeroL)
+
+  /** The mean of `f(loss)` across all trials, zero-loss trials included. */
+  private def meanOf(result: LossDistribution, f: Loss => Loss): Double =
+    val total = result.outcomeCount.iterator.map { case (loss, count) => f(loss).toDouble * count }.sum
+    total / result.nTrials.toDouble
 
   /** Probability that this risk causes no loss in a given trial, counting both
     * trials absent from the sparse map and explicit zero-valued outcomes — the

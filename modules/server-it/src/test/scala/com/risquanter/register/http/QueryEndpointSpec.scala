@@ -4,12 +4,12 @@ import zio.*
 import zio.test.*
 import sttp.client3.*
 import sttp.client3.ziojson.*
-import com.risquanter.register.http.requests.{RiskTreeDefinitionRequest, RiskPortfolioDefinitionRequest, RiskLeafDefinitionRequest, QueryRequest, DistributionShapeRequest}
-import com.risquanter.register.http.responses.{WorkspaceBootstrapResponse, QueryResponse}
-import com.risquanter.register.http.errors.{BindProblem, QueryProblem, RejectionDetail, WireError}
+import com.risquanter.register.http.requests.{CreateScenarioRequest, RiskTreeDefinitionRequest, RiskPortfolioDefinitionRequest, RiskLeafDefinitionRequest, QueryRequest, DistributionShapeRequest, ScenarioSourceDto}
+import com.risquanter.register.http.responses.{ScenarioListResponse, ScenarioResponse, WorkspaceBootstrapResponse, QueryResponse}
+import com.risquanter.register.http.errors.{BindProblem, NotFoundKind, QueryProblem, RejectionDetail, WireError}
 import zio.json.*
 import com.risquanter.register.http.support.SttpClientFixture
-import com.risquanter.register.domain.data.iron.QueryText
+import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, QueryText, ScenarioName}
 import com.risquanter.register.testcontainers.IrminCompose
 
 /** Integration tests for POST /w/{key}/risk-trees/{treeId}/query
@@ -25,6 +25,9 @@ import com.risquanter.register.testcontainers.IrminCompose
   *      the literal no node matches
   * H4 — a query naming an answer variable returns 422 with an
   *      AnswerVariablesNotSupported problem naming the variable
+  * H5 — a query over the length bound returns 400 before the handler runs
+  * H6 — the `at` parameter runs the query at that commit, with the matches
+  *      ordered, and a commit the branch does not hold answers 404
   *
   * A refused query answers 422 rather than 400 because a well-formed request
   * body is being rejected on its content, not on its shape.
@@ -37,11 +40,11 @@ object QueryEndpointSpec extends ZIOSpecDefault:
       SttpClientFixture.layer
     )
 
-  /** The simple demo tree — two leaves under "IT Risk", two under "Third Party Risk". */
   /** The request for a text within the length bound. */
   private def request(text: String): QueryRequest =
     QueryRequest(QueryText.fromString(text).fold(reason => throw new IllegalArgumentException(reason), identity))
 
+  /** The simple demo tree — two leaves under "IT Risk", two under "Third Party Risk". */
   private val demoTreeRequest = RiskTreeDefinitionRequest(
     name = "Operational Risk Model",
     portfolios = Seq(
@@ -222,6 +225,68 @@ object QueryEndpointSpec extends ZIOSpecDefault:
             .response(asStringAlways)
             .send(client.backend)
         yield assertTrue(queryResp.code.code == 400)
+      },
+      test("H6: the at parameter runs the query at that commit, and a commit the branch does not hold answers 404") {
+        val everyLeaf = request("""Q[>=]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 1000))""")
+        val missing   = CommitHash.fromString("a" * 40).toOption.get
+        val scenarioName = ScenarioName.fromString("query-at").toOption.get
+        for
+          client <- ZIO.service[SttpClientFixture.Client]
+
+          bootstrapResp <- basicRequest.header("X-Branch", "main")
+            .post(uri"${client.baseUrl}/workspaces")
+            .body(demoTreeRequest)
+            .response(asJson[WorkspaceBootstrapResponse])
+            .send(client.backend)
+          bootstrap <- ZIO.fromEither(bootstrapResp.body)
+          key        = bootstrap.workspaceKey.reveal
+          treeUri    = uri"${client.baseUrl}/w/$key/risk-trees/${bootstrap.tree.id.value}"
+
+          // A scenario's head is the one commit this API returns here: the
+          // scenario list carries it for a delete's precondition.
+          scenarioResp <- basicRequest
+            .post(uri"${client.baseUrl}/w/$key/scenarios")
+            .body(CreateScenarioRequest(name = scenarioName, source = ScenarioSourceDto.Branch(BranchChoice.Main)))
+            .response(asJson[ScenarioResponse])
+            .send(client.backend)
+          _ <- ZIO.fromEither(scenarioResp.body)
+          listResp <- basicRequest
+            .get(uri"${client.baseUrl}/w/$key/scenarios")
+            .response(asJson[ScenarioListResponse])
+            .send(client.backend)
+          listed <- ZIO.fromEither(listResp.body)
+          head   <- ZIO.fromOption(listed.scenarios.find(_.name == scenarioName).map(_.head))
+                      .orElseFail("the scenario list does not hold the scenario just created")
+
+          onScenario = basicRequest.header("X-Branch", scenarioName.value)
+          atHead <- onScenario
+            .post(uri"$treeUri/query")
+            .body(everyLeaf)
+            .response(asJson[QueryResponse])
+            .send(client.backend)
+          headResult <- ZIO.fromEither(atHead.body)
+
+          atCommit <- onScenario
+            .post(uri"$treeUri/query?at=${head.value}")
+            .body(everyLeaf)
+            .response(asJson[QueryResponse])
+            .send(client.backend)
+          commitResult <- ZIO.fromEither(atCommit.body)
+
+          atMissing <- onScenario
+            .post(uri"$treeUri/query?at=${missing.value}")
+            .body(everyLeaf)
+            .response(asStringAlways)
+            .send(client.backend)
+        yield assertTrue(
+          atCommit.code.code == 200,
+          // The pin is the scenario's head, so the pinned run answers what the head run answers.
+          commitResult == headResult,
+          commitResult.matches.nonEmpty,
+          commitResult.matches == commitResult.matches.sortBy(m => (-(m.cappedMeanLoss: Long), m.nodeId)),
+          atMissing.code.code == 404,
+          atMissing.body.fromJson[WireError.NotFound].map(_.absence) == Right(NotFoundKind.TreeNotAtCommit())
+        )
       }
     ).provideLayerShared(harnessLayer) @@
       TestAspect.withLiveClock @@

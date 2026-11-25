@@ -870,7 +870,7 @@ The query pane is at the top of the view. Type the query of step 9 into **Query 
 Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))
 ```
 
-Click **Run**, or press Ctrl+Enter. The answer says whether the query holds. The leaves that satisfy it are marked in the tree, and their boxes under **Inherent** are checked, so their curves are drawn. Those boxes cannot be unchecked while the query matches. Replace `"residual"` with `"inherent"` and run it again.
+Click **Run**, or press Ctrl+Enter. The answer says whether the query holds. The leaves that satisfy it are marked on their **Inherent** cell in the tree, and their boxes under **Inherent** are checked, so their curves are drawn. Each is an ordinary box, which you can uncheck. The next run unchecks the boxes this run checked and leaves the boxes you checked yourself. A run checks at most 13 nodes, starting with the largest losses. Check **Pin curves** on the card to keep its boxes as they are through further runs. Replace `"residual"` with `"inherent"` and run it again.
 
 Then run the query of step 9 that names one mitigation:
 

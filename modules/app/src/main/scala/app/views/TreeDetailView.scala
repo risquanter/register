@@ -28,18 +28,18 @@ import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureRe
   *       - MFA                      [x]      [x]        A applies MFA at Cyber
   * }}}
   *
-  * A node row's left border is inline-style-driven from `nodeColorMap`:
-  * - A node with a curve: solid 3px left border in the node's curve hex colour.
-  * - Query-matched with no curve: dotted 3px left border in neutral.
-  * - Neither: no border.
+  * A node row's left border is inline-style-driven from `nodeColorMap`: a
+  * node with a curve has a solid 3px left border in the curve's hex colour,
+  * and any other node has none. A node the card's last query run matched
+  * carries a mark on its Inherent cell, whether or not its box is checked.
   *
   * Receives shared `TreeViewState` (ADR-019 Pattern 2 consumer), and changes
   * the grid only through its `chartState`. Owns local UI state: the open
   * picker, the two sections' open flags and the hovered column.
   *
   * @param state             Tree navigation and chart state.
-  * @param queryMatchedNodes Signal of node IDs matching the active query. Their
-  *                          Inherent boxes are checked and fixed.
+  * @param queryMatchedNodes Signal of the node IDs the card's last query run
+  *                          matched. Their Inherent cells carry the mark.
   * @param changedNodeIds    Signal of node IDs the Compare diff reports changed
   *                          (renders the ✎ marker).
   * @param selectionLocked   When true (the card mirrors the baseline), every
@@ -138,19 +138,13 @@ object TreeDetailView:
     case _: RiskLeaf      => false
 
   /** The left border of a node row: solid in the curve colour, wider while
-    * hovered; dotted for a query match with no curve; none otherwise. */
-  private def borderStyleFor(
-    colour:       Option[HexColor],
-    queryMatched: Boolean,
-    isHovered:    Boolean
-  ): String =
-    (colour, queryMatched) match
-      case (Some(hex), _) =>
+    * hovered; none for a node with no curve. */
+  private def borderStyleFor(colour: Option[HexColor], isHovered: Boolean): String =
+    colour match
+      case Some(hex) =>
         val width = if isHovered then HoveredCurveBorder else CurveBorder
         s"border-left: $width solid ${hex.value}; padding-left: calc(var(--sp-1) - $width);"
-      case (None, true) =>
-        s"border-left: $CurveBorder dotted var(--foreground-variant); padding-left: calc(var(--sp-1) - $CurveBorder);"
-      case (None, false) => NoBorder
+      case None => NoBorder
 
   /** A grid row's name content: the border from `border`, and hovering
     * highlights the curves of `curveNode`. */
@@ -417,7 +411,7 @@ object TreeDetailView:
     ancestors:   List[NodeId],
     sectionOpen: Signal[Boolean]
   ): List[HtmlElement] =
-    val NodeView(state, queryMatchedNodes, hoverBridge, pickerOpenFor, changedNodeIds, _, response, _, _, _) = view
+    val NodeView(state, _, hoverBridge, pickerOpenFor, changedNodeIds, _, response, _, _, _) = view
     val nodeId      = node.id
     val childNodes  = childrenOf.getOrElse(Some(nodeId), Seq.empty)
     val hasChildren = isPortfolio(node) && childNodes.nonEmpty
@@ -434,10 +428,8 @@ object TreeDetailView:
 
     val borderStyle: Signal[String] =
       state.nodeColorMap
-        .combineWith(queryMatchedNodes, hoverBridge.hoveredCurveId.signal)
-        .map { (colorMap, queryMatched, hoveredId) =>
-          borderStyleFor(colorMap.get(nodeId), queryMatched.contains(nodeId), hoveredId.contains(nodeId))
-        }
+        .combineWith(hoverBridge.hoveredCurveId.signal)
+        .map { (colorMap, hoveredId) => borderStyleFor(colorMap.get(nodeId), hoveredId.contains(nodeId)) }
 
     val isCharted: Signal[Boolean]             = state.nodeColorMap.map(_.contains(nodeId))
     val currentColor: Signal[Option[HexColor]] = state.nodeColorMap.map(_.get(nodeId))
@@ -558,24 +550,27 @@ object TreeDetailView:
       title <-- view.selectionLocked.map(boxTooltip(matchedByQuery = false, _))
     )
 
-  /** A node row's cell: the box that draws `node`'s curve under `column`. A
-    * node the query matches is checked and fixed under Inherent. The box is
-    * drawn from the grid, so a check the limit refuses leaves it unchecked. */
+  /** A node row's cell: the box that draws `node`'s curve under `column`. The
+    * Inherent cell of a node the card's last query run matched carries the
+    * mark, and its box is an ordinary one. The box is drawn from the grid, so
+    * a check the limit refuses leaves it unchecked. */
   private def checkCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement =
     val chart  = view.state.chartState
     val boxChecked = chart.grid.map(_.isChecked(column, node)).distinct
     val matched: Signal[Boolean] = column match
-      case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node))
+      case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node)).distinct
       case GridColumn.Residual | GridColumn.User(_) => Val(false)
     gridCell(column, view,
+      cls("tree-grid-cell--matched") <-- matched,
+      title <-- matched.map(if _ then NoticeMessages.MatchedByQuery else NoTooltip),
       input(
         typ := "checkbox",
         cls := "tree-grid-box",
         controlled(
-          checked <-- boxChecked.combineWith(matched).map(_ || _),
+          checked <-- boxChecked,
           onInput.mapToChecked --> (on => chart.setChecked(column, node, on))
         ),
-        disabled <-- matched.combineWith(view.selectionLocked).map(_ || _),
+        disabled <-- view.selectionLocked,
         title <-- matched.combineWith(view.selectionLocked).map(boxTooltip)
       )
     )

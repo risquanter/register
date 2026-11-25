@@ -47,6 +47,21 @@ extension (target: CompareTarget)
     case CompareTarget.Target(c) => Some(c)
     case CompareTarget.NotChosen => None
 
+/** What a comparison card is owed when its tree next arrives. */
+enum CardSeed:
+  /** Nothing: the card's boxes are its own. */
+  case NotOwed
+  /** The baseline's counterparts on the card's tree. */
+  case FromBaseline
+  /** The grid a copy carries, kept to the card's tree. */
+  case Copied(grid: CurveGrid)
+
+  /** What the card is owed once it shows another branch or tree. A copy
+    * still waiting for its tree keeps its grid. */
+  def afterSwitch: CardSeed = this match
+    case Copied(grid)           => Copied(grid)
+    case FromBaseline | NotOwed => FromBaseline
+
 /** How multiple loaded trees are displayed. `Overlay` draws every visible
   * side's curves on one chart, coloured by branch family; `SideBySide` tiles
   * one chart per side on shared pinned axes. With no visible comparand side,
@@ -76,8 +91,9 @@ final class CompareSlotState(val defaultPalette: Vector[HexColor]):
     * other machinery (fetches, diffs, resets, viewer card) stays live. */
   val hidden: Var[Boolean] = Var(false)
 
-  /** Mirror state: while true this row's grid continuously tracks the
-    * baseline's (its checked boxes kept to the nodes present in this row's tree), and
+  /** Mirror state: while true this row's grid continuously tracks the boxes
+    * the user checked on the baseline (kept to the nodes present in this row's
+    * tree), the row runs the baseline's last query against its own tree, and
     * the row's boxes are disabled. */
   val mirror: Var[Boolean] = Var(false)
 
@@ -88,8 +104,8 @@ final class CompareSlotState(val defaultPalette: Vector[HexColor]):
     * same family deliberately. */
   val palette: Var[Vector[HexColor]] = Var(defaultPalette)
 
-  /** The grid a copy carries until its tree loads. */
-  val pendingSeed: Var[Option[CurveGrid]] = Var(None)
+  /** What the slot's card is owed when its tree next arrives. */
+  val pendingSeed: Var[CardSeed] = Var(CardSeed.NotOwed)
 
   /** The slot's chosen branch as a signal (Main while `NotChosen`) — the
     * branch identity for the palette, and (materialized strict at the one
@@ -131,16 +147,18 @@ final class CompareSlotState(val defaultPalette: Vector[HexColor]):
 
 /** A compared-branch slot's full bundle: its picker state, the per-branch
   * services built on it — an independent tree view (its own grid and curve
-  * cache on the slot's chosen coordinate) and the content-hash diff
-  * against the tab's active branch — and the palette family that identifies
-  * the branch in the Overlay chart, its card swatch, and its tree
+  * cache on the slot's chosen coordinate), the content-hash diff
+  * against the tab's active branch, the stops of its history slider and the
+  * query it runs against its own tree — and the palette family that
+  * identifies the branch in the Overlay chart, its card swatch, and its tree
   * highlights. Constructed once at startup (`Main`), one per slot.
   */
 final class CompareSlot(
-  val state: CompareSlotState,
+  val state:         CompareSlotState,
   val treeViewState: TreeViewState,
-  val diffState: ChangedNodesState,
-  val historyState: TreeHistoryState
+  val diffState:     ChangedNodesState,
+  val historyState:  TreeHistoryState,
+  val queryState:    AnalyzeQueryState
 )
 
 object CompareState:
@@ -221,7 +239,7 @@ final class CompareState:
     // The rows as they are at the user's copy click: the slot claimed here is
     // returned to the caller, so it is chosen from that snapshot.
     CompareState.nextFreeSlot(rows.now(), slots.size).map { i =>
-      slots(i).pendingSeed.set(Some(source.grid))
+      slots(i).pendingSeed.set(CardSeed.Copied(source.grid))
       slots(i).target.set(CompareTarget.Target(source.coordinate))
       rows.update(_ :+ i)
       i
@@ -233,4 +251,4 @@ final class CompareState:
     slots(poolIdx).hidden.set(false)
     slots(poolIdx).mirror.set(false)
     slots(poolIdx).palette.set(slots(poolIdx).defaultPalette)
-    slots(poolIdx).pendingSeed.set(None)
+    slots(poolIdx).pendingSeed.set(CardSeed.NotOwed)

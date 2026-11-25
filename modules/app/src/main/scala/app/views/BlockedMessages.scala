@@ -2,7 +2,7 @@ package app.views
 
 import app.state.FormKind
 
-/** Every sentence that says why a button is disabled.
+/** Every sentence that says why a button, a picker or a box is disabled.
   *
   * A sentence that names a form kind is a function of it, so the words and the
   * kind cannot drift apart (ADR-037).
@@ -44,6 +44,12 @@ object BlockedMessages:
   val QueryEvaluating: String = "Evaluating the query…"
 
   val QueryBlank: String = "Type a query first."
+
+  val QueryNoTree: String = "Select a tree first."
+
+  val PinWhileMirrored: String = "Turn Mirror off to pin this card's curves."
+
+  val SwitchWhilePinned: String = "Return the history slider to the latest version first."
 
   def compareFull(slots: Int): String =
     s"At most $slots trees can be compared."

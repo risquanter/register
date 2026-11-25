@@ -1,9 +1,9 @@
 # Plan: the tree card is a grid of mitigations and nodes against selections
 
-**Status:** The tree rows, Part A, Part B and Part B2 are implemented, and
+**Status:** The tree rows, Part A, Part B, Part B2 and Part C are implemented, and
 `commonJVM/test`, `server/test`, `app/test` and `serverIt/test` are green for
-them. Part C is designed and not yet implemented. Part D states
-its scope, and its signatures are written after Part C lands. BATS suites C and A
+them. Part D states its scope, and its signatures are written against the code
+Part C left and presented before any edit of it. BATS suites C and A
 and the browser checks are the user's. The plan closes when Part D has landed.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which the user writes.
@@ -808,13 +808,11 @@ on its Mitigations line, and checks `Cyber` under Inherent and under A.
 
 Rules the pure functions below implement:
 
-1. The query pane's matches count as checked boxes in the Inherent column. Such a cell
-   is shown checked and cannot be unchecked while the query matches it. They do
-   not count toward the limit of 13. The limit binds the boxes a user checks. A
-   mirrored card and a copy take the baseline's query matches as checked boxes of
-   their own, so such a card may hold more than 13 checked nodes, and it draws
-   every one of them. A further check on it is refused until fewer than 13 are
-   held.
+1. A query run checks its matches as ordinary boxes in the Inherent column,
+   largest figure first, until 13 nodes hold a box (MTR-D-12 and MTR-D-13, in
+   Part C). The limit binds the run's boxes and the user's alike. A mirrored
+   card holds the baseline's hand-checked boxes beside its own run's boxes,
+   so it may hold more than 13 checked nodes, and it draws every one of them.
 2. A request holds one valuation per distinct selection among the columns that
    hold a checked box. Two columns whose selections are equal share one valuation,
    which names the union of their nodes, because the server refuses a selection
@@ -828,8 +826,9 @@ Rules the pure functions below implement:
    nothing else, as the card's eye does.
 5. A tree switch and clearing a card's tree empty the grid. A branch switch, a
    refresh and a rewind keep the columns and their selections. A branch switch
-   clears the checked boxes. A rewind keeps them. A refresh keeps those on
-   nodes the reloaded tree holds (MTR-D-23, in Part C).
+   clears the checked boxes. A rewind keeps them, and runs the card's last
+   query again at the commit shown (MTR-D-15, in Part C). A refresh keeps those
+   on nodes the reloaded tree holds (MTR-D-23, in Part C).
 6. While no tree is loaded, the curves drawn are derived with the mitigations
    of the tree last loaded, so the chart does not change while a reload is in
    flight. A tree read that fails settles the card's curves as that failure.
@@ -940,16 +939,14 @@ final case class CurveGrid private (
   /** The checked boxes kept to `nodes`. */
   def restrictedTo(nodes: Set[NodeId]): CurveGrid
 
-  /** `nodes` added to the Inherent column's checked boxes, uncapped. */
-  def withInherentChecked(nodes: Set[NodeId]): CurveGrid
-
   /** `source`'s columns, selections and checked boxes, with this grid's hidden marks
     * kept for the columns `source` holds (MTR-D-11). */
   def following(source: CurveGrid): CurveGrid
 
   /** What the card asks for: each column holding a checked box, with its selection
-    * and its nodes. `query` counts as checked boxes in the Inherent column. */
-  def requested(query: Set[NodeId]): Map[GridColumn, (MitigationSelection, Set[NodeId])]
+    * and its nodes. Part C removed its `query` parameter, and `withInherentChecked`
+    * with it. */
+  def requested: Map[GridColumn, (MitigationSelection, Set[NodeId])]
 
 object CurveGrid:
   /** Inherent and Residual, nothing checked, nothing hidden. */
@@ -1098,13 +1095,14 @@ object SlotCoordinate:
 final case class SideSnapshot(coordinate: SlotCoordinate, grid: CurveGrid)
 
 // in CompareSlotState
-/** The grid a copy carries until its tree loads. */
-val pendingSeed: Var[Option[CurveGrid]]
+/** What the slot's card is owed when its tree next arrives. */
+val pendingSeed: Var[CardSeed]
 ```
 
-`copyToNextFree` claims the lowest free slot with the source's coordinate and
-its grid as the pending seed. `removeRow` resets the slot's target, hidden
-flag, mirror, palette and pending seed.
+`CardSeed` is Part C's. `copyToNextFree` claims the lowest free slot with the
+source's coordinate, and leaves its card owed the source's grid. `removeRow`
+resets the slot's target, hidden flag, mirror and palette, and leaves its card
+owed nothing.
 
 **`AnalyzeView`**, in `modules/app/src/main/scala/app/views/AnalyzeView.scala`.
 A tree switch calls `clearGrid` on the baseline and on each slot following the
@@ -1126,18 +1124,17 @@ private[views] def copySeed(pending: CurveGrid, compareTreeNodeIds: Set[NodeId])
 ```
 
 `computeSeed`'s nodes are checked in the Inherent column, through `setChecked`. The
-copy button's snapshot is the source's grid with the query's matches added to
-its Inherent column.
+copy button's snapshot is the source's grid as it is.
 
 The mirror is two subscriptions per slot (MTR-D-11). Both use the mirror
-source: the baseline's grid with the query's matches added to its Inherent
-column, kept by `copySeed` to the nodes of the slot's tree, or the baseline's
-grid without checked boxes while the slot's tree is not loaded.
+source, which Part C states: the baseline's hand-checked boxes, kept by
+`copySeed` to the nodes of the slot's tree, plus the slot's own run boxes, or
+the baseline's grid without checked boxes while the slot's tree is not loaded.
 
 - When Mirror is turned on, the slot's grid is set to the mirror source,
   hidden marks included.
-- While Mirror is on, a change of the baseline's grid, of the query's matches
-  or of the slot's tree calls the slot's `follow(mirrorSource)`.
+- While Mirror is on, a change of the baseline's grid or of the slot's tree
+  calls the slot's `follow(mirrorSource)`.
 
 Turning Mirror off leaves the slot's grid as it is.
 
@@ -1289,7 +1286,7 @@ Tests in `modules/app/src/test/scala/app/`:
   is refused for a fourteenth node and accepted for a second column of a
   checked node; a checked box in a column not held changes nothing; `withNoneChecked`
   keeps the columns; `restrictedTo` keeps only the given nodes; `requested`
-  adds the query's matches to Inherent and leaves out a column with no checked box;
+  leaves out a column with no checked box;
   `following` takes the source's columns, selections and checked boxes, keeps this
   grid's hidden marks, and drops the mark of a column the source does not
   hold.
@@ -1761,7 +1758,9 @@ def handChecked: Set[NodeId]
 
 /** The previous run's Inherent boxes unchecked, then `matches` checked under
   * Inherent in order until `cap` nodes hold a box. A match the user already
-  * checked stays the user's. */
+  * checked stays the user's. A match the limit refuses is left unchecked and
+  * reported, and the matches after it are still tried, because a node holding
+  * a box in another column takes its Inherent box at any count. */
 def withMatches(matches: List[NodeId], cap: Int): MatchesApplied
 
 /** What the card asks for: each column holding a checked box, with its
@@ -1795,7 +1794,13 @@ nothing calls it.
 `satisfyingNodeIds` keeps its name and now holds only the last run's matches,
 for the marks and the colours. `visibleCurves` is the checked nodes, and
 `requested` is `grid.map(_.requested)`. `nodeColorMap` calls
-`ColorAssigner.assign(queryNodes = matches ∩ grid.checkedNodes, userNodes = grid.handChecked, …)`.
+`ColorAssigner.assign(queryNodes = (matches ∩ grid.checkedNodes) ∪ grid.checkedByRun, userNodes = grid.handChecked, …)`.
+The second set is what rule 5 requires once the matches have moved while the
+boxes held, under Pin curves, after a reset and after Mirror is turned off: a
+box the run checked is then on a node the last run did not match, and without
+it the node would have no colour and its curve would not be drawn. This text
+first stated `matches ∩ grid.checkedNodes` alone, and was corrected to rule 5
+when the part was implemented.
 `reset()` and `clearGrid()` uncheck Pin curves.
 
 ```scala
@@ -1899,7 +1904,8 @@ branch and version, and the baseline's over `analyzeCompareState.baselineAt.sign
   private def mirrorSource(baseline: CurveGrid, runBoxes: Set[NodeId], slotTree: LoadState[RiskTree]): CurveGrid
   ```
 
-- `SeedInput` drops `query`. The baseline seeding reads is
+- `SeedInput` drops `query`, and `slotGrid`, which nothing reads once seeding
+  acts on `CardSeed`. The baseline seeding reads is
   `baselineGrid.checkedNodes`. The copy snapshot takes the grid as it is.
 - Each card's action row gains a "Pin curves" checkbox, styled as
   `.form-preview-toggle`, the labelled checkbox of the Design view. On a

@@ -7,27 +7,30 @@ import com.raquo.airstream.ownership.ManualOwner
 
 import io.github.iltotore.iron.*
 
-import app.chart.{GridColumn, PaletteData, UserColumn}
+import app.chart.{ColorAssigner, GridColumn, PaletteData, UserColumn}
 import app.core.LocalProblem
 import com.risquanter.register.domain.data.{
   LECNodeCurve, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
   RelativeLikelihood, RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeRestriction, TargetingPredicate
 }
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, Probability, SafeName, TreeId, WorkspaceKeySecret}
+import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.domain.errors.ErrorSubject
 import com.risquanter.register.testutil.TestHelpers.{lognormalShape, retentionFactor, unsafeGet}
 import com.risquanter.register.http.requests.LECCurvesMultiRequest
 import com.risquanter.register.http.responses.{CurveValuationResponse, LECCurvesResponse, LECNodeSeries}
 
-/** Tests for `LECChartState`: its edits of the card's grid, the curve request
-  * a grid builds, the form an answer is held in, and the curves drawn from
-  * it. */
+/** Tests for `LECChartState`: its edits of the card's grid, the boxes a query
+  * run checks and Pin curves holding them, the colours of the checked nodes,
+  * the curve request a grid builds, the form an answer is held in, and the
+  * curves drawn from it. */
 object LECChartStateSpec extends ZIOSpecDefault:
 
   private def node(i: Int): NodeId = NodeId.fromString(f"01HX9ABCDE00000000000000$i%02d").toOption.get
 
   private val n1 = node(1)
   private val n2 = node(2)
+  private val n3 = node(3)
 
   private val noLoss: Probability = 0.5
 
@@ -154,6 +157,104 @@ object LECChartStateSpec extends ZIOSpecDefault:
       assertTrue(
         state.grid.now().checkedNodes.isEmpty,
         state.grid.now().columns == List(GridColumn.Inherent, GridColumn.Residual, columnA)
+      )
+    },
+
+    test("applyMatches checks a run's matches, and with Pin curves on changes no box") {
+      val state = newState
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      state.applyMatches(List(n2), state.grid.now())
+      val applied = state.grid.now()
+      state.setCurvesPinned(true)
+      state.applyMatches(List(n3), state.grid.now())
+      assertTrue(
+        applied.checkedNodes == Set(n1, n2),
+        applied.checkedByRun == Set(n2),
+        state.grid.now() == applied
+      )
+    },
+
+    test("applyMatches emits the limit notice when the limit refuses a match, and none while Pin curves is on") {
+      val owner = new ManualOwner
+      val state = newState
+      var refusals = 0
+      state.selectionCapReached.foreach(_ => refusals += 1)(using owner)
+      val tooMany = (1 to LECChartState.MaxCheckedNodes + 1).map(node).toList
+      state.applyMatches(tooMany, state.grid.now())
+      val afterRun = refusals
+      state.setCurvesPinned(true)
+      state.applyMatches(tooMany, state.grid.now())
+      owner.killSubscriptions()
+      assertTrue(
+        state.grid.now().checkedNodes.size == LECChartState.MaxCheckedNodes,
+        afterRun == 1,
+        refusals == 1
+      )
+    },
+
+    test("reset and clearGrid uncheck Pin curves") {
+      val state = newState
+      state.setCurvesPinned(true)
+      val pinned = state.curvesPinned.now()
+      state.reset()
+      val afterReset = state.curvesPinned.now()
+      state.setCurvesPinned(true)
+      state.clearGrid()
+      assertTrue(pinned, !afterReset, !state.curvesPinned.now())
+    },
+
+    test("a box the run checked is coloured from the query palette, a user's box on a matched node from the overlap palette, any other user's box from the card's") {
+      val owner = new ManualOwner
+      val state = newState
+      var colours = Map.empty[NodeId, HexColor]
+      state.nodeColorMap.foreach(colours = _)(using owner)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      state.setChecked(GridColumn.Inherent, n3, on = true)
+      state.satisfyingNodeIds.set(Set(n1, n2))
+      state.applyMatches(List(n1, n2), state.grid.now())
+      val afterRun = colours
+      // The matches move while Pin curves holds the boxes: n2 keeps the run's colour.
+      state.setCurvesPinned(true)
+      state.satisfyingNodeIds.set(Set(n3))
+      state.applyMatches(List(n3), state.grid.now())
+      val afterPinnedRun = colours
+      owner.killSubscriptions()
+      assertTrue(
+        afterRun == Map(
+          n1 -> ColorAssigner.shade(PaletteData.Purple, n1),
+          n2 -> ColorAssigner.shade(PaletteData.Green, n2),
+          n3 -> ColorAssigner.shade(PaletteData.Aqua, n3)
+        ),
+        afterPinnedRun == Map(
+          n1 -> ColorAssigner.shade(PaletteData.Aqua, n1),
+          n2 -> ColorAssigner.shade(PaletteData.Green, n2),
+          n3 -> ColorAssigner.shade(PaletteData.Purple, n3)
+        )
+      )
+    },
+
+    test("a matched node with no checked box has no colour and no curve asked for") {
+      val owner = new ManualOwner
+      val state = newState
+      var colours = Map.empty[NodeId, HexColor]
+      state.nodeColorMap.foreach(colours = _)(using owner)
+      state.satisfyingNodeIds.set(Set(n1))
+      owner.killSubscriptions()
+      assertTrue(colours.isEmpty, state.grid.now().requested.isEmpty)
+    },
+
+    test("keepTo drops a box on a node outside the set and keeps the columns") {
+      val state = newState
+      state.addColumn()
+      state.setChecked(columnA, n1, on = true)
+      state.setChecked(GridColumn.Inherent, n2, on = true)
+      state.applyMatches(List(n3), state.grid.now())
+      state.keepTo(Set(n2))
+      val kept = state.grid.now()
+      assertTrue(
+        kept.checkedNodes == Set(n2),
+        kept.checkedByRun.isEmpty,
+        kept.columns == List(GridColumn.Inherent, GridColumn.Residual, columnA)
       )
     },
 

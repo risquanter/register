@@ -28,21 +28,22 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 | **[F1]** | Feature 1: Dual-palette LEC chart |
 | **[F2]** | Feature 2: Green tree highlighting |
 | **[F3]** | Feature 3: Auto-expand tree |
-| **[P0]** | Prerequisite: `matchingNodeIds` → `satisfyingNodeIds` rename |
+| **[P0]** | Prerequisite: the answer's field for the matched nodes |
 | **[P3]** | Phase 3: Tree colour sync (inline borders from nodeColorMap) |
 | **[P4]** | Phase 4: Bidirectional hover (chart ↔ tree) |
 | **[P5]** | Phase 5: Colour picker + live preview |
 
 ---
 
-## Section 1: Prerequisite — Field Rename [P0]
+## Section 1: Prerequisite — The Matches Field [P0]
 
-### T-P0.1 Wire format uses `satisfyingNodeIds`
+### T-P0.1 Wire format lists the matches under `matches`
 
 1. Open browser DevTools → Network tab.
 2. Run a query that returns matches.
 3. Inspect the `/query` response JSON.
-4. **Expected:** Field name is `"satisfyingNodeIds"`, not `"matchingNodeIds"`.
+4. **Expected:** The matched nodes are listed under `"matches"`, each entry
+   with a `"nodeId"` and a `"cappedMeanLoss"`, largest `"cappedMeanLoss"` first.
 
 | Result | Pass / Fail | Notes |
 |--------|-------------|-------|
@@ -232,12 +233,16 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
    - 2 aqua curves (manual picks)
 4. All 5 curves visible simultaneously with distinct colour families.
 
-### T-F1.11 A query-matched node's Inherent box is fixed
+### T-F1.11 A query-matched node's Inherent box is an ordinary box
 
 1. With query results visible, look at the Inherent box of a node that
    **is** in the query result set.
-2. **Expected:** The box is checked and cannot be unchecked.
+2. **Expected:** The box is checked, and its cell carries a dotted mark.
 3. **Expected:** Its tooltip reads "Matched by the query."
+4. Uncheck the box.
+5. **Expected:** The node's curve is removed. The mark stays on the cell.
+6. Run the same query again.
+7. **Expected:** The box is checked again.
 
 ### T-F1.12 A query-matched node under a second column
 
@@ -259,7 +264,7 @@ before proceeding. See [TESTING.md](TESTING.md) for sample payloads.
 | Test | Pass / Fail | Notes |
 |------|-------------|-------|
 | T-F1.10 Coexistence | | |
-| T-F1.11 Matched node's Inherent box fixed | | |
+| T-F1.11 Matched node's Inherent box is ordinary | | |
 | T-F1.12 Matched node under a second column | | |
 | T-F1.13 New query updates green | | |
 

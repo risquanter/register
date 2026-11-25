@@ -129,6 +129,25 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
       )
     },
 
+    test("seeding from the baseline's checked nodes takes the boxes its run checked with the ones the user checked") {
+      val cap      = LECChartState.MaxCheckedNodes
+      val baseline = CurveGrid.empty.check(GridColumn.Residual, leaf2, cap).get.withMatches(List(leaf1), cap).grid
+      val (rootToSelect, seeds) = AnalyzeView.computeSeed(
+        baseline           = baseline.checkedNodes,
+        activeRoot         = Some(root),
+        compareTreeNodeIds = Set(leaf1, leaf2, leaf3, root),
+        compareRoot        = Some(croot)
+      )
+      assertTrue(baseline.checkedByRun == Set(leaf1), rootToSelect.isEmpty, seeds == List(leaf1, leaf2))
+    },
+
+    test("a copy carries the boxes the source's run checked, kept to the nodes the slot's tree holds") {
+      val cap     = LECChartState.MaxCheckedNodes
+      val carried = CurveGrid.empty.check(GridColumn.Inherent, leaf2, cap).get.withMatches(List(leaf1, leaf3), cap).grid
+      val seeded  = AnalyzeView.copySeed(carried, compareTreeNodeIds = Set(leaf1, leaf2, croot))
+      assertTrue(seeded.checkedNodes == Set(leaf1, leaf2), seeded.checkedByRun == Set(leaf1))
+    },
+
     test("a copy's pending seed wins: the source's columns, with its checked boxes kept to the nodes the slot's tree holds, and no root fallback") {
       val cap = LECChartState.MaxCheckedNodes
       val pending = List(leaf3, leaf1, root)

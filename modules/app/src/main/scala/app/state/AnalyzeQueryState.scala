@@ -5,32 +5,37 @@ import com.raquo.laminar.api.L.*
 import app.core.ZJS.*
 import app.core.{RequestFailure, ViewFailure}
 import app.views.ErrorMessages
-import com.risquanter.register.domain.data.iron.{BranchChoice, NodeId, QueryText, TreeId, UserId, ValidationMessages, WorkspaceKeySecret}
+import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, NodeId, QueryText, TreeId, UserId, ValidationMessages, WorkspaceKeySecret}
 import com.risquanter.register.domain.errors.FieldProblem
 import com.risquanter.register.http.endpoints.WorkspaceQueryEndpoints
 import com.risquanter.register.http.errors.{RejectionDetail, WireError}
 import com.risquanter.register.http.requests.QueryRequest
-import com.risquanter.register.http.responses.QueryResponse
+import com.risquanter.register.http.responses.{QueryMatch, QueryResponse}
 import vql.logic.ParsedQuery
 
-/** Reactive state for the Analyze view query pane (ADR-028).
+/** Reactive state for one card's query (ADR-028).
   *
   * Owns the query input lifecycle: raw text → client-side parse
-  * validation → server-side evaluation → result display.
+  * validation → server-side evaluation → result display. The baseline's
+  * instance is driven by the query pane. A comparison card's instance is
+  * driven by `follow`, with the baseline's request.
   *
   * Views receive this as a constructor argument (ADR-019 Pattern 2).
   * The query is sent through `sendQuery`; the app passes `AnalyzeQueryState.overHttp`.
   *
   * @param keySignal      Read-only signal providing the active workspace key.
-  * @param selectedTreeId Signal for the currently selected tree ID.
-  * @param branchAccessor Returns this tab's active branch (BranchChoice) — BranchBar.
-  * @param sendQuery      Starts one query for a workspace, tree, request and branch, and gives its answer.
+  * @param selectedTreeId Signal for the card's selected tree ID.
+  * @param branchSignal   The card's branch.
+  * @param atSignal       The commit the card shows; `None` is the head.
+  * @param sendQuery      Starts one query for a workspace, tree, request, branch and commit, and gives its answer.
   */
 final class AnalyzeQueryState(
-  keySignal: StrictSignal[Option[WorkspaceKeySecret]],
+  keySignal:      StrictSignal[Option[WorkspaceKeySecret]],
   selectedTreeId: StrictSignal[Option[TreeId]],
-  branchAccessor: () => BranchChoice,
-  sendQuery: (WorkspaceKeySecret, TreeId, QueryRequest, BranchChoice) => EventStream[Either[RequestFailure, QueryResponse]]
+  branchSignal:   StrictSignal[BranchChoice],
+  atSignal:       StrictSignal[Option[CommitHash]],
+  sendQuery:      (WorkspaceKeySecret, TreeId, QueryRequest, BranchChoice, Option[CommitHash])
+                    => EventStream[Either[RequestFailure, QueryResponse]]
 ):
 
   // ── Query input ───────────────────────────────────────────────
@@ -92,10 +97,10 @@ final class AnalyzeQueryState(
   //
   // `queryResult`/`queryServerError` are public `Var`s read through their
   // `.signal`, and neither is written by `executeQuery`/`resetResult`/
-  // `reloadResult`. Both are driven from one place: `outcome`, an
+  // `reloadResult`/`follow`. Both are driven from one place: `outcome`, an
   // `EventStream[Outcome]` built with `flatMapSwitch` over the triggers. Each
-  // new trigger (an `executeQuery()` or `reloadResult()` call, or a
-  // `resetResult()`) makes `flatMapSwitch` drop
+  // new trigger (an `executeQuery()`, `reloadResult()` or `follow()` call, or
+  // a `resetResult()`) makes `flatMapSwitch` drop
   // its subscription to whatever the *previous* trigger's request stream was
   // still doing — a response for a superseded query can therefore never
   // land after a newer one has already started, regardless of which
@@ -114,16 +119,16 @@ final class AnalyzeQueryState(
     * Shown as `span.form-error` in the query panel, parallel to `parseError`.
     *
     * Cleared on every new query execution. Every other failure lands in
-    * `queryResult` as `LoadState.Failed`, which the result card renders.
+    * `queryResult` as `LoadState.Failed`, which the result card renders, and
+    * so does a refusal of a text this state sent again by itself.
     */
   val queryServerError: Var[Option[String]] = Var(None)
 
-  /** Node IDs satisfying the last successful query (derived, read-only). */
-  val satisfyingNodeIds: Signal[Set[NodeId]] =
-    queryResult.signal.map {
-      case LoadState.Loaded(resp) => resp.satisfyingNodeIds.toSet
-      case _                     => Set.empty
-    }
+  private val matchedVar: Var[Set[NodeId]] = Var(Set.empty)
+
+  /** The nodes the last answered run matched. Held while a run is in flight
+    * and after a run that failed, and emptied by a reset. */
+  val satisfyingNodeIds: Signal[Set[NodeId]] = matchedVar.signal
 
   /** True while a query is in flight. */
   val isExecuting: Signal[Boolean] =
@@ -134,6 +139,12 @@ final class AnalyzeQueryState(
 
   // ── Trigger → outcome pipeline ─────────────────────────────────
 
+  /** Where a run's request came from: the text the box holds, typed and run
+    * by the user, or a request this state sends again by itself. */
+  private enum RunOrigin:
+    case Typed
+    case Reload
+
   /** One request for the `outcome` stream to (re)switch to. `Reset` is a
     * trigger like any other — modelling "clear the result" as a value this
     * pipeline emits, not as a side-channel `Var.set` outside it, is what
@@ -143,7 +154,8 @@ final class AnalyzeQueryState(
     */
   private enum Trigger:
     case Reset
-    case Run(key: WorkspaceKeySecret, treeId: TreeId, request: QueryRequest, branch: BranchChoice)
+    case Run(key: WorkspaceKeySecret, treeId: TreeId, request: QueryRequest,
+             branch: BranchChoice, at: Option[CommitHash], origin: RunOrigin)
 
   /** Outcome of one trigger, folding `queryResult`/`queryServerError` into a
     * single value so both stay in lockstep as one thing switches to the
@@ -161,21 +173,35 @@ final class AnalyzeQueryState(
 
   private val reloadBus: EventBus[Unit] = new EventBus[Unit]
 
+  private val followBus: EventBus[Option[QueryRequest]] = new EventBus[Option[QueryRequest]]
+
+  /** A followed request as a run against the workspace, tree, branch and
+    * commit as they are when the follow fires, or a reset for no request.
+    * Nothing while no workspace or tree is selected. */
+  private val follows: EventStream[Trigger] =
+    followBus.events
+      .withCurrentValueOf(keySignal, selectedTreeId, branchSignal, atSignal)
+      .collect {
+        case (None, _, _, _, _)                                => Trigger.Reset
+        case (Some(request), Some(key), Some(treeId), branch, at) =>
+          Trigger.Run(key, treeId, request, branch, at, RunOrigin.Reload)
+      }
+
   /** The request of the last run, until a reset clears it. */
-  private val lastRequest: Signal[Option[QueryRequest]] =
-    triggerBus.events.scanLeft(Option.empty[QueryRequest]) {
-      case (_, Trigger.Run(_, _, request, _)) => Some(request)
-      case (_, Trigger.Reset)                 => None
+  val lastRun: Signal[Option[QueryRequest]] =
+    EventStream.merge(triggerBus.events, follows).scanLeft(Option.empty[QueryRequest]) {
+      case (_, Trigger.Run(_, _, request, _, _, _)) => Some(request)
+      case (_, Trigger.Reset)                       => None
     }
 
-  /** The last run's request again, for the workspace and tree selected when
-    * the reload fires. `branchAccessor` reads the active branch's Var, which is
-    * written before its change event reaches a reload, so a branch switch sends
-    * the new branch. */
+  /** The last run's request again, for the workspace, tree, branch and commit
+    * as they are when the reload fires. */
   private val reloads: EventStream[Trigger] =
     reloadBus.events
-      .withCurrentValueOf(lastRequest, keySignal, selectedTreeId)
-      .collect { case (Some(request), Some(key), Some(treeId)) => Trigger.Run(key, treeId, request, branchAccessor()) }
+      .withCurrentValueOf(lastRun, keySignal, selectedTreeId, branchSignal, atSignal)
+      .collect { case (Some(request), Some(key), Some(treeId), branch, at) =>
+        Trigger.Run(key, treeId, request, branch, at, RunOrigin.Reload)
+      }
 
   // Built on the shared `requestPipeline` (see ZJS) — the same
   // "one request, or reset, supersedes whatever the previous one was still
@@ -184,40 +210,46 @@ final class AnalyzeQueryState(
   // `DomainError` case (a refusal of the query text, shown under the input),
   // which the plain `LoadState` specialization can't carry.
   private val outcome: EventStream[Outcome] =
-    requestPipeline[Either[RequestFailure, QueryResponse], Outcome](
-      EventStream.merge(triggerBus.events, reloads).map {
+    requestPipeline[(RunOrigin, Either[RequestFailure, QueryResponse]), Outcome](
+      EventStream.merge(triggerBus.events, follows, reloads).map {
         case Trigger.Reset => None
-        case Trigger.Run(key, treeId, request, branch) =>
-          Some(() => sendQuery(key, treeId, request, branch))
+        case Trigger.Run(key, treeId, request, branch, at, origin) =>
+          Some(() => sendQuery(key, treeId, request, branch, at).map(origin -> _))
       },
       idle    = Outcome.Idle,
       loading = Outcome.Loading,
       settle  = {
-        case Right(resp) => Outcome.Loaded(resp)
-        // A refused query is the one failure this pane renders itself. The
-        // wire already separates it from a wiring fault: only a problem with
-        // the query text arrives as a rejection carrying a query detail, while
-        // a model-validation or evaluation fault arrives as `InternalFault`.
-        case Left(RequestFailure.Wire(
+        case (_, Right(resp)) => Outcome.Loaded(resp)
+        // A refusal of the text the box holds is the one failure this pane
+        // renders itself. The wire already separates it from a wiring fault:
+        // only a problem with the query text arrives as a rejection carrying a
+        // query detail, while a model-validation or evaluation fault arrives
+        // as `InternalFault`.
+        case (RunOrigin.Typed, Left(RequestFailure.Wire(
           WireError.ValidationRejected(_, RejectionDetail.Query(problem), _)
-        )) =>
+        ))) =>
           Outcome.DomainError(ErrorMessages.query(problem))
-        // Any other failure is shown by the result card, where the query was run.
-        case Left(f) => Outcome.Failed(f)
+        // Any other failure is shown by the result card, where the query was
+        // run. That includes a refusal of a text sent again by this state: the
+        // box may hold another text by then, so the sentence under it is kept
+        // for a run of what it holds.
+        case (_, Left(f)) => Outcome.Failed(f)
       }
     )
 
   // App-lifetime subscription (AnalyzeQueryState lives for the app lifetime,
   // like TreeBuilderState's isEditDirtyVar wiring) — the one and only writer
-  // of queryResult/queryServerError.
+  // of queryResult/queryServerError and of the matched nodes.
   outcome.foreach {
     case Outcome.Idle =>
       queryResult.set(LoadState.Idle)
       queryServerError.set(None)
+      matchedVar.set(Set.empty)
     case Outcome.Loading =>
       queryResult.set(LoadState.Loading)
       queryServerError.set(None)
     case Outcome.Loaded(resp) =>
+      matchedVar.set(resp.matches.map(_.nodeId).toSet)
       queryResult.set(LoadState.Loaded(resp))
     case Outcome.DomainError(message) =>
       queryResult.set(LoadState.Idle)
@@ -227,26 +259,32 @@ final class AnalyzeQueryState(
       queryServerError.set(None)
   }(using unsafeWindowOwner)
 
+  /** Each run's matches when its answer arrives. A reset sends nothing. */
+  val runSettled: EventStream[List[QueryMatch]] =
+    outcome.collect { case Outcome.Loaded(resp) => resp.matches }
+
   // ── Actions ───────────────────────────────────────────────────
 
   /** Clear the last query's server result (and any inline server error)
     * without touching the input text or client-side parse state.
     *
-    * Call this when the selected tree changes: `satisfyingNodeIds` derives
-    * from `queryResult`, and `AnalyzeView.chartNodeIds` folds that set into
-    * the chart's node selection — without this reset, a previous tree's
-    * matched node IDs would keep flowing into the newly selected tree's
-    * chart (and, for comparand slots, into curve fetches against the new tree
-    * using node IDs that may not even exist there). Also supersedes an
-    * in-flight query for the *previous* tree, if one was still running.
+    * Call this when the selected tree changes: the matched nodes belong to
+    * the tree the run was against, and they mark the card's rows and colour
+    * its curves. Also supersedes an in-flight query for the *previous* tree,
+    * if one was still running.
     */
   def resetResult(): Unit =
     triggerBus.emit(Trigger.Reset)
 
-  /** Send the last run's query again, against the tree as it is stored now.
-    * No-op when no query has run since the last reset. Call this when the
-    * selected tree is read again without changing: a refresh or a branch switch. */
+  /** Send the last run's query again, against the tree as it is stored now
+    * at the card's branch and commit. No-op when no query has run since the
+    * last reset. Call this when the selected tree is read again without
+    * changing: a refresh, a branch switch or a move of the history slider. */
   def reloadResult(): Unit = reloadBus.emit(())
+
+  /** Run `request` against this state's tree, branch and version, or reset when
+    * `None`. For a card that follows the baseline's query. */
+  def follow(request: Option[QueryRequest]): Unit = followBus.emit(request)
 
   /** Fire a query against the backend.
     *
@@ -259,7 +297,7 @@ final class AnalyzeQueryState(
     *   - any other failure → `queryResult` as `LoadState.Failed`, in the result card
     */
   def executeQuery(): Unit =
-    // The input, workspace, tree and branch as they are at the user's run.
+    // The input, workspace, tree, branch and commit as they are at the user's run.
     val queryText = queryInput.now()
     if queryText.trim.isEmpty then ()
     else
@@ -271,7 +309,7 @@ final class AnalyzeQueryState(
         case Right((request, _)) =>
           (keySignal.now(), selectedTreeId.now()) match
             case (Some(key), Some(treeId)) =>
-              triggerBus.emit(Trigger.Run(key, treeId, request, branchAccessor()))
+              triggerBus.emit(Trigger.Run(key, treeId, request, branchSignal.now(), atSignal.now(), RunOrigin.Typed))
             case _ => () // No workspace or tree selected
 
 object AnalyzeQueryState extends WorkspaceQueryEndpoints:
@@ -279,6 +317,6 @@ object AnalyzeQueryState extends WorkspaceQueryEndpoints:
     * `userIdAccessor` returns when the send starts. */
   def overHttp(
     userIdAccessor: () => Option[UserId.Authenticated]
-  ): (WorkspaceKeySecret, TreeId, QueryRequest, BranchChoice) => EventStream[Either[RequestFailure, QueryResponse]] =
-    (key, treeId, request, branch) =>
-      queryWorkspaceTreeEndpoint((userIdAccessor(), key, treeId, request, branch)).toOutcomeEventStream
+  ): (WorkspaceKeySecret, TreeId, QueryRequest, BranchChoice, Option[CommitHash]) => EventStream[Either[RequestFailure, QueryResponse]] =
+    (key, treeId, request, branch, at) =>
+      queryWorkspaceTreeEndpoint((userIdAccessor(), key, treeId, request, branch, at)).toOutcomeEventStream

@@ -5,7 +5,7 @@ import zio.telemetry.opentelemetry.tracing.Tracing
 import io.opentelemetry.api.trace.SpanKind
 
 import com.risquanter.register.domain.data.{MitigationSelection, RiskTree}
-import com.risquanter.register.domain.data.iron.{TreeId, WorkspaceId, SeedEntityId, BranchRef, Revision}
+import com.risquanter.register.domain.data.iron.{TreeId, WorkspaceId, SeedEntityId, BranchRef, CommitHash, Revision}
 import com.risquanter.register.domain.errors.Failure
 import com.risquanter.register.foladapter.{RiskTreeKnowledgeBase, QueryResponseBuilder}
 import com.risquanter.register.common.ValuationBasis
@@ -58,7 +58,10 @@ class QueryServiceLive private (
       )
     ).unit
 
-  override def evaluate(wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, seedEntityId: SeedEntityId.SeedEntityId, branch: BranchRef)(using Checked[Authority]): IO[Failure, QueryResponse] =
+  override def evaluate(
+    wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, seedEntityId: SeedEntityId.SeedEntityId,
+    branch: BranchRef, at: Option[CommitHash]
+  )(using Checked[Authority]): IO[Failure, QueryResponse] =
     traced("evaluate") {
       for
         _ <- tracing.setAttribute("query.tree_id", treeId.value)
@@ -66,8 +69,8 @@ class QueryServiceLive private (
         // 1. Load the tree and the concrete commit it resolved to — the
         //    storage revision the scope resolver memoizes on.
         //    The controller has confirmed the workspace holds the tree, so an
-        //    empty read means the branch lacks it.
-        rev = Revision.Head(branch)
+        //    empty read means the revision lacks it.
+        rev = Revision.of(branch, at)
         treeAndHash <- repo.getById(wsId, treeId, rev).someOrElseZIO(RiskTreeRepository.treeAbsent(wsId, treeId, rev))
         (tree, commitHash) = treeAndHash
 
@@ -127,13 +130,20 @@ class QueryServiceLive private (
                     )
                   ).catchAll(QueryService.refused)
 
-        // 8. Build response
         _ <- tracing.setAttribute("query.range_size", output.rangeElements.size.toLong)
         _ <- tracing.setAttribute("query.satisfying_count", output.satisfyingElements.size.toLong)
         _ <- tracing.setAttribute("query.satisfied", output.satisfied)
         _ <- tracing.setAttribute("query.proportion", output.proportion)
 
-        response = QueryResponseBuilder.from(output, queryText)
+        // 8. Order the matched nodes by their figure, which is read from each
+        //    node's inherent result. The cache holds those already when the
+        //    query referenced the inherent selection.
+        matched = QueryResponseBuilder.matchedNodeIds(output)
+        inherent <- resolver.ensureCachedAll(tree, matched.toSet, seedEntityId,
+                        selection = MitigationSelection.Inherent, resolvedScopes = resolved.appliedScopes)
+
+        // 9. Build response
+        response = QueryResponseBuilder.from(output, queryText, QueryResponseBuilder.ranked(matched, inherent))
       yield response
     }
 

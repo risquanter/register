@@ -209,19 +209,24 @@ Returns the tree's identity: its id and its name. It does not return figures —
 
 ## 3. Run a Vague Quantifier Query
 
-Queries are submitted via HTTP POST to the tree's query endpoint. The response reports whether the quantifier is satisfied, the exact proportion, and the IDs of matching nodes (useful for tree highlighting in the frontend):
+Queries are submitted via HTTP POST to the tree's query endpoint. The response reports whether the quantifier is satisfied, the exact proportion, and the matching nodes (useful for tree highlighting in the frontend):
 
 ```json
 {
   "satisfied": true,
   "proportion": 0.667,
-  "satisfyingNodeIds": ["<Cyber Breach node id>", "<Ransomware node id>"],
+  "matches": [
+    { "nodeId": "<Cyber Breach node id>", "cappedMeanLoss": 412000 },
+    { "nodeId": "<Ransomware node id>", "cappedMeanLoss": 96000 }
+  ],
   "rangeSize": 3,
   "satisfyingCount": 2,
   "sampleSize": 3,
   "queryEcho": "Q[>=]^{1/3} x (leaf(x), gt_loss(p99(x, \"inherent\"), 5000000))"
 }
 ```
+
+The matches are ordered by `cappedMeanLoss`, largest first. That figure is the node's mean inherent loss with each trial's loss capped at the node's own 99.5th percentile, and the two figures above are illustrations. The query runs against the head of the branch the `X-Branch` header names. Add `?at=<commit hash>` to run it against an earlier commit of that branch, as a curve request does.
 
 ### Query Language Reference
 

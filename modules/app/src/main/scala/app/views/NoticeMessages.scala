@@ -16,5 +16,8 @@ object NoticeMessages:
   /** A card whose grid follows the baseline's. */
   val SelectionMirrored: String = "Checked boxes mirror the baseline — turn Mirror off to edit them."
 
-  /** A cell the query's match keeps checked. */
+  /** An Inherent cell of a node the card's last query run matched. */
   val MatchedByQuery: String = "Matched by the query."
+
+  /** A card whose Pin curves box is checked. */
+  val CurvesPinned: String = "Further query runs leave this card's checked boxes as they are."

@@ -87,7 +87,7 @@ final class TreeViewState(
       // costs a request. Mutations keep the cache honest via
       // `TreeListState.refresh` (see loadTreeList / TreeBuilderView).
       treeListState.ensureLoaded(branch)
-      refreshSelectedTree()
+      reloadAfterSwitch()
   }(using unsafeWindowOwner)
 
   // A workspace key appearing for the first time (bootstrap via Create, or a
@@ -98,7 +98,7 @@ final class TreeViewState(
   // main; this covers an instance sitting on a scenario branch at that moment.
   keySignal.changes.collect { case Some(_) => () }.foreach { _ =>
     treeListState.ensureLoaded(branchAccessor())
-    refreshSelectedTree()
+    reloadAfterSwitch()
   }(using unsafeWindowOwner)
 
   // ── Available trees (summary list) ────────────────────────────
@@ -120,19 +120,40 @@ final class TreeViewState(
   /** The tree of `structure`. */
   val selectedTree: StrictSignal[LoadState[RiskTree]] = selectedTreeVar.signal
 
+  /** What started a tree request. */
+  private enum LoadOrigin:
+    /** A tree switch, a branch switch, a key appearing: the boxes were cleared. */
+    case Switch
+    /** A move of the history slider: the grid is kept as it is. */
+    case Rewind
+    /** The refresh button: the grid is kept to the nodes the answer holds. */
+    case Refresh
+
   // Not written directly by `loadTreeStructure`/`deselectTree`: driven from
   // the EventBus-fed `flatMapSwitch` pipeline below. A newer load or a
   // deselect drops the subscription to whatever the previous request was
   // still doing, so a stale response can never land after a newer request
-  // has started, regardless of which round trip finishes first.
+  // has started, regardless of which round trip finishes first. A request
+  // carries what started it and its answer carries that back, so a
+  // superseded request takes its origin with it.
   private val treeTrigger =
-    new EventBus[Option[() => EventStream[Either[RequestFailure, TreeStructureResponse]]]]
+    new EventBus[Option[() => EventStream[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]]]
 
-  // Idempotency guard: `Var.set` doesn't dedupe by value, and consumers of
-  // `selectedTree` recompute on every set; only write on a real change. The
-  // tree is written before the structure, so a reader of the structure finds
-  // its tree already current.
-  loadStatePipeline(treeTrigger.events).foreach { v =>
+  // A refresh's answer first keeps the card's checked boxes, expanded rows and
+  // selected row to the nodes the reloaded tree holds. Then the tree is
+  // written. Idempotency guard: `Var.set` doesn't dedupe by value, and
+  // consumers of `selectedTree` recompute on every set; only write on a real
+  // change. The tree is written before the structure, so a reader of the
+  // structure finds its tree already current.
+  loadStatePipeline(treeTrigger.events).foreach { loaded =>
+    loaded match
+      case LoadState.Loaded((LoadOrigin.Refresh, response)) =>
+        val ids = response.tree.nodes.map(_.id).toSet
+        chartState.keepTo(ids)
+        expandedNodes.update(_.intersect(ids))
+        selectedNodeId.update(_.filter(ids.contains))
+      case _ => ()
+    val v    = loaded.map((_, response) => response)
     val tree = v.map(_.tree)
     if selectedTreeVar.now() != tree then selectedTreeVar.set(tree)
     if structureVar.now() != v then structureVar.set(v)
@@ -224,43 +245,56 @@ final class TreeViewState(
 
   /** Emit only the structure fetch at the current (branch, pin) — no chart,
     * expand, or node-selection resets. Shared by `loadTreeStructure` (after
-    * its resets) and `rewindReload` (which keeps the grid's checked boxes). */
-  private def emitStructureFetch(id: TreeId): Unit =
+    * its resets) and `reloadKeepingGrid` (which keeps the grid's checked
+    * boxes). The answer carries `origin` back. */
+  private def emitStructureFetch(id: TreeId, origin: LoadOrigin): Unit =
     keySignal.now() match
       case Some(key) =>
         treeTrigger.emit(Some(() =>
           getWorkspaceTreeStructureEndpoint((userIdAccessor(), key, id, branchAccessor(), atAccessor()))
             .toOutcomeEventStream
+            .map(_.map(origin -> _))
         ))
       case None => ()
 
   /** Fetch the full tree structure for the given id, resetting UI + chart
-    * state — the path of a tree switch, a branch switch and a refresh. The
-    * grid's checked boxes go, because the nodes they name may not be in what is
+    * state — the path of a tree switch and a branch switch. The grid's
+    * checked boxes go, because the nodes they name may not be in what is
     * loaded next, and its columns stay. */
   def loadTreeStructure(id: TreeId): Unit =
     expandedNodes.set(Set.empty)
     selectedNodeId.set(None)
     chartState.reset()
-    emitStructureFetch(id)
+    emitStructureFetch(id, LoadOrigin.Switch)
 
-  /** Pin change (history slider): re-read the selected tree at the new pin and
-    * re-fetch the grid's curves there, preserving the grid. Where a column
-    * names a mitigation the curves wait for the tree at the new pin, which
-    * the structure subscription above reads them for; the tree still loaded
-    * is the previous pin's. No-op when no tree is selected. */
-  private def rewindReload(): Unit =
-    selectedTreeId.now().foreach(emitStructureFetch)
+  /** The selected tree read again after its branch changed or the workspace
+    * key appeared, as a switch: the checked boxes go. No-op when no tree is
+    * selected. */
+  private def reloadAfterSwitch(): Unit =
+    selectedTreeId.now().foreach(loadTreeStructure)
+
+  /** Re-read the selected tree and re-fetch the grid's curves, preserving the
+    * grid. Where a column names a mitigation the curves wait for the tree
+    * read, which the structure subscription above reads them for; the tree
+    * still loaded is the one read before. No-op when no tree is selected. */
+  private def reloadKeepingGrid(origin: LoadOrigin): Unit =
+    selectedTreeId.now().foreach(emitStructureFetch(_, origin))
     if !LECChartState.namesMitigation(chartState.currentRequest) then chartState.reloadCurrentCurves()
+
+  /** Pin change (history slider): the selected tree and its curves at the new
+    * pin. */
+  private def rewindReload(): Unit =
+    reloadKeepingGrid(LoadOrigin.Rewind)
 
   /** Select a tree by id — sets `selectedTreeId` and triggers structure fetch. */
   def selectTree(id: TreeId): Unit =
     selectedTreeId.set(Some(id))
     loadTreeStructure(id)
 
-  /** Re-fetch the currently selected tree structure (no-op if nothing selected). */
+  /** Reload the selected tree and its curves, keeping the card's grid on the
+    * nodes the reloaded tree holds. No-op when no tree is selected. */
   def refreshSelectedTree(): Unit =
-    selectedTreeId.now().foreach(loadTreeStructure)
+    reloadKeepingGrid(LoadOrigin.Refresh)
 
   /** Clear the tree selection entirely — id, loaded structure, and chart
     * state with its whole grid, which must be cleared together. No-op when
