@@ -146,7 +146,7 @@ object CurveGridSpec extends ZIOSpecDefault:
         applied.grid.isChecked(GridColumn.Inherent, n1),
         applied.grid.isChecked(GridColumn.Inherent, n2),
         applied.grid.checkedByRun == Set(n2),
-        applied.grid.handChecked == Set(n1, n3),
+        applied.grid.handOnly.checkedNodes == Set(n1, n3),
         applied.grid.isChecked(columnA, n3)
       )
     },
@@ -188,16 +188,31 @@ object CurveGridSpec extends ZIOSpecDefault:
         inherent.checkedByRun == Set(n2),
         inherent.isChecked(GridColumn.Residual, n1),
         // Checked again by hand, it is the user's.
-        inherent.check(GridColumn.Inherent, n1, cap).map(_.handChecked) == Some(Set(n1))
+        inherent.check(GridColumn.Inherent, n1, cap).map(_.handOnly.checkedNodes) == Some(Set(n1))
       )
     },
 
-    test("handChecked is every node holding a box other than an Inherent box the run checked") {
+    test("withChecked checks nodes in order until the limit, reports one past it, and still checks one that holds a box in another column") {
+      val elsewhere = node(cap + 5)
+      val byHand    = checked(CurveGrid.empty, GridColumn.Residual, elsewhere)
+      val nodes     = (1 to cap + 2).map(node).toList :+ elsewhere
+      val applied   = byHand.withChecked(GridColumn.Inherent, nodes, cap)
+      assertTrue(
+        applied.pastLimit,
+        applied.grid.checkedNodes.size == cap,
+        applied.grid.isChecked(GridColumn.Inherent, elsewhere),
+        !applied.grid.isChecked(GridColumn.Inherent, node(cap)),
+        applied.grid.checkedByRun.isEmpty,
+        !byHand.withChecked(GridColumn.Inherent, List(n1), cap).pastLimit
+      )
+    },
+
+    test("the boxes the user checked are every node holding a box other than an Inherent box the run checked") {
       val applied = checked(checked(withA, GridColumn.Inherent, n1), columnA, n2).withMatches(List(n2, n3), cap).grid
       assertTrue(
         applied.checkedByRun == Set(n2, n3),
         // n2 holds the run's Inherent box and the user's box under A.
-        applied.handChecked == Set(n1, n2)
+        applied.handOnly.checkedNodes == Set(n1, n2)
       )
     },
 
@@ -214,7 +229,7 @@ object CurveGridSpec extends ZIOSpecDefault:
       assertTrue(
         added.checkedNodes == many,
         added.checkedByRun == many - n1,
-        added.handChecked == Set(n1)
+        added.handOnly.checkedNodes == Set(n1)
       )
     },
 

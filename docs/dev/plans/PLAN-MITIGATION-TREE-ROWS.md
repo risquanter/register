@@ -2226,9 +2226,12 @@ change while the version is below 1.0.0.
 ### Part D — a card's requests sample their inputs
 
 Implemented after Part C has landed, because Part C rewrites the observers
-this part converts. Its exact signatures are written against the code Part C
-leaves, and are presented for approval before any edit of this part. Until
-then this section states its scope and confers no coverage.
+this part converts. Its exact signatures were written against the code Part C
+left, presented as an echo, and approved on 2026-11-25. The echo moved the
+curve request's debounce into `LECChartState`, added `treeChoices` as the cause
+of a comparison card's tree switch, gave `applyMatches` the sampled Pin curves,
+and added `checkAll` for seeding, which shares one fold over `check` with
+`withMatches` through `CurveGrid.withChecked`.
 
 #### What this part delivers
 
@@ -2243,13 +2246,15 @@ observer.
 
 - `modules/app/src/main/scala/app/state/LECChartState.scala`: the constructor
   takes the branch and the pin as signals. The curve request is a stream that
-  samples the grid, the query's matches, the key, the tree id, the tree, the
-  branch and the pin with its trigger.
+  samples the grid, the key, the tree id, the tree, the branch and the pin
+  with its trigger. The query's matches do not enter a curve request.
 - `modules/app/src/main/scala/app/state/TreeViewState.scala`: the tree request
   is derived from the events that cause it, which are a branch change, a key
   appearing and a pin change. A method called from a click and from an
   observer is split: the click path keeps its snapshot, and the observer path
-  is sampled.
+  is sampled. A comparison card's tree switch is a fourth cause, `treeChoices`,
+  which `CompareSlotState.treeChoices` derives from the tab's tree and the
+  slot's target.
 - `modules/app/src/main/scala/app/views/AnalyzeView.scala`: the observers that
   start a card's requests move onto those streams.
 - A request is derived from its causing event directly. A trigger pushed onto

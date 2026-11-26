@@ -5,7 +5,7 @@ import org.scalajs.dom
 
 import app.components.{AppShell, BranchBar}
 import app.chart.PaletteData
-import app.state.{NavigationState, TreeBuilderState, TreeListState, TreeViewState, WorkspaceState, GlobalError, HealthState, AnalyzeQueryState, DistributionChartState, ScenarioState, ScenarioListState, ScenarioMergeState, AppConfigState, CompareState, CompareSlot, ChangedNodesState, OverrideEditEvent, OverrideEditState, Section, TreeHistoryState}
+import app.state.{NavigationState, TreeBuilderState, TreeListState, TreeViewState, LECChartState, WorkspaceState, GlobalError, HealthState, AnalyzeQueryState, DistributionChartState, ScenarioState, ScenarioListState, ScenarioMergeState, AppConfigState, CompareState, CompareSlot, ChangedNodesState, OverrideEditEvent, OverrideEditState, Section, TreeHistoryState}
 import app.views.{DesignView, AnalyzeView, ErrorMessages}
 import app.core.ZJS
 import app.core.RequestFailure
@@ -52,22 +52,32 @@ object Main:
     )
 
     val builderState = new TreeBuilderState
-    // The Design view reads the head of its branch.
+    // Every tree view reads trees and curves through the same two sends.
+    val sendStructure = TreeViewState.overHttp(() => wsState.currentUserId)
+    val sendCurves    = LECChartState.overHttp(() => wsState.currentUserId)
+    // The Design view reads the head of its branch, and its tree is chosen
+    // only by its own clicks.
     val designTreeViewState = new TreeViewState(
-      wsState.keySignal, treeListState, () => wsState.currentUserId, designScenarioState.activeBranch.signal,
+      wsState.keySignal, treeListState, designScenarioState.activeBranch.signal,
       atSignal = Val(Option.empty[CommitHash]),
+      treeChoices = EventStream.empty,
       userPalette = Val(PaletteData.Aqua),
-      branchDisplay = Some(BranchBar.branchDisplayName)
+      branchDisplay = Some(BranchBar.branchDisplayName),
+      sendStructure = sendStructure,
+      sendCurves = sendCurves
     )
     // Compare state is built before the baseline tree view so the baseline
     // slider's pin (`baselineAt`) and palette feed the baseline's own tree
     // view.
     val analyzeCompareState = new CompareState
     val analyzeTreeViewState = new TreeViewState(
-      wsState.keySignal, treeListState, () => wsState.currentUserId, analyzeScenarioState.activeBranch.signal,
+      wsState.keySignal, treeListState, analyzeScenarioState.activeBranch.signal,
       atSignal = analyzeCompareState.baselineAt.signal,
+      treeChoices = EventStream.empty,
       userPalette = analyzeCompareState.baselinePalette.signal,
-      branchDisplay = Some(BranchBar.branchDisplayName)
+      branchDisplay = Some(BranchBar.branchDisplayName),
+      sendStructure = sendStructure,
+      sendCurves = sendCurves
     )
     val analyzeBaselineHistoryState = new TreeHistoryState(wsState.keySignal, () => wsState.currentUserId)
     // Compare cards: each compared-branch slot gets its own full
@@ -83,15 +93,18 @@ object Main:
       // The slot's branch and pin derive from its target. TreeViewState and
       // AnalyzeQueryState need StrictSignals (they read .now()), so observe
       // the derived signals for the app's lifetime instead of keeping
-      // hand-synced Vars.
+      // hand-synced Vars. The slot's card shows the tree its target chooses.
       val slotBranch = slotState.branchSignal.observe(using unsafeWindowOwner)
       val slotAt     = slotState.atSignal.observe(using unsafeWindowOwner)
       val slotTreeViewState = new TreeViewState(
-        wsState.keySignal, treeListState, () => wsState.currentUserId,
+        wsState.keySignal, treeListState,
         slotBranch,
         atSignal = slotAt,
+        treeChoices = slotState.treeChoices(analyzeTreeViewState.selectedTreeId.signal),
         userPalette = slotState.palette.signal,
-        branchDisplay = Some(BranchBar.branchDisplayName)
+        branchDisplay = Some(BranchBar.branchDisplayName),
+        sendStructure = sendStructure,
+        sendCurves = sendCurves
       )
       new CompareSlot(
         state = slotState,

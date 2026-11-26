@@ -60,11 +60,6 @@ final case class CurveGrid private (
     * these. */
   def checkedNodes: Set[NodeId] = checked.values.flatten.toSet
 
-  /** The nodes with a checked box the user checked: every node holding a box
-    * other than an Inherent box the last run checked. */
-  def handChecked: Set[NodeId] =
-    (checked - GridColumn.Inherent).values.flatten.toSet ++ (checkedIn(GridColumn.Inherent) -- checkedByRun)
-
   /** The grid with the first unused letter added, applying nothing. `None`
     * when all six are held. */
   def addColumn: Option[CurveGrid] =
@@ -142,11 +137,27 @@ final case class CurveGrid private (
     * }}}
     */
   def withMatches(matches: List[NodeId], cap: Int): MatchesApplied =
-    matches.foldLeft(MatchesApplied(handOnly, pastLimit = false)) { (applied, node) =>
-      (applied.grid.isChecked(GridColumn.Inherent, node), applied.grid.check(GridColumn.Inherent, node, cap)) match
-        case (true, _)         => applied
-        case (false, Some(to)) => applied.copy(grid = to.copy(checkedByRun = to.checkedByRun + node))
-        case (false, None)     => applied.copy(pastLimit = true)
+    val hand    = handOnly
+    val applied = hand.withChecked(GridColumn.Inherent, matches, cap)
+    val byRun   = applied.grid.checkedIn(GridColumn.Inherent) -- hand.checkedIn(GridColumn.Inherent)
+    applied.copy(grid = applied.grid.copy(checkedByRun = byRun))
+
+  /** `nodes` checked under `column` in order, each refused once `cap` nodes
+    * hold a box. A refused node is left unchecked and reported, and the nodes
+    * after it are still tried, because a node holding a box in another column
+    * takes its box at any count.
+    *
+    * {{{
+    * // cap = 2; Inherent holds n1; Residual holds n3
+    * grid.withChecked(GridColumn.Inherent, List(n2, n3), cap = 2)
+    * // n2 refused, n3 checked: MatchesApplied(Inherent holds n1 and n3, pastLimit = true)
+    * }}}
+    */
+  def withChecked(column: GridColumn, nodes: List[NodeId], cap: Int): MatchesApplied =
+    nodes.foldLeft(MatchesApplied(this, pastLimit = false)) { (applied, node) =>
+      applied.grid.check(column, node, cap) match
+        case Some(to) => applied.copy(grid = to)
+        case None     => applied.copy(pastLimit = true)
     }
 
   /** `nodes` checked under Inherent as boxes a run checked. A node already
@@ -176,8 +187,8 @@ final case class CurveGrid private (
   def requested: Map[GridColumn, (MitigationSelection, Set[NodeId])] =
     checked.map((column, nodes) => column -> (selectionOf(column), nodes))
 
-/** A grid after a query run's matches were applied to it, and whether the
-  * limit refused a match its box. */
+/** A grid after nodes were checked in it, and whether the limit refused a
+  * node its box. */
 final case class MatchesApplied(grid: CurveGrid, pastLimit: Boolean)
 
 object CurveGrid:

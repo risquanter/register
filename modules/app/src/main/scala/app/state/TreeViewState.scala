@@ -10,7 +10,8 @@ import com.risquanter.register.domain.data.{MitigationSelection, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, UserId, WorkspaceKeySecret}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.http.endpoints.WorkspaceTreeEndpoints
-import com.risquanter.register.http.responses.{LECNodeSeries, TreeStructureResponse, TreeSummaryResponse}
+import com.risquanter.register.http.requests.LECCurvesMultiRequest
+import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries, TreeStructureResponse, TreeSummaryResponse}
 
 /** Reactive state for viewing server-persisted risk trees.
   *
@@ -19,10 +20,12 @@ import com.risquanter.register.http.responses.{LECNodeSeries, TreeStructureRespo
   *
   * The card's grid and the LEC spec are delegated to `LECChartState`.
   *
-  * Views receive this as a constructor argument (ADR-019 Pattern 2).
+  * A tree request is built from the event that causes it, and takes the key,
+  * the tree, the branch and the pin sampled with that event: a branch change,
+  * the workspace key appearing, a move of the pin, a tree chosen for the card
+  * from outside, and the two clicks below.
   *
-  * Extends workspace lifecycle/tree endpoint traits to access workspace-scoped Tapir endpoint
-  * definitions for ZJS bridge calls.
+  * Views receive this as a constructor argument (ADR-019 Pattern 2).
   *
   * @param keySignal          Read-only signal providing the active workspace key.
   * @param treeListState      The shared, branch-keyed tree-list owner (one per
@@ -30,15 +33,14 @@ import com.risquanter.register.http.responses.{LECNodeSeries, TreeStructureRespo
   *                           slice and forwards refresh requests, so a
   *                           mutation seen through any view refreshes the one
   *                           list every view reads.
-  * @param userIdAccessor     Returns the current user identity (None in capability-only mode).
   * @param activeBranchSignal This tab's active branch (BranchChoice) — BranchBar.
-  *                           A signal, not just a pull accessor: this class owns the
-  *                           "branch changed, re-fetch the list and whatever tree is
-  *                           selected" reactivity internally (mirrors `LECChartState`'s
-  *                           internal `unsafeWindowOwner` subscription) so every consumer
-  *                           of this state gets current data on a branch switch without
-  *                           having to remember to wire that reload themselves.
+  *                           This class re-reads the list and the selected
+  *                           tree on a branch change, so every consumer of
+  *                           this state gets current data on a branch switch
+  *                           without wiring that reload itself.
   * @param atSignal           The commit the reads are pinned to; `None` is the head.
+  * @param treeChoices        The tree chosen for the card from outside it, for a
+  *                           comparison card: a tree to show, or none.
   * @param userPalette        Palette family for checked nodes, passed through to
   *                           `LECChartState` and read by the card for the tint
   *                           of its boxes. A signal so the family follows this
@@ -50,26 +52,22 @@ import com.risquanter.register.http.responses.{LECNodeSeries, TreeStructureRespo
   *                           function so this state layer doesn't import the
   *                           component that owns the naming; `None` keeps
   *                           legends one-line.
+  * @param sendStructure      Starts one tree read for a workspace, tree, branch and commit, and gives its answer.
+  * @param sendCurves         Starts one curve request, passed through to `LECChartState`.
   */
 final class TreeViewState(
-  keySignal: StrictSignal[Option[WorkspaceKeySecret]],
-  treeListState: TreeListState,
-  userIdAccessor: () => Option[UserId.Authenticated],
+  keySignal:          StrictSignal[Option[WorkspaceKeySecret]],
+  treeListState:      TreeListState,
   activeBranchSignal: StrictSignal[BranchChoice],
-  atSignal: StrictSignal[Option[CommitHash]],
-  val userPalette: Signal[Vector[HexColor]],
-  branchDisplay: Option[BranchChoice => String]
-) extends WorkspaceTreeEndpoints:
-
-  private def branchAccessor(): BranchChoice = activeBranchSignal.now()
-  private def atAccessor(): Option[CommitHash] = atSignal.now()
-
-  // A rewind (pin change) re-reads the selected tree at the new pin and
-  // re-fetches the grid's curves there, WITHOUT clearing the checked boxes — so the
-  // same curves scrub back and forth through history (nodes absent at the pin
-  // drop via the `droppedSelections` notice and return on moving forward).
-  // Distinct from a branch/tree switch, which clears the checked boxes.
-  atSignal.changes.foreach(_ => rewindReload())(using unsafeWindowOwner)
+  atSignal:           StrictSignal[Option[CommitHash]],
+  treeChoices:        EventStream[Option[TreeId]],
+  val userPalette:    Signal[Vector[HexColor]],
+  branchDisplay:      Option[BranchChoice => String],
+  sendStructure:      (WorkspaceKeySecret, TreeId, BranchChoice, Option[CommitHash])
+                        => EventStream[Either[RequestFailure, TreeStructureResponse]],
+  sendCurves:         (WorkspaceKeySecret, TreeId, LECCurvesMultiRequest, BranchChoice, Option[CommitHash])
+                        => EventStream[Either[RequestFailure, LECCurvesResponse]]
+):
 
   // Set by a caller (DesignView) immediately before it reverts the active branch
   // itself (a declined confirm dialog) — suppresses exactly that one echo so the
@@ -77,29 +75,6 @@ final class TreeViewState(
   // just chose to keep. Cleared automatically after being consumed once.
   private val suppressNextReloadVar: Var[Boolean] = Var(false)
   def suppressNextReload(): Unit = suppressNextReloadVar.set(true)
-
-  activeBranchSignal.changes.foreach { branch =>
-    if suppressNextReloadVar.now() then
-      suppressNextReloadVar.set(false)
-    else
-      // ensureLoaded, not refresh: switching back to an already-fetched
-      // branch shows its cached list instantly; only a never-fetched branch
-      // costs a request. Mutations keep the cache honest via
-      // `TreeListState.refresh` (see loadTreeList / TreeBuilderView).
-      treeListState.ensureLoaded(branch)
-      reloadAfterSwitch()
-  }(using unsafeWindowOwner)
-
-  // A workspace key appearing for the first time (bootstrap via Create, or a
-  // returning session's URL key) means this instance's branch needs its first
-  // real fetch — a caller's own onMountCallback-driven `ensureTreeListLoaded()`
-  // (e.g. TreeListView) races the key not existing yet at that mount and
-  // silently no-ops. TreeListState's own key subscription already re-fetches
-  // main; this covers an instance sitting on a scenario branch at that moment.
-  keySignal.changes.collect { case Some(_) => () }.foreach { _ =>
-    treeListState.ensureLoaded(branchAccessor())
-    reloadAfterSwitch()
-  }(using unsafeWindowOwner)
 
   // ── Available trees (summary list) ────────────────────────────
   // This branch's slice of the shared, branch-keyed list — read-only; writes
@@ -114,62 +89,11 @@ final class TreeViewState(
   private val selectedTreeVar: Var[LoadState[RiskTree]] = Var(LoadState.Idle)
 
   /** The structure read as answered: the tree, each mitigation's resolved
-    * scope and the stale overrides. The fetch pipeline writes it. */
+    * scope and the stale overrides. The request pipeline writes it. */
   val structure: StrictSignal[LoadState[TreeStructureResponse]] = structureVar.signal
 
   /** The tree of `structure`. */
   val selectedTree: StrictSignal[LoadState[RiskTree]] = selectedTreeVar.signal
-
-  /** What started a tree request. */
-  private enum LoadOrigin:
-    /** A tree switch, a branch switch, a key appearing: the boxes were cleared. */
-    case Switch
-    /** A move of the history slider: the grid is kept as it is. */
-    case Rewind
-    /** The refresh button: the grid is kept to the nodes the answer holds. */
-    case Refresh
-
-  // Not written directly by `loadTreeStructure`/`deselectTree`: driven from
-  // the EventBus-fed `flatMapSwitch` pipeline below. A newer load or a
-  // deselect drops the subscription to whatever the previous request was
-  // still doing, so a stale response can never land after a newer request
-  // has started, regardless of which round trip finishes first. A request
-  // carries what started it and its answer carries that back, so a
-  // superseded request takes its origin with it.
-  private val treeTrigger =
-    new EventBus[Option[() => EventStream[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]]]
-
-  // A refresh's answer first keeps the card's checked boxes, expanded rows and
-  // selected row to the nodes the reloaded tree holds. Then the tree is
-  // written. Idempotency guard: `Var.set` doesn't dedupe by value, and
-  // consumers of `selectedTree` recompute on every set; only write on a real
-  // change. The tree is written before the structure, so a reader of the
-  // structure finds its tree already current.
-  loadStatePipeline(treeTrigger.events).foreach { loaded =>
-    loaded match
-      case LoadState.Loaded((LoadOrigin.Refresh, response)) =>
-        val ids = response.tree.nodes.map(_.id).toSet
-        chartState.keepTo(ids)
-        expandedNodes.update(_.intersect(ids))
-        selectedNodeId.update(_.filter(ids.contains))
-      case _ => ()
-    val v    = loaded.map((_, response) => response)
-    val tree = v.map(_.tree)
-    if selectedTreeVar.now() != tree then selectedTreeVar.set(tree)
-    if structureVar.now() != v then structureVar.set(v)
-  }(using unsafeWindowOwner)
-
-  // A curve read whose columns name a mitigation waits for the tree, because
-  // the request may name only the mitigations the tree holds. Once the tree is
-  // loaded the grid's curves are read. A tree read that failed fails the
-  // curves with it, so the chart shows that failure and no curve of the tree
-  // read before.
-  structure.changes.foreach {
-    case LoadState.Loaded(_) =>
-      if LECChartState.namesMitigation(chartState.currentRequest) then chartState.reloadCurrentCurves()
-    case LoadState.Failed(failure) => chartState.failCurves(failure)
-    case LoadState.Idle | LoadState.Loading => ()
-  }(using unsafeWindowOwner)
 
   // ── UI state (uses NodeId per ADR-001 §3) ─────────────────────
   val expandedNodes: Var[Set[NodeId]] = Var(Set.empty)
@@ -195,8 +119,149 @@ final class TreeViewState(
 
   // ── Chart state (delegated) ───────────────────────────────────
   val chartState: LECChartState = LECChartState(
-    keySignal, selectedTreeId.signal, selectedTree, userIdAccessor, branchAccessor, atAccessor,
-    userPalette, chartOrigin)
+    keySignal, selectedTreeId.signal, selectedTree, activeBranchSignal, atSignal,
+    userPalette, chartOrigin, sendCurves)
+
+  // ── Tree requests ─────────────────────────────────────────────
+
+  /** What started a tree request. */
+  private enum LoadOrigin:
+    /** A tree switch, a branch switch, a key appearing: the boxes were cleared. */
+    case Switch
+    /** A move of the history slider: the grid is kept as it is. */
+    case Rewind
+    /** The refresh button: the grid is kept to the nodes the answer holds. */
+    case Refresh
+
+  /** What one tree request does: `None` clears the tree, and a request's
+    * stream gives its answer with what started it. */
+  private type TreeTrigger =
+    Option[() => EventStream[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]]
+
+  /** The read of `tree` with the values given, carrying `origin` back with its
+    * answer. `None` sends nothing, because no workspace key is held. */
+  private def readWith(
+    key:    Option[WorkspaceKeySecret],
+    tree:   TreeId,
+    branch: BranchChoice,
+    at:     Option[CommitHash],
+    origin: LoadOrigin
+  ): Option[TreeTrigger] =
+    key.map(k => Some(() => sendStructure(k, tree, branch, at).map(_.map(origin -> _))))
+
+  /** The requests the two clicks send. */
+  private val clickRequests = new EventBus[TreeTrigger]
+
+  /** The selected tree read again on the branch switched to, unless the switch
+    * was suppressed. */
+  private val branchChanged: EventStream[Option[TreeTrigger]] =
+    activeBranchSignal.changes
+      .withCurrentValueOf(suppressNextReloadVar.signal, selectedTreeId.signal, keySignal, atSignal)
+      .map {
+        case (_, true, _, _, _)                 => None
+        case (branch, false, tree, key, at)     => tree.flatMap(readWith(key, _, branch, at, LoadOrigin.Switch))
+      }
+
+  /** The selected tree's first read once a workspace key appears. */
+  private val keyAppeared: EventStream[Option[TreeTrigger]] =
+    keySignal.changes.collect { case Some(key) => key }
+      .withCurrentValueOf(selectedTreeId.signal, activeBranchSignal, atSignal)
+      .map((key, tree, branch, at) => tree.flatMap(readWith(Some(key), _, branch, at, LoadOrigin.Switch)))
+
+  /** The selected tree read again at the pin moved to. */
+  private val pinMoved: EventStream[Option[TreeTrigger]] =
+    atSignal.changes
+      .withCurrentValueOf(keySignal, selectedTreeId.signal, activeBranchSignal)
+      .map((at, key, tree, branch) => tree.flatMap(readWith(key, _, branch, at, LoadOrigin.Rewind)))
+
+  /** A tree chosen from outside: another tree is read, the tree held is kept,
+    * and no tree clears the one held. */
+  private val treeChosen: EventStream[Option[TreeTrigger]] =
+    treeChoices
+      .withCurrentValueOf(selectedTreeId.signal, keySignal, activeBranchSignal, atSignal)
+      .map {
+        case (Some(chosen), held, key, branch, at) if !held.contains(chosen) =>
+          readWith(key, chosen, branch, at, LoadOrigin.Switch)
+        case (None, Some(_), _, _, _) => Some(None)
+        case _                        => None
+      }
+
+  /** A request superseded by a newer one, or by a clear, takes its origin
+    * with it, so a stale answer never lands after a newer request started.
+    * A refresh's answer first keeps the card's checked boxes, expanded rows
+    * and selected row to the nodes the reloaded tree holds. Then the tree is
+    * written, before the structure, so a reader of the structure finds its
+    * tree already current. The sole writer reads each Var it wrote, to skip an
+    * equal write: consumers of `selectedTree` recompute on every set. */
+  loadStatePipeline(
+    EventStream.merge(branchChanged, keyAppeared, pinMoved, treeChosen)
+      .collect { case Some(trigger) => trigger }
+      .mergeWith(clickRequests.events)
+  ).foreach { loaded =>
+    loaded match
+      case LoadState.Loaded((LoadOrigin.Refresh, response)) =>
+        val ids = response.tree.index.nodes.keySet
+        chartState.keepTo(ids)
+        expandedNodes.update(_.intersect(ids))
+        selectedNodeId.update(_.filter(ids.contains))
+      case _ => ()
+    val v    = loaded.map((_, response) => response)
+    val tree = v.map(_.tree)
+    if selectedTreeVar.now() != tree then selectedTreeVar.set(tree)
+    if structureVar.now() != v then structureVar.set(v)
+  }(using unsafeWindowOwner)
+
+  // ── What a switch resets ──────────────────────────────────────
+  // Each cause above that switches the tree or the branch clears the rows'
+  // state and the chart's boxes. These observers write state and send no
+  // request.
+
+  /** Clear the rows' state and the chart's checked boxes, for a switch: the
+    * nodes they name may not be in what is loaded next. */
+  private def resetForSwitch(): Unit =
+    expandedNodes.set(Set.empty)
+    selectedNodeId.set(None)
+    chartState.reset()
+
+  // ensureLoaded, not refresh: switching back to an already-fetched branch
+  // shows its cached list instantly; only a never-fetched branch costs a
+  // request. Mutations keep the cache honest via `TreeListState.refresh`.
+  activeBranchSignal.changes
+    .withCurrentValueOf(suppressNextReloadVar.signal, selectedTreeId.signal)
+    .foreach {
+      case (_, true, _) => suppressNextReloadVar.set(false)
+      case (branch, false, tree) =>
+        treeListState.ensureLoaded(branch)
+        tree.foreach(_ => resetForSwitch())
+    }(using unsafeWindowOwner)
+
+  // A workspace key appearing for the first time (bootstrap via Create, or a
+  // returning session's URL key) means this instance's branch needs its first
+  // real fetch — a caller's own onMountCallback-driven `ensureTreeListLoaded()`
+  // (e.g. TreeListView) races the key not existing yet at that mount and
+  // silently no-ops. TreeListState's own key subscription already re-fetches
+  // main; this covers an instance sitting on a scenario branch at that moment.
+  keySignal.changes.collect { case Some(_) => () }
+    .withCurrentValueOf(activeBranchSignal, selectedTreeId.signal)
+    .foreach { (branch, tree) =>
+      treeListState.ensureLoaded(branch)
+      tree.foreach(_ => resetForSwitch())
+    }(using unsafeWindowOwner)
+
+  // A tree chosen from outside is selected with a switch's resets, and no tree
+  // empties the chart's whole grid with the selection.
+  treeChoices
+    .withCurrentValueOf(selectedTreeId.signal)
+    .foreach {
+      case (Some(chosen), held) if !held.contains(chosen) =>
+        selectedTreeId.set(Some(chosen))
+        resetForSwitch()
+      case (None, Some(_)) =>
+        selectedTreeId.set(None)
+        chartState.reset()
+        chartState.clearGrid()
+      case _ => ()
+    }(using unsafeWindowOwner)
 
   /** The mitigations the user columns name that the tree at this revision
     * does not hold. */
@@ -234,80 +299,34 @@ final class TreeViewState(
 
   /** Force-refresh this branch's tree list (mutation just landed, or the
     * user clicked refresh/retry). Supersedes an in-flight fetch for the
-    * same branch; other branches are untouched. */
+    * same branch; other branches are untouched. The branch is read as it is
+    * when the mutation landed or the user clicked. */
   def loadTreeList(): Unit =
-    treeListState.refresh(branchAccessor())
+    treeListState.refresh(activeBranchSignal.now())
 
   /** Fetch this branch's tree list only if it isn't already loaded or in
-    * flight — the mount-time entry point (TreeListView). */
+    * flight — the mount-time entry point (TreeListView). The branch is read
+    * as it is at the mount. */
   def ensureTreeListLoaded(): Unit =
-    treeListState.ensureLoaded(branchAccessor())
+    treeListState.ensureLoaded(activeBranchSignal.now())
 
-  /** Emit only the structure fetch at the current (branch, pin) — no chart,
-    * expand, or node-selection resets. Shared by `loadTreeStructure` (after
-    * its resets) and `reloadKeepingGrid` (which keeps the grid's checked
-    * boxes). The answer carries `origin` back. */
-  private def emitStructureFetch(id: TreeId, origin: LoadOrigin): Unit =
-    keySignal.now() match
-      case Some(key) =>
-        treeTrigger.emit(Some(() =>
-          getWorkspaceTreeStructureEndpoint((userIdAccessor(), key, id, branchAccessor(), atAccessor()))
-            .toOutcomeEventStream
-            .map(_.map(origin -> _))
-        ))
-      case None => ()
-
-  /** Fetch the full tree structure for the given id, resetting UI + chart
-    * state — the path of a tree switch and a branch switch. The grid's
-    * checked boxes go, because the nodes they name may not be in what is
-    * loaded next, and its columns stay. */
-  def loadTreeStructure(id: TreeId): Unit =
-    expandedNodes.set(Set.empty)
-    selectedNodeId.set(None)
-    chartState.reset()
-    emitStructureFetch(id, LoadOrigin.Switch)
-
-  /** The selected tree read again after its branch changed or the workspace
-    * key appeared, as a switch: the checked boxes go. No-op when no tree is
-    * selected. */
-  private def reloadAfterSwitch(): Unit =
-    selectedTreeId.now().foreach(loadTreeStructure)
-
-  /** Re-read the selected tree and re-fetch the grid's curves, preserving the
-    * grid. Where a column names a mitigation the curves wait for the tree
-    * read, which the structure subscription above reads them for; the tree
-    * still loaded is the one read before. No-op when no tree is selected. */
-  private def reloadKeepingGrid(origin: LoadOrigin): Unit =
-    selectedTreeId.now().foreach(emitStructureFetch(_, origin))
-    if !LECChartState.namesMitigation(chartState.currentRequest) then chartState.reloadCurrentCurves()
-
-  /** Pin change (history slider): the selected tree and its curves at the new
-    * pin. */
-  private def rewindReload(): Unit =
-    reloadKeepingGrid(LoadOrigin.Rewind)
-
-  /** Select a tree by id — sets `selectedTreeId` and triggers structure fetch. */
+  /** Select a tree by id, with a switch's resets, and read it. The key, the
+    * branch and the pin are read as they are at the click. */
   def selectTree(id: TreeId): Unit =
     selectedTreeId.set(Some(id))
-    loadTreeStructure(id)
+    resetForSwitch()
+    readWith(keySignal.now(), id, activeBranchSignal.now(), atSignal.now(), LoadOrigin.Switch)
+      .foreach(clickRequests.emit)
 
   /** Reload the selected tree and its curves, keeping the card's grid on the
-    * nodes the reloaded tree holds. No-op when no tree is selected. */
+    * nodes the reloaded tree holds. Where a column names a mitigation the
+    * curves wait for the tree read. No-op when no tree is selected. The tree,
+    * the key, the branch and the pin are read as they are at the click. */
   def refreshSelectedTree(): Unit =
-    reloadKeepingGrid(LoadOrigin.Refresh)
-
-  /** Clear the tree selection entirely — id, loaded structure, and chart
-    * state with its whole grid, which must be cleared together. No-op when
-    * no tree is selected. */
-  def deselectTree(): Unit =
-    selectedTreeId.now() match
-      case Some(_) =>
-        selectedTreeId.set(None)
-        // Resolves the pipeline to Idle and supersedes any in-flight load.
-        treeTrigger.emit(None)
-        chartState.reset()
-        chartState.clearGrid()
-      case None => ()
+    selectedTreeId.now()
+      .flatMap(readWith(keySignal.now(), _, activeBranchSignal.now(), atSignal.now(), LoadOrigin.Refresh))
+      .foreach(clickRequests.emit)
+    chartState.refreshCurves()
 
   def toggleExpanded(nodeId: NodeId): Unit =
     expandedNodes.update { nodes =>
@@ -317,14 +336,20 @@ final class TreeViewState(
   def selectNode(nodeId: NodeId): Unit =
     selectedNodeId.set(Some(nodeId))
 
-  /** Expand the tree to reveal all given nodes.
+  /** Expand `tree` to reveal all given nodes.
     *
     * For each node, adds its entire ancestor path to `expandedNodes`.
     * Additive — preserves existing expand/collapse state.
     */
-  def expandToRevealNodes(nodeIds: Set[NodeId]): Unit =
-    selectedTree.now() match
-      case LoadState.Loaded(tree) =>
-        val ancestors = nodeIds.flatMap(tree.index.ancestorPath)
-        expandedNodes.update(_ ++ ancestors)
-      case _ => ()
+  def expandToRevealNodes(tree: RiskTree, nodeIds: Set[NodeId]): Unit =
+    expandedNodes.update(_ ++ nodeIds.flatMap(tree.index.ancestorPath))
+
+object TreeViewState extends WorkspaceTreeEndpoints:
+  /** The send the app uses: the workspace tree endpoint, called as the user
+    * `userIdAccessor` returns when the send starts. */
+  def overHttp(
+    userIdAccessor: () => Option[UserId.Authenticated]
+  ): (WorkspaceKeySecret, TreeId, BranchChoice, Option[CommitHash])
+       => EventStream[Either[RequestFailure, TreeStructureResponse]] =
+    (key, tree, branch, at) =>
+      getWorkspaceTreeStructureEndpoint((userIdAccessor(), key, tree, branch, at)).toOutcomeEventStream

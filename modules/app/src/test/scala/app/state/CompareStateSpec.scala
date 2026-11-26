@@ -36,6 +36,20 @@ object CompareStateSpec extends ZIOSpecDefault:
       )
     },
 
+    test("treeChoices emits the slot's tree when the tab's tree or the target changes, and none once nothing is chosen") {
+      val owner  = new ManualOwner
+      val slot   = new CompareSlotState(PaletteData.Purple)
+      val active = Var(Option(tid))
+      var chosen = List.empty[Option[TreeId]]
+      slot.treeChoices(active.signal).foreach(t => chosen = chosen :+ t)(using owner)
+      slot.target.set(CompareTarget.Target(coord(BranchChoice.Main, None)))
+      active.set(Some(tid2))
+      slot.target.set(CompareTarget.Target(coord(BranchChoice.Main, Some(tid))))
+      slot.target.set(CompareTarget.NotChosen)
+      owner.killSubscriptions()
+      assertTrue(chosen == List(Some(tid), Some(tid2), Some(tid), None))
+    },
+
     test("effectiveTree yields the active tree when unpinned, the override when pinned") {
       assertTrue(
         coord(BranchChoice.Main, None).effectiveTree(Some(tid)).contains(tid),

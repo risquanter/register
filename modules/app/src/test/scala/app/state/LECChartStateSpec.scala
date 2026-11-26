@@ -38,17 +38,52 @@ object LECChartStateSpec extends ZIOSpecDefault:
   private def curve(id: NodeId, averageAnnualLoss: Double): LECNodeCurve =
     LECNodeCurve(id, SafeName.fromString("Node").toOption.get, Vector.empty, Map.empty, averageAnnualLoss, noLoss)
 
-  private def newState: LECChartState =
+  /** A state with no workspace and no tree, on `tree`, which sends nothing. */
+  private def newState(tree: StrictSignal[LoadState[RiskTree]]): LECChartState =
     new LECChartState(
       keySignal      = Val(Option.empty[WorkspaceKeySecret]),
       selectedTreeId = Val(Option.empty[TreeId]),
-      selectedTree   = Val[LoadState[RiskTree]](LoadState.Idle),
-      userIdAccessor = () => None,
-      branchAccessor = () => BranchChoice.Main,
-      atAccessor     = () => Option.empty[CommitHash],
+      selectedTree   = tree,
+      branchSignal   = Val(BranchChoice.Main),
+      atSignal       = Val(Option.empty[CommitHash]),
       userPalette    = Val(PaletteData.Aqua),
-      origin         = Val(None)
+      origin         = Val(None),
+      sendCurves     = (_, _, _, _, _) => EventStream.empty
     )
+
+  private def newState: LECChartState = newState(Val[LoadState[RiskTree]](LoadState.Idle))
+
+  /** One curve request the state sent. */
+  private final case class Sent(
+    key: WorkspaceKeySecret, treeId: TreeId, request: LECCurvesMultiRequest, branch: BranchChoice, at: Option[CommitHash])
+
+  private val key     = WorkspaceKeySecret.fromString("abcdefghijklmnopqrstuv").toOption.get
+  private val earlier = CommitHash.fromString("a" * 40).toOption.get
+
+  /** A state on `treeHoldingM` in workspace `key`, whose sends are recorded in
+    * `sent`. `tree` is the tree read's state and `at` the pin. */
+  private def sendingState(
+    tree: Var[LoadState[RiskTree]],
+    at:   Var[Option[CommitHash]],
+    sent: Var[List[Sent]]
+  ): LECChartState =
+    new LECChartState(
+      keySignal      = Val(Option(key)),
+      selectedTreeId = Val(Option(treeHoldingM.id)),
+      selectedTree   = tree.signal,
+      branchSignal   = Val(BranchChoice.Main),
+      atSignal       = at.signal,
+      userPalette    = Val(PaletteData.Aqua),
+      origin         = Val(None),
+      sendCurves     = (k, t, r, b, a) => { sent.update(_ :+ Sent(k, t, r, b, a)); EventStream.empty }
+    )
+
+  /** The request the grid asking for `wanted` makes against `treeHoldingM`. */
+  private def requestOf(wanted: Map[GridColumn, (MitigationSelection, Set[NodeId])]): LECCurvesMultiRequest =
+    LECChartState.requestFor(wanted, held = Some(Set(mitigation))).get.toOption.get
+
+  private val inherentN1 = Map[GridColumn, (MitigationSelection, Set[NodeId])](
+    GridColumn.Inherent -> (MitigationSelection.Inherent, Set(n1)))
 
   private val mitigation = MitigationId(n2.toSafeId)
   private val other      = MitigationId(n1.toSafeId)
@@ -163,10 +198,10 @@ object LECChartStateSpec extends ZIOSpecDefault:
     test("applyMatches checks a run's matches, and with Pin curves on changes no box") {
       val state = newState
       state.setChecked(GridColumn.Inherent, n1, on = true)
-      state.applyMatches(List(n2), state.grid.now())
+      state.applyMatches(List(n2), state.grid.now(), state.curvesPinned.now())
       val applied = state.grid.now()
       state.setCurvesPinned(true)
-      state.applyMatches(List(n3), state.grid.now())
+      state.applyMatches(List(n3), state.grid.now(), state.curvesPinned.now())
       assertTrue(
         applied.checkedNodes == Set(n1, n2),
         applied.checkedByRun == Set(n2),
@@ -180,10 +215,10 @@ object LECChartStateSpec extends ZIOSpecDefault:
       var refusals = 0
       state.selectionCapReached.foreach(_ => refusals += 1)(using owner)
       val tooMany = (1 to LECChartState.MaxCheckedNodes + 1).map(node).toList
-      state.applyMatches(tooMany, state.grid.now())
+      state.applyMatches(tooMany, state.grid.now(), state.curvesPinned.now())
       val afterRun = refusals
       state.setCurvesPinned(true)
-      state.applyMatches(tooMany, state.grid.now())
+      state.applyMatches(tooMany, state.grid.now(), state.curvesPinned.now())
       owner.killSubscriptions()
       assertTrue(
         state.grid.now().checkedNodes.size == LECChartState.MaxCheckedNodes,
@@ -211,12 +246,12 @@ object LECChartStateSpec extends ZIOSpecDefault:
       state.setChecked(GridColumn.Inherent, n1, on = true)
       state.setChecked(GridColumn.Inherent, n3, on = true)
       state.satisfyingNodeIds.set(Set(n1, n2))
-      state.applyMatches(List(n1, n2), state.grid.now())
+      state.applyMatches(List(n1, n2), state.grid.now(), state.curvesPinned.now())
       val afterRun = colours
       // The matches move while Pin curves holds the boxes: n2 keeps the run's colour.
       state.setCurvesPinned(true)
       state.satisfyingNodeIds.set(Set(n3))
-      state.applyMatches(List(n3), state.grid.now())
+      state.applyMatches(List(n3), state.grid.now(), state.curvesPinned.now())
       val afterPinnedRun = colours
       owner.killSubscriptions()
       assertTrue(
@@ -248,7 +283,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       state.addColumn()
       state.setChecked(columnA, n1, on = true)
       state.setChecked(GridColumn.Inherent, n2, on = true)
-      state.applyMatches(List(n3), state.grid.now())
+      state.applyMatches(List(n3), state.grid.now(), state.curvesPinned.now())
       state.keepTo(Set(n2))
       val kept = state.grid.now()
       assertTrue(
@@ -378,19 +413,10 @@ object LECChartStateSpec extends ZIOSpecDefault:
       assertTrue(after == CurveGrid.empty)
     },
 
-    test("a failed tree read keeps the mitigations of the tree last loaded for the curves drawn") {
+    test("a tree read in flight keeps the mitigations of the tree last loaded for the curves drawn") {
       val owner = new ManualOwner
       val tree  = Var[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM))
-      val state = new LECChartState(
-        keySignal      = Val(Option.empty[WorkspaceKeySecret]),
-        selectedTreeId = Val(Option.empty[TreeId]),
-        selectedTree   = tree.signal,
-        userIdAccessor = () => None,
-        branchAccessor = () => BranchChoice.Main,
-        atAccessor     = () => Option.empty[CommitHash],
-        userPalette    = Val(PaletteData.Aqua),
-        origin         = Val(None)
-      )
+      val state = newState(tree.signal)
       state.addColumn()
       state.editSelection(UserColumn.A, _ => Validation.succeed(selectingM))
       state.setChecked(GridColumn.Inherent, n1, on = true)
@@ -398,29 +424,103 @@ object LECChartStateSpec extends ZIOSpecDefault:
       state.curveCache.set(LoadState.Loaded(held))
       var drawn: LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] = LoadState.Idle
       state.drawnCurves.foreach(drawn = _)(using owner)
-      val beforeFailure = drawn
-      tree.set(LoadState.Failed(LocalProblem.NoActiveWorkspace))
-      val afterFailure = drawn
+      val beforeTheRead = drawn
+      tree.set(LoadState.Loading)
+      val duringTheRead = drawn
       owner.killSubscriptions()
       val expected: LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] =
         LoadState.Loaded(Map(n1 -> List(GridColumn.Inherent -> inherentAtN1, columnA -> mitigatedAtN1)))
-      assertTrue(beforeFailure == expected, afterFailure == expected)
+      assertTrue(beforeTheRead == expected, duringTheRead == expected)
     },
 
-    test("failing the curves settles them as that failure, in place of the curves held") {
+    test("a tree read that failed settles the curves as that failure, in place of the curves held") {
       val owner = new ManualOwner
-      val state = newState
+      val tree  = Var[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM))
+      val state = newState(tree.signal)
       state.setChecked(GridColumn.Inherent, n1, on = true)
       state.curveCache.set(LoadState.Loaded(held))
       var drawn: LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] = LoadState.Idle
       state.drawnCurves.foreach(drawn = _)(using owner)
       val before = drawn
-      state.failCurves(LocalProblem.NoActiveWorkspace)
+      tree.set(LoadState.Failed(LocalProblem.NoActiveWorkspace))
       val after = drawn
       owner.killSubscriptions()
       assertTrue(
         before == LoadState.Loaded(Map(n1 -> List(GridColumn.Inherent -> inherentAtN1))),
         after == LoadState.Failed(LocalProblem.NoActiveWorkspace)
+      )
+    },
+
+    test("a change of what the grid asks for is sent once it has held, with the key, tree, branch and pin") {
+      val sent  = Var(List.empty[Sent])
+      val state = sendingState(Var(LoadState.Loaded(treeHoldingM)), Var(Option(earlier)), sent)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      val beforeTheWait = sent.now()
+      for _ <- Live.live(zio.ZIO.sleep(zio.Duration.fromMillis(LECChartState.FetchDebounceMillis * 3L)))
+      yield assertTrue(
+        beforeTheWait.isEmpty,
+        sent.now() == List(Sent(key, treeHoldingM.id, requestOf(inherentN1), BranchChoice.Main, Some(earlier)))
+      )
+    },
+
+    test("a move of the pin sends the grid's request at the pin moved to") {
+      val sent  = Var(List.empty[Sent])
+      val at    = Var(Option.empty[CommitHash])
+      val state = sendingState(Var(LoadState.Loaded(treeHoldingM)), at, sent)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      at.set(Some(earlier))
+      assertTrue(sent.now() == List(Sent(key, treeHoldingM.id, requestOf(inherentN1), BranchChoice.Main, Some(earlier))))
+    },
+
+    test("a move of the pin while a column names a mitigation waits for the tree read, and the read's tree is sent with") {
+      val sent  = Var(List.empty[Sent])
+      val tree  = Var[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM))
+      val at    = Var(Option.empty[CommitHash])
+      val state = sendingState(tree, at, sent)
+      state.addColumn()
+      state.editSelection(UserColumn.A, _ => Validation.succeed(selectingM))
+      state.setChecked(columnA, n1, on = true)
+      at.set(Some(earlier))
+      val afterTheMove = sent.now()
+      tree.set(LoadState.Loading)
+      tree.set(LoadState.Loaded(treeHoldingM))
+      assertTrue(
+        afterTheMove.isEmpty,
+        sent.now() == List(Sent(key, treeHoldingM.id, requestOf(Map(columnA -> (selectingM, Set(n1)))), BranchChoice.Main, Some(earlier)))
+      )
+    },
+
+    test("refreshCurves sends the grid's request at the click, and waits for the tree read while a column names a mitigation") {
+      val sent  = Var(List.empty[Sent])
+      val state = sendingState(Var(LoadState.Loaded(treeHoldingM)), Var(Option(earlier)), sent)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      state.refreshCurves()
+      val inherentOnly = sent.now()
+      state.addColumn()
+      state.editSelection(UserColumn.A, _ => Validation.succeed(selectingM))
+      state.setChecked(columnA, n1, on = true)
+      state.refreshCurves()
+      assertTrue(
+        inherentOnly == List(Sent(key, treeHoldingM.id, requestOf(inherentN1), BranchChoice.Main, Some(earlier))),
+        sent.now() == inherentOnly
+      )
+    },
+
+    test("checkAll checks the nodes, and the limit notice follows the grid it is given") {
+      val owner = new ManualOwner
+      val state = newState
+      var refusals = 0
+      state.selectionCapReached.foreach(_ => refusals += 1)(using owner)
+      val tooMany = (1 to LECChartState.MaxCheckedNodes + 1).map(node).toList
+      state.checkAll(GridColumn.Inherent, tooMany, CurveGrid.empty)
+      val checkedCount = state.grid.now().checkedNodes.size
+      state.clearGrid()
+      state.checkAll(GridColumn.Inherent, List(n1), CurveGrid.empty)
+      owner.killSubscriptions()
+      assertTrue(
+        checkedCount == LECChartState.MaxCheckedNodes,
+        state.grid.now().checkedByRun.isEmpty,
+        refusals == 1
       )
     },
 

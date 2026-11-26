@@ -137,6 +137,20 @@ final class CompareSlotState(val defaultPalette: Vector[HexColor]):
     case CompareTarget.NotChosen => None
   }.distinct
 
+  /** The tree the slot's card shows, each time the tab's tree or the slot's
+    * target changes: its override, or the tab's tree, or none while nothing is
+    * chosen.
+    *
+    * {{{
+    * // the tab shows t1; the slot is chosen on main with no override
+    * treeChoices(activeTree)   // emits Some(t1); after removing the row, None
+    * }}}
+    */
+  def treeChoices(activeTree: Signal[Option[TreeId]]): EventStream[Option[TreeId]] =
+    activeTree.combineWith(target.signal).changes.map { (active, chosen) =>
+      chosen.toCoordinate.flatMap(_.effectiveTree(active))
+    }
+
   /** Set the slot's rewind pin into its coordinate (no-op while nothing is
     * chosen — there is no tree to rewind). */
   def setAt(at: Option[CommitHash]): Unit =

@@ -86,3 +86,4 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/views/QueryResultCard.scala
 - modules/app/src/main/scala/app/views/DesignView.scala
 - modules/app/src/main/scala/app/components/FormInputs.scala
+- modules/app/src/test/scala/app/state/TreeViewStateSpec.scala

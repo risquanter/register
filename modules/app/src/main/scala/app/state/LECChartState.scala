@@ -7,7 +7,7 @@ import zio.prelude.Validation
 
 import app.chart.{ColorAssigner, GridColumn, LECSpecBuilder, UserColumn}
 import app.core.ZJS.*
-import app.core.{LocalProblem, ViewFailure}
+import app.core.{LocalProblem, RequestFailure, ViewFailure}
 import com.risquanter.register.domain.data.{RiskTree, LECNodeCurve, MitigationSelection}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, UserId, WorkspaceKeySecret}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
@@ -27,35 +27,35 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries}
   * the columns holding a checked box. The Vega-Lite spec is built client-side from
   * the curves of the columns not hidden.
   *
-  * The fetch is driven from `AnalyzeView`, which calls `reloadCurrentCurves`
-  * when `requested` changes.
-  *
-  * Extends `WorkspaceAnalysisEndpoints` to access workspace-scoped Tapir endpoint
-  * definitions for ZJS bridge calls.
+  * A curve request is built from the event that causes it, and takes the key,
+  * the tree, the branch and the pin sampled with that event: a change of what
+  * the grid asks for, a tree read settling, a move of the pin, and the
+  * refresh button.
   *
   * @param keySignal      Read-only signal providing the active workspace key.
   * @param selectedTreeId Signal for the currently selected tree ID.
   * @param selectedTree   Signal for the currently loaded tree structure.
-  * @param userIdAccessor Returns the current user identity (None in capability-only mode).
-  * @param branchAccessor Returns this tab's active branch (BranchChoice) — BranchBar.
-  * @param atAccessor     Returns the commit the reads are pinned to; `None` is the head.
+  * @param branchSignal   The card's branch.
+  * @param atSignal       The commit the reads are pinned to; `None` is the head.
   * @param userPalette    Palette family for checked nodes. A signal: the family
   *                       follows this slot's own palette
   *                       (`CompareSlotState.palette` / `CompareState
   *                       .baselinePalette`), so the tree highlights and curve
   *                       colours match the slot's family in the Overlay chart.
   * @param origin         Second legend line of every series ("branch · tree").
+  * @param sendCurves     Starts one curve request for a workspace, tree, request, branch and commit, and gives its answer.
   */
 final class LECChartState(
-  keySignal: StrictSignal[Option[WorkspaceKeySecret]],
+  keySignal:      StrictSignal[Option[WorkspaceKeySecret]],
   selectedTreeId: StrictSignal[Option[TreeId]],
-  selectedTree: StrictSignal[LoadState[RiskTree]],
-  userIdAccessor: () => Option[UserId.Authenticated],
-  branchAccessor: () => BranchChoice,
-  atAccessor: () => Option[CommitHash],
-  userPalette: Signal[Vector[HexColor]],
-  origin: Signal[Option[String]]
-) extends WorkspaceAnalysisEndpoints:
+  selectedTree:   StrictSignal[LoadState[RiskTree]],
+  branchSignal:   StrictSignal[BranchChoice],
+  atSignal:       StrictSignal[Option[CommitHash]],
+  userPalette:    Signal[Vector[HexColor]],
+  origin:         Signal[Option[String]],
+  sendCurves:     (WorkspaceKeySecret, TreeId, LECCurvesMultiRequest, BranchChoice, Option[CommitHash])
+                    => EventStream[Either[RequestFailure, LECCurvesResponse]]
+):
 
   // ── Grid state ────────────────────────────────────────────────
   private val gridVar: Var[CurveGrid] = Var(CurveGrid.empty)
@@ -77,36 +77,12 @@ final class LECChartState(
     * Keyed by the selection each valuation repeats and by `NodeId`, matching
     * the domain types end-to-end (ADR-001 §3).
     *
-    * Written only by the trigger pipeline below — `reloadCurrentCurves`/
-    * `clearCurves`/`reset` emit triggers instead of setting this Var, so a new
-    * request or a reset supersedes whatever the previous request was still
-    * doing and a stale response can never overwrite a newer one. Same
-    * mechanism as `ChangedNodesState.diffResult` and `TreeListState`.
+    * Written only by the request pipeline below, so a new request or a reset
+    * supersedes whatever the previous request was still doing and a stale
+    * response can never overwrite a newer one. Same mechanism as
+    * `ChangedNodesState.diffResult` and `TreeListState`.
     */
   val curveCache: Var[LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]] = Var(LoadState.Idle)
-
-  // The failure side is a `ViewFailure`, because a request this state refuses
-  // to send settles the cache the same way a request the server refused does.
-  private val curvesTrigger =
-    new EventBus[Option[() => EventStream[Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]]]]
-
-  // Write-guarded: callers fire on signal emissions, not only on real
-  // transitions, and Var.set emits even when the value is unchanged — an
-  // unguarded write would rebuild the chart spec for a no-op.
-  requestPipeline[
-    Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]],
-    LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]
-  ](
-    curvesTrigger.events,
-    idle    = LoadState.Idle,
-    loading = LoadState.Loading,
-    settle  = {
-      case Right(curves) => LoadState.Loaded(curves)
-      case Left(failure) => LoadState.Failed(failure)
-    }
-  ).foreach { v =>
-    if curveCache.now() != v then curveCache.set(v)
-  }(using unsafeWindowOwner)
 
   /** Manual colour overrides per node (mutated via `setColorOverride`/`clearColorOverride`). */
   private val colorOverrides: Var[Map[NodeId, HexColor]] = Var(Map.empty)
@@ -163,7 +139,7 @@ final class LECChartState(
       .combineWith(grid, colorOverrides.signal, previewOverride.signal, userPalette)
       .map { (matches, grid, overrides, preview, palette) =>
         val base = ColorAssigner.assign(
-          LECChartState.queryColoured(matches, grid), grid.handChecked, overrides, aquaPalette = palette)
+          LECChartState.queryColoured(matches, grid), grid.handOnly.checkedNodes, overrides, aquaPalette = palette)
         preview match
           case Some((nid, hex)) if base.contains(nid) => base.updated(nid, hex)
           case _                                      => base
@@ -174,9 +150,90 @@ final class LECChartState(
   val requested: Signal[Map[GridColumn, (MitigationSelection, Set[NodeId])]] =
     grid.map(_.requested).distinct
 
-  /** The mitigations of the tree last loaded. Kept while no tree is loaded —
-    * a reload in flight, a failed read — because the curves held were asked
-    * with them. */
+  // ── Curve requests ────────────────────────────────────────────
+
+  /** The requests the refresh button and the resets send. */
+  private val clickRequests = new EventBus[LECChartState.CurvesTrigger]
+
+  /** The request for the grid's request `asked`, read with the values given.
+    * Nothing asked for clears the cache. A request this state cannot build
+    * settles the cache as a failed form, with the refusals it was built with.
+    * `None` sends nothing: no workspace or tree is selected, or a selection
+    * names a mitigation and the tree is not loaded to check it against. */
+  private def requestWith(
+    asked:  Map[GridColumn, (MitigationSelection, Set[NodeId])],
+    key:    Option[WorkspaceKeySecret],
+    treeId: Option[TreeId],
+    tree:   LoadState[RiskTree],
+    branch: BranchChoice,
+    at:     Option[CommitHash]
+  ): Option[LECChartState.CurvesTrigger] =
+    (key, treeId) match
+      case _ if asked.isEmpty => Some(None)
+      case (Some(k), Some(id)) =>
+        LECChartState.requestFor(asked, LECChartState.heldBy(tree)).map { built =>
+          Some(() =>
+            built match
+              case Left(problem)   => EventStream.fromValue(Left(problem), emitOnce = true)
+              case Right(request)  => sendCurves(k, id, request, branch, at).map(_.map(LECChartState.curvesBySelection))
+          )
+        }
+      case _ => None
+
+  /** A change of what the grid asks for, once it has held for
+    * `FetchDebounceMillis`. */
+  private val askedChanged: EventStream[LECChartState.CurvesTrigger] =
+    requested.changes.debounce(LECChartState.FetchDebounceMillis)
+      .withCurrentValueOf(keySignal, selectedTreeId, selectedTree, branchSignal, atSignal)
+      .map((asked, key, treeId, tree, branch, at) => requestWith(asked, key, treeId, tree, branch, at))
+      .collect { case Some(trigger) => trigger }
+
+  /** A tree read settling. A column naming a mitigation waits for the tree,
+    * because the request may name only the mitigations the tree holds. A tree
+    * read that failed fails the curves with it, so the chart shows that
+    * failure and no curve of the tree read before. */
+  private val treeSettled: EventStream[LECChartState.CurvesTrigger] =
+    selectedTree.changes
+      .withCurrentValueOf(requested, keySignal, selectedTreeId, branchSignal, atSignal)
+      .map {
+        case (tree @ LoadState.Loaded(_), asked, key, treeId, branch, at) if LECChartState.namesMitigation(asked) =>
+          requestWith(asked, key, treeId, tree, branch, at)
+        case (LoadState.Failed(failure), _, _, _, _, _) =>
+          Some(Some(() => EventStream.fromValue(Left(failure), emitOnce = true)))
+        case _ => None
+      }
+      .collect { case Some(trigger) => trigger }
+
+  /** A move of the pin, which keeps the grid. A column naming a mitigation
+    * waits for the tree read at the new pin. */
+  private val pinMoved: EventStream[LECChartState.CurvesTrigger] =
+    atSignal.changes
+      .withCurrentValueOf(requested, keySignal, selectedTreeId, selectedTree, branchSignal)
+      .map { (at, asked, key, treeId, tree, branch) =>
+        if LECChartState.namesMitigation(asked) then None else requestWith(asked, key, treeId, tree, branch, at)
+      }
+      .collect { case Some(trigger) => trigger }
+
+  // The sole writer reads the cache it wrote, to skip an equal write: Var.set
+  // emits even when the value is unchanged, and an unguarded write would
+  // rebuild the chart spec for a no-op.
+  requestPipeline[
+    Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]],
+    LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]
+  ](
+    EventStream.merge(askedChanged, treeSettled, pinMoved, clickRequests.events),
+    idle    = LoadState.Idle,
+    loading = LoadState.Loading,
+    settle  = {
+      case Right(curves) => LoadState.Loaded(curves)
+      case Left(failure) => LoadState.Failed(failure)
+    }
+  ).foreach { v =>
+    if curveCache.now() != v then curveCache.set(v)
+  }(using unsafeWindowOwner)
+
+  /** The mitigations of the tree last loaded. Kept while a reload is in
+    * flight, because the curves held were asked with them. */
   private val lastHeld: Signal[Set[MitigationId]] =
     selectedTree.scanLeft(LECChartState.heldBy(_).getOrElse(Set.empty)) { (previous, tree) =>
       LECChartState.heldBy(tree).getOrElse(previous)
@@ -300,24 +357,22 @@ final class LECChartState(
     curvesPinnedVar.set(on)
 
   /** Apply a run's matches, in the answer's order, unless curves are pinned.
-    * `before` is the grid sampled with the answer, and decides the limit
-    * notice. */
-  def applyMatches(matches: List[NodeId], before: CurveGrid): Unit =
+    * `before` and `pinned` are the grid and Pin curves sampled with the
+    * answer, and `before` decides the limit notice. */
+  def applyMatches(matches: List[NodeId], before: CurveGrid, pinned: Boolean): Unit =
     val cap = LECChartState.MaxCheckedNodes
-    // Pin curves as it is when the answer is applied. It is written by the
-    // user's click, by a switch and by Mirror turning on, each of which comes
-    // before the answer of the run that follows it.
-    curvesPinnedVar.now() match
+    pinned match
       case true  => ()
       case false =>
         change(_.withMatches(matches, cap).grid)
         if before.withMatches(matches, cap).pastLimit then capReachedBus.emit(())
 
-  /** Settle the curves as failed with `failure`, superseding an in-flight
-    * fetch. For a tree read that failed: the curves held belong to the tree
-    * read before it. */
-  def failCurves(failure: ViewFailure): Unit =
-    curvesTrigger.emit(Some(() => EventStream.fromValue(Left(failure), emitOnce = true)))
+  /** Check `nodes` under `column`, each refused past the limit. `before` is the
+    * grid sampled with the event, and decides the limit notice. */
+  def checkAll(column: GridColumn, nodes: List[NodeId], before: CurveGrid): Unit =
+    val cap = LECChartState.MaxCheckedNodes
+    change(_.withChecked(column, nodes, cap).grid)
+    if before.withChecked(column, nodes, cap).pastLimit then capReachedBus.emit(())
 
   // ── Actions ───────────────────────────────────────────────────
 
@@ -357,45 +412,51 @@ final class LECChartState(
 
   /** Reset the curve cache to Idle, superseding an in-flight fetch. */
   def clearCurves(): Unit =
-    curvesTrigger.emit(None)
+    clickRequests.emit(None)
 
-  /** What the grid asks for now. */
-  private[state] def currentRequest: Map[GridColumn, (MitigationSelection, Set[NodeId])] =
-    gridVar.now().requested
+  /** Fetch the grid's curves again at the pin, for the refresh button. Where
+    * a column names a mitigation the curves wait for the tree read. The grid,
+    * the key, the tree, the branch and the pin are read as they are at the
+    * click. */
+  def refreshCurves(): Unit =
+    val asked = gridVar.now().requested
+    if !LECChartState.namesMitigation(asked) then
+      requestWith(asked, keySignal.now(), selectedTreeId.now(), selectedTree.now(), branchSignal.now(), atSignal.now())
+        .foreach(clickRequests.emit)
 
-  /** Fetch the curves the grid asks for, at the current pin. Nothing asked
-    * for clears the cache. Nodes absent at the pin come back missing and
-    * surface via `droppedSelections`.
-    *
-    * A user column's selection is sent without the mitigations the loaded
-    * tree does not hold, because the server refuses a request naming one the
-    * tree lacks. A request this state cannot build settles the cache as a
-    * failed form, with the refusals it was built with. While the tree is not
-    * loaded a selection naming a mitigation cannot be checked against it, and
-    * nothing is fetched: the owner calls this again once the tree arrives.
-    */
-  def reloadCurrentCurves(): Unit =
-    (currentRequest, keySignal.now(), selectedTreeId.now()) match
-      case (asked, _, _) if asked.isEmpty => clearCurves()
-      case (asked, Some(key), Some(treeId)) =>
-        LECChartState.requestFor(asked, LECChartState.heldBy(selectedTree.now())) match
-          case None => ()
-          case Some(Left(problem)) =>
-            curvesTrigger.emit(Some(() => EventStream.fromValue(Left(problem), emitOnce = true)))
-          case Some(Right(request)) =>
-            curvesTrigger.emit(Some(() =>
-              getWorkspaceLECCurvesMultiEndpoint(
-                // omitAbsent = true: a rewound read must drop nodes that don't exist
-                // at the pinned commit (surfaced via droppedSelections) rather
-                // than fail the whole chart.
-                (userIdAccessor(), key, treeId, false, request, branchAccessor(), atAccessor(), true)
-              ).map(LECChartState.curvesBySelection).toOutcomeEventStream
-            ))
-      case _ => () // No workspace or tree selected — nothing to do
-
-object LECChartState:
+object LECChartState extends WorkspaceAnalysisEndpoints:
   /** The most nodes a card may hold a checked box for, chosen by this project. */
   val MaxCheckedNodes: Int = 13
+
+  /** How long a curve request waits for further changes of what the grid asks
+    * for, in milliseconds. Chosen by this project. The Analyze view's diff
+    * and history fetches wait as long, so a card's curves and its diff are
+    * requested for the same state. */
+  val FetchDebounceMillis: Int = 100
+
+  /** What one curve request does: `None` clears the cache, and a request's
+    * stream gives its curves or why they are refused. */
+  private type CurvesTrigger =
+    Option[() => EventStream[Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]]]
+
+  /** The curve request's flags: the card draws no provenance, and a rewound
+    * read drops the nodes that do not exist at the pinned commit rather than
+    * failing the whole chart. */
+  private val IncludeProvenance: Boolean = false
+  private val OmitAbsent: Boolean        = true
+
+  /** The send the app uses: the workspace curve endpoint, called as the user
+    * `userIdAccessor` returns when the send starts. A node absent at the
+    * pinned commit is left out of the answer, and is reported by
+    * `droppedSelections`. */
+  def overHttp(
+    userIdAccessor: () => Option[UserId.Authenticated]
+  ): (WorkspaceKeySecret, TreeId, LECCurvesMultiRequest, BranchChoice, Option[CommitHash])
+       => EventStream[Either[RequestFailure, LECCurvesResponse]] =
+    (key, treeId, request, branch, at) =>
+      getWorkspaceLECCurvesMultiEndpoint(
+        (userIdAccessor(), key, treeId, IncludeProvenance, request, branch, at, OmitAbsent)
+      ).toOutcomeEventStream
 
   /** The nodes coloured as the query's: the matches holding a checked box, and
     * every node whose box a run checked. The second set differs from the first
