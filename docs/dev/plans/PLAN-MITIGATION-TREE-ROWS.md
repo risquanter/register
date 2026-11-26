@@ -1785,6 +1785,9 @@ in the answer's order. `withRunBoxes` restores a set the card already holds, so
 it neither replaces nor limits. `handOnly` reuses the rule `handChecked`
 states, as a grid rather than a node set.
 
+Part D removes `handChecked`. Its one caller, `nodeColorMap`, reads
+`grid.handOnly.checkedNodes` instead (Part D, "Duplicates removed in this part").
+
 `uncheck(GridColumn.Inherent, node)` removes `node` from `checkedByRun`.
 `withNoneChecked` empties it. `restrictedTo` keeps it to the given nodes.
 `following` takes the source's. `withInherentChecked` is removed, because
@@ -1814,6 +1817,9 @@ def setCurvesPinned(on: Boolean): Unit
   * notice. */
 def applyMatches(matches: List[NodeId], before: CurveGrid): Unit
 ```
+
+Part D gives `applyMatches` a third parameter, the sampled Pin curves. Its
+signature is in Part D's signatures.
 
 **`AnalyzeQueryState`**, in `modules/app/src/main/scala/app/state/AnalyzeQueryState.scala`.
 Its branch and its version are sampled with the trigger (MTR-D-22), so a run
@@ -1935,6 +1941,8 @@ branch and version, and the baseline's over `analyzeCompareState.baselineAt.sign
   the slot's tree view at its effective tree calls
   `slot.state.pendingSeed.update(_.afterSwitch)` beside its `selectTree(tid)`.
   A second one does the same on `slot.state.branchSignal.changes`.
+  Part D chooses the slot's tree through `treeChoices`, so the first observer
+  calls `afterSwitch` on `slot.treeViewState.selectedTreeId.signal.changes`.
 - The baseline's pickers are blocked while it is pinned (MTR-D-21). One signal
   carries the reason:
 
@@ -2052,6 +2060,10 @@ private def emitStructureFetch(id: TreeId, origin: LoadOrigin): Unit
   * nodes the reloaded tree holds. No-op when no tree is selected. */
 def refreshSelectedTree(): Unit
 ```
+
+Part D replaces `treeTrigger`, `emitStructureFetch` and `loadTreeStructure`
+with one stream per cause of a tree request. Their signatures are in Part D's
+signatures.
 
 When a `Refresh` answer loads, the pipeline's observer calls
 `chartState.keepTo(ids)` and keeps `expandedNodes` and `selectedNodeId` to
@@ -2254,7 +2266,8 @@ observer.
   observer is split: the click path keeps its snapshot, and the observer path
   is sampled. A comparison card's tree switch is a fourth cause, `treeChoices`,
   which `CompareSlotState.treeChoices` derives from the tab's tree and the
-  slot's target.
+  slot's target. A tree selected through `selectTree` is a fifth cause, by
+  MTR-D-25.
 - `modules/app/src/main/scala/app/views/AnalyzeView.scala`: the observers that
   start a card's requests move onto those streams.
 - A request is derived from its causing event directly. A trigger pushed onto
@@ -2265,10 +2278,134 @@ observer.
 - Every remaining `.now()` in the two files carries the clause saying why the
   snapshot is the value wanted, or is replaced.
 
+#### Ruling made in this part
+
+- **MTR-D-25 — `selectTree` samples the key, the branch and the pin with its
+  own emission.** A snapshot read stays only in a user-action handler that
+  needs the state as it was at that action. A handler that writes state
+  before it reads it does not qualify. `Main.openOverride` writes the Design
+  view's branch and then calls `selectTree`. A snapshot read in `selectTree`
+  therefore returned the branch from before the write, and the stale badge
+  opened the tree as it is on the old branch. This closes finding 1 of the
+  2026-11-26 complex review. Ruled 2026-11-26.
+
+#### Signatures
+
+Written from the code as it landed. `TreeViewState`'s last two members are
+MTR-D-25's.
+
+```scala
+// LECChartState, modules/app/src/main/scala/app/state/LECChartState.scala
+final class LECChartState(
+  keySignal:      StrictSignal[Option[WorkspaceKeySecret]],
+  selectedTreeId: StrictSignal[Option[TreeId]],
+  selectedTree:   StrictSignal[LoadState[RiskTree]],
+  branchSignal:   StrictSignal[BranchChoice],
+  atSignal:       StrictSignal[Option[CommitHash]],
+  userPalette:    Signal[Vector[HexColor]],
+  origin:         Signal[Option[String]],
+  sendCurves:     (WorkspaceKeySecret, TreeId, LECCurvesMultiRequest, BranchChoice, Option[CommitHash])
+                    => EventStream[Either[RequestFailure, LECCurvesResponse]]
+)
+
+private def requestWith(
+  asked:  Map[GridColumn, (MitigationSelection, Set[NodeId])],
+  key:    Option[WorkspaceKeySecret],
+  treeId: Option[TreeId],
+  tree:   LoadState[RiskTree],
+  branch: BranchChoice,
+  at:     Option[CommitHash]
+): Option[LECChartState.CurvesTrigger]
+
+/** A change of what the grid asks for, once it has held for `FetchDebounceMillis`. */
+private val askedChanged: EventStream[LECChartState.CurvesTrigger]
+/** A tree read settling. A read that failed fails the curves with it. */
+private val treeSettled: EventStream[LECChartState.CurvesTrigger]
+/** A move of the pin, which keeps the grid. */
+private val pinMoved: EventStream[LECChartState.CurvesTrigger]
+/** The requests the refresh button and the resets send. */
+private val clickRequests: EventBus[LECChartState.CurvesTrigger]
+
+def applyMatches(matches: List[NodeId], before: CurveGrid, pinned: Boolean): Unit
+def checkAll(column: GridColumn, nodes: List[NodeId], before: CurveGrid): Unit
+/** The grid, the key, the tree, the branch and the pin are read as they are at the click. */
+def refreshCurves(): Unit
+
+object LECChartState:
+  /** In milliseconds. Chosen by this project. */
+  val FetchDebounceMillis: Int = 100
+  private type CurvesTrigger =
+    Option[() => EventStream[Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]]]
+  def overHttp(
+    userIdAccessor: () => Option[UserId.Authenticated]
+  ): (WorkspaceKeySecret, TreeId, LECCurvesMultiRequest, BranchChoice, Option[CommitHash])
+       => EventStream[Either[RequestFailure, LECCurvesResponse]]
+
+// CurveGrid, modules/app/src/main/scala/app/state/CurveGrid.scala
+/** `nodes` checked under `column` in order, each refused once `cap` nodes hold a box. */
+def withChecked(column: GridColumn, nodes: List[NodeId], cap: Int): MatchesApplied
+
+// CompareSlotState, modules/app/src/main/scala/app/state/CompareState.scala
+def treeChoices(activeTree: Signal[Option[TreeId]]): EventStream[Option[TreeId]]
+
+// TreeViewState, modules/app/src/main/scala/app/state/TreeViewState.scala
+final class TreeViewState(
+  keySignal:          StrictSignal[Option[WorkspaceKeySecret]],
+  treeListState:      TreeListState,
+  activeBranchSignal: StrictSignal[BranchChoice],
+  atSignal:           StrictSignal[Option[CommitHash]],
+  treeChoices:        EventStream[Option[TreeId]],
+  val userPalette:    Signal[Vector[HexColor]],
+  branchDisplay:      Option[BranchChoice => String],
+  sendStructure:      (WorkspaceKeySecret, TreeId, BranchChoice, Option[CommitHash])
+                        => EventStream[Either[RequestFailure, TreeStructureResponse]],
+  sendCurves:         (WorkspaceKeySecret, TreeId, LECCurvesMultiRequest, BranchChoice, Option[CommitHash])
+                        => EventStream[Either[RequestFailure, LECCurvesResponse]]
+)
+
+private type TreeTrigger =
+  Option[() => EventStream[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]]
+private def readWith(
+  key:    Option[WorkspaceKeySecret],
+  tree:   TreeId,
+  branch: BranchChoice,
+  at:     Option[CommitHash],
+  origin: LoadOrigin
+): Option[TreeTrigger]
+
+/** The requests the refresh sends. */
+private val clickRequests: EventBus[TreeTrigger]
+private val branchChanged: EventStream[Option[TreeTrigger]]
+private val keyAppeared:   EventStream[Option[TreeTrigger]]
+private val pinMoved:      EventStream[Option[TreeTrigger]]
+private val treeChosen:    EventStream[Option[TreeTrigger]]
+
+/** The tree, the key, the branch and the pin are read as they are at the click. */
+def refreshSelectedTree(): Unit
+
+object TreeViewState:
+  def overHttp(
+    userIdAccessor: () => Option[UserId.Authenticated]
+  ): (WorkspaceKeySecret, TreeId, BranchChoice, Option[CommitHash])
+       => EventStream[Either[RequestFailure, TreeStructureResponse]]
+
+// MTR-D-25
+/** The trees selected through `selectTree`. */
+private val treeSelections: EventBus[TreeId]
+/** A selected tree read with the key, the branch and the pin as they are
+  * when the selection is emitted. */
+private val treeSelected: EventStream[Option[TreeTrigger]]
+/** The key, the branch and the pin are sampled when the selection is emitted. */
+def selectTree(id: TreeId): Unit
+```
+
 #### Verification
 
 New specs for both classes pin, for each causing event, the values the request
-carries. All tiers green, then a complex review of the part.
+carries. `TreeViewStateSpec` pins that a selection made after a branch switch
+in the same handler reads on the branch switched to (MTR-D-25).
+`LECChartStateSpec` pins that a curve request carries the sampled branch. All
+tiers green, then a complex review of the part.
 
 #### Duplicates removed in this part
 
@@ -2318,6 +2455,15 @@ premise.
    generic given would replace the three if a single way to read the key's
    string exists for all three identifier types. That is checked by compiling
    one, and the item is kept as it is if none exists.
+7. **The type of a request a pipeline runs is written out eight times.**
+   `Option[() => EventStream[A]]` is the element type of `requestPipeline`'s
+   and `loadStatePipeline`'s triggers in `ZJS.scala`. It is written out again
+   at `LECChartState.CurvesTrigger`, `TreeViewState.TreeTrigger`, and the buses
+   in `ScenarioListState`, `ChangedNodesState`, `TreeListState` (twice) and
+   `TreeHistoryState`. One alias in `ZJS` replaces them:
+   `type RequestTrigger[A] = Option[() => EventStream[A]]`. The two pipelines
+   take `EventStream[RequestTrigger[A]]`, and each site names
+   `RequestTrigger[...]` with its own answer type.
 
-Items 1 and 4 add a member to a `common` type, so their signatures are echoed
-before the edit. The others change private code only.
+Items 1, 4 and 7 add a member, to a `common` type or to `ZJS`, so their
+signatures are echoed before the edit. The others change private code only.

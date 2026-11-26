@@ -13,7 +13,7 @@ import com.risquanter.register.domain.data.{
   LECNodeCurve, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
   RelativeLikelihood, RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeRestriction, TargetingPredicate
 }
-import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, Probability, SafeName, TreeId, WorkspaceKeySecret}
+import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, Probability, SafeName, ScenarioName, TreeId, WorkspaceKeySecret}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.domain.errors.ErrorSubject
 import com.risquanter.register.testutil.TestHelpers.{lognormalShape, retentionFactor, unsafeGet}
@@ -58,20 +58,23 @@ object LECChartStateSpec extends ZIOSpecDefault:
     key: WorkspaceKeySecret, treeId: TreeId, request: LECCurvesMultiRequest, branch: BranchChoice, at: Option[CommitHash])
 
   private val key     = WorkspaceKeySecret.fromString("abcdefghijklmnopqrstuv").toOption.get
-  private val earlier = CommitHash.fromString("a" * 40).toOption.get
+  private val earlier   = CommitHash.fromString("a" * 40).toOption.get
+  private val scenarioB = BranchChoice.Scenario(ScenarioName.fromString("scenario-b").toOption.get)
 
   /** A state on `treeHoldingM` in workspace `key`, whose sends are recorded in
-    * `sent`. `tree` is the tree read's state and `at` the pin. */
+    * `sent`. `tree` is the tree read's state, `at` the pin and `branch` the
+    * active branch. */
   private def sendingState(
-    tree: Var[LoadState[RiskTree]],
-    at:   Var[Option[CommitHash]],
-    sent: Var[List[Sent]]
+    tree:   Var[LoadState[RiskTree]],
+    at:     Var[Option[CommitHash]],
+    branch: Var[BranchChoice],
+    sent:   Var[List[Sent]]
   ): LECChartState =
     new LECChartState(
       keySignal      = Val(Option(key)),
       selectedTreeId = Val(Option(treeHoldingM.id)),
       selectedTree   = tree.signal,
-      branchSignal   = Val(BranchChoice.Main),
+      branchSignal   = branch.signal,
       atSignal       = at.signal,
       userPalette    = Val(PaletteData.Aqua),
       origin         = Val(None),
@@ -452,21 +455,23 @@ object LECChartStateSpec extends ZIOSpecDefault:
     },
 
     test("a change of what the grid asks for is sent once it has held, with the key, tree, branch and pin") {
-      val sent  = Var(List.empty[Sent])
-      val state = sendingState(Var(LoadState.Loaded(treeHoldingM)), Var(Option(earlier)), sent)
+      val sent   = Var(List.empty[Sent])
+      val branch = Var[BranchChoice](BranchChoice.Main)
+      val state  = sendingState(Var(LoadState.Loaded(treeHoldingM)), Var(Option(earlier)), branch, sent)
       state.setChecked(GridColumn.Inherent, n1, on = true)
+      branch.set(scenarioB)
       val beforeTheWait = sent.now()
       for _ <- Live.live(zio.ZIO.sleep(zio.Duration.fromMillis(LECChartState.FetchDebounceMillis * 3L)))
       yield assertTrue(
         beforeTheWait.isEmpty,
-        sent.now() == List(Sent(key, treeHoldingM.id, requestOf(inherentN1), BranchChoice.Main, Some(earlier)))
+        sent.now() == List(Sent(key, treeHoldingM.id, requestOf(inherentN1), scenarioB, Some(earlier)))
       )
     },
 
     test("a move of the pin sends the grid's request at the pin moved to") {
       val sent  = Var(List.empty[Sent])
       val at    = Var(Option.empty[CommitHash])
-      val state = sendingState(Var(LoadState.Loaded(treeHoldingM)), at, sent)
+      val state = sendingState(Var(LoadState.Loaded(treeHoldingM)), at, Var[BranchChoice](BranchChoice.Main), sent)
       state.setChecked(GridColumn.Inherent, n1, on = true)
       at.set(Some(earlier))
       assertTrue(sent.now() == List(Sent(key, treeHoldingM.id, requestOf(inherentN1), BranchChoice.Main, Some(earlier))))
@@ -476,7 +481,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       val sent  = Var(List.empty[Sent])
       val tree  = Var[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM))
       val at    = Var(Option.empty[CommitHash])
-      val state = sendingState(tree, at, sent)
+      val state = sendingState(tree, at, Var[BranchChoice](BranchChoice.Main), sent)
       state.addColumn()
       state.editSelection(UserColumn.A, _ => Validation.succeed(selectingM))
       state.setChecked(columnA, n1, on = true)
@@ -492,7 +497,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
 
     test("refreshCurves sends the grid's request at the click, and waits for the tree read while a column names a mitigation") {
       val sent  = Var(List.empty[Sent])
-      val state = sendingState(Var(LoadState.Loaded(treeHoldingM)), Var(Option(earlier)), sent)
+      val state = sendingState(Var(LoadState.Loaded(treeHoldingM)), Var(Option(earlier)), Var[BranchChoice](BranchChoice.Main), sent)
       state.setChecked(GridColumn.Inherent, n1, on = true)
       state.refreshCurves()
       val inherentOnly = sent.now()

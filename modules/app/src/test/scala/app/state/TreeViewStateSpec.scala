@@ -2,6 +2,7 @@ package app.state
 
 import zio.test.*
 import com.raquo.laminar.api.L.*
+import com.raquo.airstream.ownership.ManualOwner
 
 import app.chart.{GridColumn, PaletteData}
 import app.core.RequestFailure
@@ -12,7 +13,8 @@ import com.risquanter.register.http.responses.TreeStructureResponse
 import com.risquanter.register.testutil.TestHelpers.{lognormalShape, unsafeGet}
 
 /** Tests for the tree reads `TreeViewState` sends: what each cause reads with
-  * — a click, a branch change, a suppressed branch change, the workspace key
+  * — a selection, a selection made after a branch switch in the same
+  * handler, a branch change, a suppressed branch change, the workspace key
   * appearing, a move of the pin, a tree chosen from outside — and what the
   * answer of a refresh and of a pin move keeps of the card's grid. */
 object TreeViewStateSpec extends ZIOSpecDefault:
@@ -62,7 +64,7 @@ object TreeViewStateSpec extends ZIOSpecDefault:
 
   def spec = suite("TreeViewState")(
 
-    test("selectTree reads the tree with the key, branch and pin at the click") {
+    test("selectTree reads the tree with the key, branch and pin as they are") {
       val rig = Rig(Some(key))
       rig.at.set(Some(earlier))
       rig.state.selectTree(tree.id)
@@ -70,6 +72,16 @@ object TreeViewStateSpec extends ZIOSpecDefault:
         rig.sent.now() == List(Sent(key, tree.id, BranchChoice.Main, Some(earlier))),
         rig.state.selectedTreeId.now().contains(tree.id)
       )
+    },
+
+    test("selectTree in a handler that switched the branch first reads on the branch switched to") {
+      val rig   = Rig(Some(key))
+      val owner = new ManualOwner
+      val click = new EventBus[Unit]
+      click.events.foreach { _ => rig.branch.set(scenarioB); rig.state.selectTree(tree.id) }(using owner)
+      click.emit(())
+      owner.killSubscriptions()
+      assertTrue(rig.sent.now().last == Sent(key, tree.id, scenarioB, None))
     },
 
     test("a branch change reads the selected tree on the branch switched to, and clears the rows and the boxes") {

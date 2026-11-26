@@ -23,7 +23,7 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries,
   * A tree request is built from the event that causes it, and takes the key,
   * the tree, the branch and the pin sampled with that event: a branch change,
   * the workspace key appearing, a move of the pin, a tree chosen for the card
-  * from outside, and the two clicks below.
+  * from outside, a tree selected, and the refresh below.
   *
   * Views receive this as a constructor argument (ADR-019 Pattern 2).
   *
@@ -149,7 +149,7 @@ final class TreeViewState(
   ): Option[TreeTrigger] =
     key.map(k => Some(() => sendStructure(k, tree, branch, at).map(_.map(origin -> _))))
 
-  /** The requests the two clicks send. */
+  /** The requests the refresh sends. */
   private val clickRequests = new EventBus[TreeTrigger]
 
   /** The selected tree read again on the branch switched to, unless the switch
@@ -186,6 +186,16 @@ final class TreeViewState(
         case _                        => None
       }
 
+  /** The trees selected through `selectTree`. */
+  private val treeSelections = new EventBus[TreeId]
+
+  /** A selected tree read with the key, the branch and the pin as they are
+    * when the selection is emitted. */
+  private val treeSelected: EventStream[Option[TreeTrigger]] =
+    treeSelections.events
+      .withCurrentValueOf(keySignal, activeBranchSignal, atSignal)
+      .map((tree, key, branch, at) => readWith(key, tree, branch, at, LoadOrigin.Switch))
+
   /** A request superseded by a newer one, or by a clear, takes its origin
     * with it, so a stale answer never lands after a newer request started.
     * A refresh's answer first keeps the card's checked boxes, expanded rows
@@ -194,7 +204,7 @@ final class TreeViewState(
     * tree already current. The sole writer reads each Var it wrote, to skip an
     * equal write: consumers of `selectedTree` recompute on every set. */
   loadStatePipeline(
-    EventStream.merge(branchChanged, keyAppeared, pinMoved, treeChosen)
+    EventStream.merge(branchChanged, keyAppeared, pinMoved, treeChosen, treeSelected)
       .collect { case Some(trigger) => trigger }
       .mergeWith(clickRequests.events)
   ).foreach { loaded =>
@@ -311,12 +321,13 @@ final class TreeViewState(
     treeListState.ensureLoaded(activeBranchSignal.now())
 
   /** Select a tree by id, with a switch's resets, and read it. The key, the
-    * branch and the pin are read as they are at the click. */
+    * branch and the pin are sampled when the selection is emitted, so a
+    * handler that switches the branch before it selects reads on the branch
+    * switched to. */
   def selectTree(id: TreeId): Unit =
     selectedTreeId.set(Some(id))
     resetForSwitch()
-    readWith(keySignal.now(), id, activeBranchSignal.now(), atSignal.now(), LoadOrigin.Switch)
-      .foreach(clickRequests.emit)
+    treeSelections.emit(id)
 
   /** Reload the selected tree and its curves, keeping the card's grid on the
     * nodes the reloaded tree holds. Where a column names a mitigation the

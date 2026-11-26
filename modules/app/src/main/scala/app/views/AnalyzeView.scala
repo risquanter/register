@@ -228,9 +228,11 @@ object AnalyzeView:
                         input.origin.getOrElse(branchName), input.explicitColors)
                     }
                     val paired = CompareColorAssigner.pairForOverlay(sides)
-                    if paired.nonEmpty then LoadState.Loaded(LECSpecBuilder.buildFromSeries(paired, pinned = None, responsive = true, zoomable = true))
-                    else if (baselineHidden || thisVisible.isEmpty) && comparandSides.forall(_._2.visible.isEmpty) then LoadState.Idle
-                    else LoadState.Loading
+                    val nothingVisible = (baselineHidden || thisVisible.isEmpty) && comparandSides.forall(_._2.visible.isEmpty)
+                    (paired.nonEmpty, nothingVisible) match
+                      case (true, _)      => LoadState.Loaded(LECSpecBuilder.buildFromSeries(paired, pinned = None, responsive = true, zoomable = true))
+                      case (false, true)  => LoadState.Idle
+                      case (false, false) => LoadState.Loading
         }
 
     /** Per-slot Side-by-side inputs — as `slotOverlayInputs` plus the slot's
