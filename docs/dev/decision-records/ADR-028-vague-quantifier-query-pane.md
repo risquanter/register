@@ -37,6 +37,11 @@ the `common` module parses query text with it on both sides
 every referenced node's simulation results, which the browser does not hold
 and which are too large to transfer per query.
 
+A mitigation's targeting predicate is not a screening query. It reads only the
+tree's structure, so `StructuralKnowledgeBase` in `common` evaluates it on
+both sides: the server resolves stored scopes with it, and the browser shows
+the scope of a predicate being written.
+
 ### 2. A Register-Side Schema and Dispatcher via `RiskTreeKnowledgeBase`
 
 register declares its query language to the library and backs it with its
@@ -58,6 +63,10 @@ does both halves:
    selection their trailing `Mitigation` argument names. Mitigation
    predicates read the resolved scopes. Every argument is read with
    `extract[A]`, never cast.
+
+Its structural predicates and `node_id` are `StructuralKnowledgeBase`'s, in
+`common`, and `RiskTreeKnowledgeBase` adds the valuation and mitigation-state
+symbols to them.
 
 ```scala
 val catalog: TypeCatalog = TypeCatalog.unsafe(
