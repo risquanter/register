@@ -319,11 +319,9 @@ object RiskTreeKnowledgeBase:
     * on the `RiskTreeKnowledgeBase` class itself.
     *
     * A single schema instance is built once via [[schemaFor]] and reused: the
-    * pre-bind pass and the eval-time KB both receive the same `Schema`, which
-    * eliminates the "shell KB / real KB catalog mismatch" invariant burden.
-    * Every field the schema exposes is re-exported by the class, so callers
-    * that already had `kb.catalog` / `kb.riskNameToId` continue to work
-    * unchanged.
+    * pre-bind pass and the eval-time KB both receive the same `Schema`, so
+    * both read one catalog. Every field the schema exposes is re-exported by
+    * the class.
     *
     * @param tree                     The tree this schema was built for
     * @param catalog                  Many-sorted type catalog (sorts, constants, signatures, literal validators)
@@ -434,7 +432,7 @@ object RiskTreeKnowledgeBase:
     * `Double`. */
   val ProbabilitySort: TypeId = QuerySort.Probability.typeId
 
-  /** Consumer carrier for the node sort (ADR-015 §2): the engine holds the
+  /** Consumer carrier for the node sort (ADR-028 §2): the engine holds the
     * register `NodeId` opaquely in `Value.raw`; this lifts it back out. A
     * well-formed query never hits the left case (sort correctness is proven at
     * bind time) — it signals a carrier mismatch, not a user error. */

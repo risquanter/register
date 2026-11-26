@@ -80,7 +80,7 @@ object CacheTransparencySpec extends ZIOSpecDefault {
     leaf("fraud", "root", 0.25, 3L)
   ))
 
-  // v3: cyber reparented sub → root AND probability changed again (item-17 shape)
+  // v3: cyber reparented sub → root AND probability changed again
   private val v3 = tree(Seq(
     portfolio("root", Seq("sub", "fraud", "cyber"), None),
     portfolio("sub", Seq("hw"), Some("root")),
