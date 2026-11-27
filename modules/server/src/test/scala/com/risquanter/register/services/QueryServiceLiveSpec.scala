@@ -171,6 +171,27 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
         inherentHits == Set(aId, bId),
         residualHits == Set(bId)
       )
+    },
+    test("lec at a threshold of zero counts every trial, and above zero only the trials with a loss at or above it") {
+      // Alpha loses 100 in one trial of five and nothing in the other four.
+      val sparseKb = RiskTreeKnowledgeBase(
+        RiskTreeKnowledgeBase.schemaFor(tree),
+        Map(MitigationSelection.Inherent -> Map(
+          aId -> withCfg(5)(leafOf(aId, Map(0 -> 100L), None)),
+          bId -> flat(bId, 100L)
+        )),
+        resolvedScopes
+      )
+      def hits(text: String): Set[NodeId] =
+        (for
+          fm  <- FolModel(sparseKb.catalog, sparseKb.model)
+          out <- VagueSemantics.evaluateTyped(VagueQueryParser.parse(text).toOption.get, fm)
+        yield out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => Some(id); case _ => None }))
+          .toOption.get
+      assertTrue(
+        hits("""Q[>=]^{1/1} x (leaf(x), gt_prob(lec(x, 0, "inherent"), 0.99))""") == Set(aId, bId),
+        hits("""Q[>=]^{1/1} x (leaf(x), gt_prob(lec(x, 1, "inherent"), 0.5))""") == Set(bId)
+      )
     }
   )
 
