@@ -52,12 +52,12 @@ final class TreeListState(
   // Single-threaded JS — a plain mutable map is safe here.
   private val triggers = collection.mutable.Map.empty[
     BranchChoice,
-    EventBus[Option[() => EventStream[Either[RequestFailure, List[TreeSummaryResponse]]]]]
+    EventBus[RequestTrigger[Either[RequestFailure, List[TreeSummaryResponse]]]]
   ]
 
   private def busFor(branch: BranchChoice) =
     triggers.getOrElseUpdate(branch, {
-      val bus = new EventBus[Option[() => EventStream[Either[RequestFailure, List[TreeSummaryResponse]]]]]
+      val bus = new EventBus[RequestTrigger[Either[RequestFailure, List[TreeSummaryResponse]]]]
       loadStatePipeline(bus.events).foreach(storeResult(branch))(using unsafeWindowOwner)
       bus
     })

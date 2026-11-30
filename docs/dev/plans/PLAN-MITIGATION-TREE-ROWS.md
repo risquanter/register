@@ -521,6 +521,53 @@ valuation is not inherent. It computes each valuation's results for its present
 nodes through `resultsUnder`, evaluates every curve in one
 `LECGenerator.generateCurvePointsMulti` call, and answers in request order.
 
+**The exceedance threshold and the stated selection.** Presented as an echo and
+approved on 2026-11-24, after this part landed. A threshold is a
+`NonNegativeLong`, so zero is the only special value. Every resolver call
+states its selection and its scopes, so the resolver's two methods carry no
+default for either. The exceedance request applies the selection it is given,
+as the curve request does. Part E item 5 later removes `resultsUnder`, and its
+caller calls `resolver.ensureCachedAll`.
+
+```scala
+// LossDistribution.scala
+trait LECCurve {
+  def probOfExceedance(threshold: NonNegativeLong): Probability
+}
+
+// CachedResultResolver.scala
+def ensureCached(
+  tree: RiskTree,
+  nodeId: NodeId,
+  seedEntityId: SeedEntityId.SeedEntityId,
+  includeProvenance: Boolean = false,
+  selection: MitigationSelection,
+  resolvedScopes: Map[MitigationId, Set[NodeId]]
+): IO[Failure, LossDistribution]
+
+def ensureCachedAll(
+  tree: RiskTree,
+  nodeIds: Set[NodeId],
+  seedEntityId: SeedEntityId.SeedEntityId,
+  includeProvenance: Boolean = false,
+  selection: MitigationSelection,
+  resolvedScopes: Map[MitigationId, Set[NodeId]]
+): IO[Failure, Map[NodeId, LossDistribution]]
+
+// RiskTreeService.scala
+def probOfExceedance(
+  wsId: WorkspaceId,
+  treeId: TreeId,
+  nodeId: NodeId,
+  threshold: NonNegativeLong,
+  seedEntityId: SeedEntityId.SeedEntityId,
+  includeProvenance: Boolean,
+  branch: BranchRef,
+  at: Option[CommitHash],
+  selection: MitigationSelection = MitigationSelection.Inherent
+)(using Checked[Authority]): IO[Failure, ExceedanceSeries]
+```
+
 **The controller and the endpoint.** `WorkspaceAnalysisController.getLECCurvesMulti`
 passes `body.valuations` and answers `LECCurvesResponse(valuations)`. The two
 endpoint descriptions in `WorkspaceAnalysisEndpoints` say "under the selection
@@ -2335,7 +2382,7 @@ object LECChartState:
   /** In milliseconds. Chosen by this project. */
   val FetchDebounceMillis: Int = 100
   private type CurvesTrigger =
-    Option[() => EventStream[Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]]]
+    RequestTrigger[Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]]
   def overHttp(
     userIdAccessor: () => Option[UserId.Authenticated]
   ): (WorkspaceKeySecret, TreeId, LECCurvesMultiRequest, BranchChoice, Option[CommitHash])
@@ -2364,7 +2411,7 @@ final class TreeViewState(
 )
 
 private type TreeTrigger =
-  Option[() => EventStream[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]]
+  RequestTrigger[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]
 private def readWith(
   key:    Option[WorkspaceKeySecret],
   tree:   TreeId,
@@ -2436,8 +2483,11 @@ premise.
    `def entries(selection: MitigationSelection): Map[MitigationId, ScopeRestriction]`.
    `Residual` gives an empty map. `scoped` keeps its own `Residual` arm.
 2. **`AnalyzeView.copySeed(pending, ids)` is `pending.restrictedTo(ids)`.** Its
-   callers call `restrictedTo`. Its test in `AnalyzeViewSeedSpec` moves to
-   `CurveGridSpec` as a `restrictedTo` case.
+   callers call `restrictedTo`. Its two tests in `AnalyzeViewSeedSpec` go with
+   it, because `CurveGridSpec` already pins both cases: "restrictedTo keeps
+   only the checked boxes of the given nodes" keeps the columns, and
+   "withNoneChecked and restrictedTo keep the run's boxes in step with the
+   checked boxes" keeps the run's boxes.
 3. **`SelectionEdit.build(entries)` is `MitigationSelection.create(entries)`.**
    Its callers call `create`.
 4. **The mitigations a tree holds.** `tree.mitigations.map(_.id)` is written at
@@ -2454,7 +2504,10 @@ premise.
    `mitigationIdKeyedMapSchema`, each `Schema.schemaForMap[K, V](_.value)`. One
    generic given would replace the three if a single way to read the key's
    string exists for all three identifier types. That is checked by compiling
-   one, and the item is kept as it is if none exists.
+   one, and the item is kept as it is if none exists. Each companion declares
+   a `JsonFieldEncoder`, and a given bounded to the three types compiles on
+   both platforms:
+   `given idKeyedMapSchema[K <: (NodeId | TreeId | MitigationId): JsonFieldEncoder, V: Schema]: Schema[Map[K, V]] = Schema.schemaForMap[K, V](JsonFieldEncoder[K].unsafeEncodeField)`.
 7. **The type of a request a pipeline runs is written out eight times.**
    `Option[() => EventStream[A]]` is the element type of `requestPipeline`'s
    and `loadStatePipeline`'s triggers in `ZJS.scala`. It is written out again
@@ -2467,3 +2520,5 @@ premise.
 
 Items 1, 4 and 7 add a member, to a `common` type or to `ZJS`, so their
 signatures are echoed before the edit. The others change private code only.
+Items 1, 4, 6 and 7 were echoed and approved on 2026-11-26. All seven items
+have landed.

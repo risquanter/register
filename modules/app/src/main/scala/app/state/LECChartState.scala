@@ -437,7 +437,7 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
   /** What one curve request does: `None` clears the cache, and a request's
     * stream gives its curves or why they are refused. */
   private type CurvesTrigger =
-    Option[() => EventStream[Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]]]
+    RequestTrigger[Either[ViewFailure, Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]]
 
   /** The curve request's flags: the card draws no provenance, and a rewound
     * read drops the nodes that do not exist at the pinned commit rather than
@@ -472,17 +472,13 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
 
   /** The mitigations of a loaded tree, or none while it is not loaded. */
   private def heldBy(tree: LoadState[RiskTree]): Option[Set[MitigationId]] = tree match
-    case LoadState.Loaded(loaded) => Some(loaded.mitigations.map(_.id).toSet)
+    case LoadState.Loaded(loaded) => Some(loaded.mitigationIds)
     case _                        => None
 
   /** Whether a column of `requested` states a selection that names a
     * mitigation, so that the request needs the tree's mitigations. */
   private[state] def namesMitigation(requested: Map[GridColumn, (MitigationSelection, Set[NodeId])]): Boolean =
-    requested.values.exists { (selection, _) =>
-      selection match
-        case MitigationSelection.Selected(_)                              => true
-        case MitigationSelection.Inherent | MitigationSelection.Residual => false
-    }
+    requested.values.exists((selection, _) => MitigationSelection.entries(selection).nonEmpty)
 
   /** `selection` without the mitigations not in `held`. `Inherent` and
     * `Residual` name none and pass unchanged. */

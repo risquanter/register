@@ -4,11 +4,11 @@ import zio.{UIO, NonEmptyChunk, ZIO}
 import com.risquanter.register.common.FolSymbols.QuerySort
 import com.risquanter.register.domain.data.{RiskTree, Mitigation, MitigationTarget, MitigationSpec, LeafStageSpec, ScopeOutcome, TargetingPredicate}
 import com.risquanter.register.domain.data.iron.{NodeId, TreeId, BranchRef, CommitHash, MitigationId}
-import com.risquanter.register.domain.errors.Failure
 import com.risquanter.register.foladapter.RiskTreeKnowledgeBase
 import com.risquanter.register.foladapter.RiskTreeKnowledgeBase.given   // Extract[NodeId]
 import com.risquanter.register.http.errors.BindProblem
 import com.risquanter.register.http.responses.MitigationScopeEntry
+import com.risquanter.register.telemetry.DiagnosticText
 
 import vql.typed.{QueryBinder, TypedSemantics, extract}
 import vql.error.{MismatchSite, TypeCheckError}
@@ -55,7 +55,7 @@ object ResolvedScopes:
     * `toWire` lists them. It starts with the count. */
   def logFailures(resolved: ResolvedScopes): UIO[Unit] =
     ZIO.when(resolved.failures.nonEmpty)(
-      ZIO.logWarning(Failure.boundedLogLine(
+      ZIO.logWarning(DiagnosticText.bounded(
         s"MitigationScopeResolver: ${resolved.failures.size} mitigation(s) did not resolve against this tree version: ",
         resolved.failures.toList.sortBy((id, _) => id.value).map((id, errs) => s"${id.value} -> ${errs.map(BindProblem.describe).mkString("[", "; ", "]")}")
       ))

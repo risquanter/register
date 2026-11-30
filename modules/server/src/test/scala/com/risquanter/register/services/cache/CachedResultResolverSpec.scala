@@ -133,17 +133,16 @@ object CachedResultResolverSpec extends ZIOSpecDefault {
 
           // Verify cache is empty initially
           initialCached <- cache.get(risk1Key)
-          _ <- ZIO.succeed(assertTrue(initialCached.isEmpty))
 
           // Call ensureCached - should simulate
           result <- resolver.ensureCached(testTree, risk1Id, testEntity, selection = MitigationSelection.Inherent, resolvedScopes = Map.empty)
 
-          // Verify result carries the requested node's identity
-          _ <- ZIO.succeed(assertTrue(result.nodeId == risk1Id))
-
           // Verify content is now cached under the leaf's content hash
           cachedResult <- cache.get(risk1Key)
         } yield assertTrue(
+          initialCached.isEmpty,
+          // Result carries the requested node's identity
+          result.nodeId == risk1Id,
           cachedResult.isDefined,
           // Cached value is identity-free: same outcomes, no node ID anywhere
           cachedResult.get.outcomes.outcomes == result.outcomes

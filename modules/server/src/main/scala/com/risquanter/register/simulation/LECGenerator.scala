@@ -1,10 +1,9 @@
 package com.risquanter.register.simulation
 
-import io.github.iltotore.iron.{refineEither, refineUnsafe}
-import io.github.iltotore.iron.constraint.numeric.GreaterEqual
+import io.github.iltotore.iron.refineUnsafe
 import com.risquanter.register.domain.data.Loss
 import com.risquanter.register.domain.data.LECNodeCurve.QuantileLevel
-import com.risquanter.register.domain.data.iron.{IronConstants, NonNegativeLong, Probability, ProbabilityConstraint, PositiveInt}
+import com.risquanter.register.domain.data.iron.{NonNegativeLong, Probability, ProbabilityConstraint, PositiveInt}
 
 /** Generates Loss Exceedance Curve data from simulation outcomes.
   *
@@ -61,9 +60,8 @@ object LECGenerator {
     */
   def cappedMeanLoss(result: LossDistribution, level: QuantileLevel): NonNegativeLong =
     val cap = unconditionalQuantile(result, level.probability)
-    // No loss is negative, so the mean is not and the refinement holds; the
-    // fold states that and answers zero to a value that is not one.
-    math.floor(meanOf(result, math.min(_, cap))).toLong.refineEither[GreaterEqual[0L]].getOrElse(IronConstants.ZeroL)
+    // No loss is negative, so the mean is not.
+    NonNegativeLong.count(math.floor(meanOf(result, math.min(_, cap))).toLong)
 
   /** The mean of `f(loss)` across all trials, zero-loss trials included. */
   private def meanOf(result: LossDistribution, f: Loss => Loss): Double =
@@ -110,11 +108,11 @@ object LECGenerator {
   /** The thresholds a curve is sampled at. Tick 0 is always included so every
     * curve starts on the y-axis at its occurrence-probability plateau (see
     * `exceedanceAt` for the y-intercept convention). Tick 0 is stated, and
-    * `getTicks` starts at `max(minLoss, 1)` and only rises, so the refinement
-    * cannot fail.
+    * `getTicks` starts at `max(minLoss, 1)` and only rises, so no tick is
+    * negative.
     */
   private def curveTicks(minLoss: Long, maxLoss: Long, nEntries: PositiveInt): Vector[NonNegativeLong] =
-    (0L +: getTicks(minLoss, maxLoss, nEntries)).distinct.map(_.refineUnsafe[GreaterEqual[0L]])
+    (0L +: getTicks(minLoss, maxLoss, nEntries)).distinct.map(NonNegativeLong.count)
 
   /** One node's curve, evaluated at the given thresholds. */
   private def curveAt(result: LossDistribution, ticks: Vector[NonNegativeLong]): Vector[(Long, Probability)] =

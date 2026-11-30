@@ -81,9 +81,10 @@ type SecureUrlStr = String :| SecureUrlConstraint
 type NonNegativeLong = Long :| GreaterEqual[0L]
 
 object NonNegativeLong:
-  /** A count — a seed identifier the assigner is about to issue — as a refined
-    * value. A count is never negative, so the refinement holds; the fold states
-    * that rather than asserting it, and answers zero to a value that is not one. */
+  /** A value known to be non-negative — a count, a seed identifier the
+    * assigner is about to issue, a loss — as a refined value. The fold states
+    * that the refinement holds rather than asserting it, and answers zero to a
+    * value that is not non-negative. */
   def count(n: Long): NonNegativeLong =
     n.refineEither[GreaterEqual[0L]].getOrElse(IronConstants.ZeroL)
 

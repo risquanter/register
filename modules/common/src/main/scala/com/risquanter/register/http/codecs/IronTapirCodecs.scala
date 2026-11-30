@@ -2,7 +2,7 @@ package com.risquanter.register.http.codecs
 
 import sttp.tapir.*
 import sttp.tapir.ValidationError as TapirValidationError
-import zio.json.{DecoderOps, EncoderOps, JsonDecoder, JsonEncoder}
+import zio.json.{DecoderOps, EncoderOps, JsonDecoder, JsonEncoder, JsonFieldEncoder}
 import com.risquanter.register.domain.data.iron.{PositiveInt, NonNegativeInt, NonNegativeLong, PositiveDouble, PositiveLong, SafeId, SafeName, QueryVariable, QueryWord, QueryDecimal, QueryLiteral, QueryText, DistributionType, OpenProbability, Probability, TreeId, NodeId, MitigationId, WorkspaceKeySecret, UserId, ValidationUtil, SeedEntityId, SeedVarId, ScenarioName, CommitHash, BranchChoice, TraceId, MetalogTermCount, ContentHash, RetentionFactor, ResidualProbability}
 import com.risquanter.register.domain.errors.{ErrorLocation, FieldProblem, ValidationError}
 
@@ -13,8 +13,8 @@ import com.risquanter.register.domain.errors.{ErrorLocation, FieldProblem, Valid
  * ```scala
  * .in(query[Option[PositiveInt]]("nTrials"))
  * .in(query[NonNegativeInt]("depth"))
- * .in(path[NonNegativeLong]("id"))
- * .in(path[SafeId.SafeId]("nodeId"))
+ * .in(query[NonNegativeLong]("threshold"))
+ * .in(path[NodeId]("nodeId"))
  * ```
  * 
  * Validation happens at the HTTP layer (codec decode), following the
@@ -95,12 +95,9 @@ object IronTapirCodecs {
       )
     )(identity)
 
-  /** Codec for NonNegativeLong (Long >= 0).
-    * Used for internally-generated domain identifiers (e.g., RiskTree IDs).
-    * 
-    * This codec validates at the HTTP boundary that external clients provide
-    * valid ID references. The validated type flows through the entire stack
-    * (controller → service → repository), maintaining type safety.
+  /** Codec for NonNegativeLong (Long >= 0): the exceedance threshold in the
+    * query string. A negative value is refused here, so the service reads a
+    * refined threshold.
     */
   given Codec[String, NonNegativeLong, CodecFormat.TextPlain] =
     Codec.long.mapDecode[NonNegativeLong](raw =>
@@ -169,12 +166,10 @@ object IronTapirCodecs {
     * rather than the value. */
   given Schema[MitigationId] = Schema.string
 
-  given nodeIdKeyedMapSchema[V: Schema]: Schema[Map[NodeId, V]] = Schema.schemaForMap[NodeId, V](_.value)
-
-  given treeIdKeyedMapSchema[V: Schema]: Schema[Map[TreeId, V]] = Schema.schemaForMap[TreeId, V](_.value)
-
-  given mitigationIdKeyedMapSchema[V: Schema]: Schema[Map[MitigationId, V]] =
-    Schema.schemaForMap[MitigationId, V](_.value)
+  /** A map keyed by one of the identifier types, described with the key
+    * spelling its JSON codec writes. */
+  given idKeyedMapSchema[K <: (NodeId | TreeId | MitigationId): JsonFieldEncoder, V: Schema]: Schema[Map[K, V]] =
+    Schema.schemaForMap[K, V](JsonFieldEncoder[K].unsafeEncodeField)
 
   given Schema[TraceId] = Schema.string
 

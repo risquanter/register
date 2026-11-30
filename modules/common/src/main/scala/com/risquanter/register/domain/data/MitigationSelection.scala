@@ -73,6 +73,20 @@ object MitigationSelection:
   def single(id: MitigationId): Enumerated =
     new Selected(Map(id -> ScopeRestriction.FullScope))
 
+  /** The mitigations the selection names, each with its restriction.
+    * `Inherent` and `Residual` name none: `Residual` applies every mitigation
+    * the tree holds without naming one.
+    *
+    * {{{
+    * entries(Inherent)                        // Map.empty
+    * entries(Residual)                        // Map.empty
+    * entries(Selected(Map(m1 -> FullScope)))  // Map(m1 -> FullScope)
+    * }}}
+    */
+  def entries(selection: MitigationSelection): Map[MitigationId, ScopeRestriction] = selection match
+    case Selected(entries)   => entries
+    case Inherent | Residual => Map.empty
+
   /** The selection `entries` states. An empty map is `Inherent`. More entries
     * than `RiskTree.MaxMitigations` are refused at
     * `ErrorLocation.requestField(FieldName.Mitigations)`. Whether the named

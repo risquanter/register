@@ -136,7 +136,7 @@ final class TreeViewState(
   /** What one tree request does: `None` clears the tree, and a request's
     * stream gives its answer with what started it. */
   private type TreeTrigger =
-    Option[() => EventStream[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]]
+    RequestTrigger[Either[RequestFailure, (LoadOrigin, TreeStructureResponse)]]
 
   /** The read of `tree` with the values given, carrying `origin` back with its
     * answer. `None` sends nothing, because no workspace key is held. */
@@ -278,7 +278,7 @@ final class TreeViewState(
   val absentSelected: Signal[Set[MitigationId]] =
     chartState.grid.combineWith(selectedTree).map {
       case (grid, LoadState.Loaded(tree)) =>
-        val held = tree.mitigations.map(_.id).toSet
+        val held = tree.mitigationIds
         grid.userColumns.values
           .flatMap(selection => SelectionEdit.present(selection, held).toOption.fold(Set.empty)(_._2))
           .toSet

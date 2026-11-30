@@ -292,6 +292,31 @@ object ErrorLocation:
     case ErrorSubject.MitigationAtIndex(c, i) => s"submitted $c[$i]"
     case ErrorSubject.Workspace              => "workspace"
 
+  /** The location with every identifier and index left out, for a metric
+    * label: its values come only from this file's closed sets, so a caller
+    * cannot add a label value by sending a new identifier.
+    *
+    * {{{
+    * describeKind(Field(ErrorSubject.Mitigation(id), FieldName.Id)) // "mitigation.Id"
+    * }}}
+    */
+  def describeKind(location: ErrorLocation): String = location match
+    case Field(subject, field) => s"${describeSubjectKind(subject)}.${field.productPrefix}"
+    case Header(header)        => header.wireName
+    case QueryParameter(param) => param.wireName
+    case Whole                 => "request"
+
+  private def describeSubjectKind(subject: ErrorSubject): String = subject match
+    case ErrorSubject.Request                 => "request"
+    case ErrorSubject.DraftNode               => "draft"
+    case ErrorSubject.NodeAtIndex(coll, _)    => s"submitted $coll"
+    case ErrorSubject.ExistingNode(_)         => "node"
+    case ErrorSubject.Tree(_)                 => "tree"
+    case ErrorSubject.Mitigation(_)           => "mitigation"
+    case ErrorSubject.MitigationAtNode(_, _)  => "mitigation at node"
+    case ErrorSubject.MitigationAtIndex(c, _) => s"submitted $c"
+    case ErrorSubject.Workspace               => "workspace"
+
 /** The request headers this application declares.
   *
   * Each spelling is declared rather than derived from the case name, because

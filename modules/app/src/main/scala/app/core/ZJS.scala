@@ -178,6 +178,10 @@ object ZJS:
   // Trigger → outcome request pipelines (supersede stale in-flight requests)
   // ---------------------------------------------------------------------------
 
+  /** One request a pipeline runs: `None` clears what the pipeline holds, and
+    * the function starts the request when the pipeline reaches it. */
+  type RequestTrigger[A] = Option[() => EventStream[A]]
+
   /** `flatMapSwitch` over a stream of "what should I be loading right now"
     * triggers — `None` resets to `idle`, `Some(request)` emits `loading` and
     * then `settle` applied to the request's result. Whenever the trigger
@@ -194,7 +198,7 @@ object ZJS:
     *   `Either` from `toOutcomeEventStream`) to the outcome value.
     */
   def requestPipeline[A, O](
-    triggers: EventStream[Option[() => EventStream[A]]],
+    triggers: EventStream[RequestTrigger[A]],
     idle: O,
     loading: O,
     settle: A => O
@@ -212,7 +216,7 @@ object ZJS:
     * displays.
     */
   def loadStatePipeline[A](
-    triggers: EventStream[Option[() => EventStream[Either[RequestFailure, A]]]]
+    triggers: EventStream[RequestTrigger[Either[RequestFailure, A]]]
   ): EventStream[LoadState[A]] =
     requestPipeline[Either[RequestFailure, A], LoadState[A]](
       triggers,

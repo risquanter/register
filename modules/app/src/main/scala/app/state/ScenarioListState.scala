@@ -64,7 +64,7 @@ final class ScenarioListState(
   // `ChangedNodesState`: `Var.set` doesn't dedupe by value, and downstream
   // subscriptions (the branch fallbacks) react to `.changes`.
   private val refreshTrigger =
-    new EventBus[Option[() => EventStream[Either[RequestFailure, List[ScenarioSummaryResponse]]]]]
+    new EventBus[RequestTrigger[Either[RequestFailure, List[ScenarioSummaryResponse]]]]
 
   loadStatePipeline(refreshTrigger.events).foreach { v =>
     if scenariosVar.now() != v then scenariosVar.set(v)

@@ -1,6 +1,6 @@
 package com.risquanter.register.domain.data
 
-import com.risquanter.register.domain.data.iron.{NonNegativeInt, SafeName, TreeId, NodeId, SeedVarId, ValidationUtil}
+import com.risquanter.register.domain.data.iron.{MitigationId, NonNegativeInt, SafeName, TreeId, NodeId, SeedVarId, ValidationUtil}
 import com.risquanter.register.domain.tree.TreeIndex
 import com.risquanter.register.domain.errors.{BoundedCollection, ErrorLocation, ErrorSubject, FieldName, FieldProblem, ValidationError}
 import com.risquanter.register.http.codecs.IronTapirCodecs.given
@@ -45,6 +45,9 @@ final case class RiskTree private (
 ) {
   /** Get the root node */
   def root: RiskNode = index.nodes(rootId)
+
+  /** The identifiers of the mitigations the tree holds. */
+  def mitigationIds: Set[MitigationId] = mitigations.iterator.map(_.id).toSet
 
   /** The tree's identity for a list, a write acknowledgement or a bootstrap.
     * The projection is owned here, by the source (ADR-038 §5).

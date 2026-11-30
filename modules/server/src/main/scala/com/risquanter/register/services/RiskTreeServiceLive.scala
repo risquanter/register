@@ -23,6 +23,7 @@ import com.risquanter.register.services.pipeline.InvalidationHandler
 import com.risquanter.register.util.IdGenerators
 import com.risquanter.register.auth.{Authority, Checked}
 import com.risquanter.register.configs.SimulationConfig
+import com.risquanter.register.telemetry.DiagnosticText
 
 /**
  * Live implementation of RiskTreeService with telemetry instrumentation.
@@ -71,11 +72,8 @@ class RiskTreeServiceLive private (
     * naming one that does not exist is a broken request. The check cannot live
     * in the JSON decoder, which has no tree to look an id up in. */
   private def requireKnownMitigations(tree: RiskTree, selections: List[MitigationSelection]): IO[Failure, Unit] =
-    val named: Set[MitigationId] = selections.flatMap {
-      case MitigationSelection.Selected(entries)                      => entries.keySet
-      case MitigationSelection.Inherent | MitigationSelection.Residual => Set.empty[MitigationId]
-    }.toSet
-    refuseAll((named -- tree.mitigations.map(_.id)).toList.sortBy(_.value).map(mitigationAbsent))
+    val named: Set[MitigationId] = selections.flatMap(MitigationSelection.entries(_).keySet).toSet
+    refuseAll((named -- tree.mitigationIds).toList.sortBy(_.value).map(mitigationAbsent))
 
   /** Per-mitigation resolved scopes for this tree version, resolved once for
     * all `selections`. The inherent selection applies nothing, so when every
@@ -119,8 +117,8 @@ class RiskTreeServiceLive private (
     *     require computing the mitigation-free figure as well, which the
     *     exceedance answer deliberately does not do.
     *
-    * The list is also the reached test: it is empty exactly when neither the
-    * node nor any descendant is inside an applied mitigation's scope. */
+    * The list is empty exactly when neither the node nor any descendant is
+    * inside an applied mitigation's scope. */
   private def withMitigationsFor(
     tree: RiskTree,
     scoped: Map[NodeId, List[Mitigation]],
@@ -138,18 +136,6 @@ class RiskTreeServiceLive private (
     * `LECGenerator.generateCurvePointsMulti` call under this key, so all of
     * them are evaluated against the same ticks and draw on one x-axis. */
   private case class SeriesKey(selection: MitigationSelection, nodeId: NodeId)
-
-  /** The results of `nodeIds` under `selection`, with the resolved scopes. The
-    * inherent selection applies no mitigation through the same valuation. */
-  private def resultsUnder(
-    tree: RiskTree,
-    nodeIds: Set[NodeId],
-    seedEntityId: SeedEntityId.SeedEntityId,
-    includeProvenance: Boolean,
-    selection: MitigationSelection,
-    applied: Map[MitigationId, Set[NodeId]]
-  ): IO[Failure, Map[NodeId, LossDistribution]] =
-    resolver.ensureCachedAll(tree, nodeIds, seedEntityId, includeProvenance, selection, applied)
 
   /** One node's curve from its evaluated points and its own result. */
   private def curveOf(
@@ -249,7 +235,9 @@ class RiskTreeServiceLive private (
     *
     * `error_type` is the failure's case name in every arm. The code and the
     * field come from the first refusal for a `Rejected`, and are fixed per case
-    * otherwise.
+    * otherwise. The field is the location with its identifiers left out, so the
+    * label takes values only from closed sets and a caller cannot add a series
+    * by sending a new identifier.
     */
   private def extractErrorContext(error: Failure): ErrorContext =
     val errorType = error.getClass.getSimpleName
@@ -259,7 +247,7 @@ class RiskTreeServiceLive private (
         ErrorContext(
           errorType = errorType,
           errorCode = FieldProblem.code(problem).code,
-          errorField = Some(ErrorLocation.describe(location))
+          errorField = Some(ErrorLocation.describeKind(location))
         )
 
       case _ =>
@@ -270,14 +258,8 @@ class RiskTreeServiceLive private (
         )
     }
 
-  /** Wrap a traced LEC query operation with span + metrics + error logging.
-    *
-    * Eliminates the repeated ceremony of:
-    *  1. `tracing.span(name, SpanKind.INTERNAL) { ... }`
-    *  2. `.tapBoth(recordOperation, recordOperation)`
-    *
-    * The body receives the `Tracing` instance for `setAttribute` calls.
-    * Span names, metric labels, and log context are derived from `operation`.
+  /** Run an LEC query operation inside a span named by `operation`, and record
+    * the operation's metric with its outcome.
     *
     * @param operation The operation — its label is the span name and the metric label
     * @param body Effect to execute within the span (may call `tracing.setAttribute`)
@@ -660,7 +642,7 @@ class RiskTreeServiceLive private (
         _ <- tracing.setAttribute("tree_id", treeId.value)
         _ <- tracing.setAttribute("valuation_count", valuations.size.toLong)
         _ <- tracing.setAttribute("node_count", requested.size.toLong)
-        _ <- tracing.setAttribute("node_ids", requested.map(_.value).mkString(","))
+        _ <- tracing.setAttribute("node_ids", DiagnosticText.bounded("", requested.toList.map(_.value).sorted))
         _ <- tracing.setAttribute("include_provenance", includeProvenance)
 
         // Validate inputs and fetch the tree with every requested node
@@ -678,7 +660,7 @@ class RiskTreeServiceLive private (
         applied  = scopes.appliedScopes
 
         results <- ZIO.foreach(valuations) { valuation =>
-                     resultsUnder(
+                     resolver.ensureCachedAll(
                        tree, valuation.nodeIds.toSet.intersect(presentIds), seedEntityId, includeProvenance,
                        valuation.selection, applied
                      ).map(valuation.selection -> _)
@@ -716,7 +698,7 @@ object RiskTreeServiceLive {
     * Used to enrich metric attributes with error details for better observability.
     * 
     * @param errorType High-level error category (Rejected, NotFound, etc.)
-    * @param errorCode Specific error code (REQUIRED_FIELD, INVALID_RANGE, SIMULATION_ERROR, etc.)
+    * @param errorCode The first refusal's code for a `Rejected` (REQUIRED_FIELD, INVALID_RANGE, etc.), else UNKNOWN_ERROR
     * @param errorField Optional field name that caused the error (for validation errors)
     */
   private case class ErrorContext(
@@ -739,9 +721,8 @@ object RiskTreeServiceLive {
     case ProbOfExceedance  extends Operation("probOfExceedance")
     case GetLECCurvesMulti extends Operation("getLECCurvesMulti")
 
-  /** The `error_code` values this service emits for failures that carry no
-    * validation code of their own, and the `error_field` a simulation failure
-    * names. Contracts with the metrics dashboards.
+  /** The `error_code` value this service emits for a failure that carries no
+    * validation code of its own. A contract with the metrics dashboards.
     */
   private object ErrorCodes {
     val Unknown: String = "UNKNOWN_ERROR"

@@ -87,3 +87,12 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/views/DesignView.scala
 - modules/app/src/main/scala/app/components/FormInputs.scala
 - modules/app/src/test/scala/app/state/TreeViewStateSpec.scala
+- modules/common/src/main/scala/com/risquanter/register/domain/data/RiskTree.scala
+- modules/app/src/main/scala/app/core/ZJS.scala
+- modules/app/src/main/scala/app/state/ScenarioListState.scala
+- modules/app/src/main/scala/app/state/TreeListState.scala
+- modules/server/src/main/scala/com/risquanter/register/domain/errors/Failure.scala
+- modules/server/src/main/scala/com/risquanter/register/services/cache/MitigationScopeResolver.scala
+- modules/server/src/main/scala/com/risquanter/register/telemetry/DiagnosticText.scala
+- modules/server/src/test/scala/com/risquanter/register/telemetry/DiagnosticTextSpec.scala
+- modules/common/src/test/scala/com/risquanter/register/domain/errors/ErrorLocationSpec.scala

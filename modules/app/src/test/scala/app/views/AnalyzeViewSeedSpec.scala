@@ -7,9 +7,8 @@ import app.state.{CompareTarget, CurveGrid, LECChartState, SlotCoordinate}
 import com.risquanter.register.domain.data.iron.{BranchChoice, NodeId, ScenarioName, TreeId}
 
 /** Pure tests for `AnalyzeView`'s comparison rules: `computeSeed` (which
-  * nodes a compare card gets checked when its branch enters the comparison),
-  * `copySeed` (the grid a copied card gets instead) and `engagedSlots` (which
-  * slots take part).
+  * nodes a compare card gets checked when its branch enters the comparison)
+  * and `engagedSlots` (which slots take part).
   */
 object AnalyzeViewSeedSpec extends ZIOSpecDefault:
 
@@ -139,26 +138,6 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         compareRoot        = Some(croot)
       )
       assertTrue(baseline.checkedByRun == Set(leaf1), rootToSelect.isEmpty, seeds == List(leaf1, leaf2))
-    },
-
-    test("a copy carries the boxes the source's run checked, kept to the nodes the slot's tree holds") {
-      val cap     = LECChartState.MaxCheckedNodes
-      val carried = CurveGrid.empty.check(GridColumn.Inherent, leaf2, cap).get.withMatches(List(leaf1, leaf3), cap).grid
-      val seeded  = AnalyzeView.copySeed(carried, compareTreeNodeIds = Set(leaf1, leaf2, croot))
-      assertTrue(seeded.checkedNodes == Set(leaf1, leaf2), seeded.checkedByRun == Set(leaf1))
-    },
-
-    test("a copy's pending seed wins: the source's columns, with its checked boxes kept to the nodes the slot's tree holds, and no root fallback") {
-      val cap = LECChartState.MaxCheckedNodes
-      val pending = List(leaf3, leaf1, root)
-        .foldLeft(CurveGrid.empty.addColumn.get)((grid, n) => grid.check(GridColumn.Inherent, n, cap).get)
-      val seeded = AnalyzeView.copySeed(pending, compareTreeNodeIds = Set(leaf1, leaf3, croot))
-      val (_, derived) = AnalyzeView.computeSeed(Set.empty, Some(root), Set(leaf1, leaf3, croot), Some(croot))
-      assertTrue(
-        seeded.checkedNodes == Set(leaf1, leaf3),
-        seeded.columns == pending.columns,
-        derived.toSet != seeded.checkedNodes
-      )
     },
 
     test("engagedSlots returns every chosen target in slot order, two targets on one place included") {

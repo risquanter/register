@@ -119,9 +119,6 @@ object AnalyzeView:
     val activePalette: Signal[Vector[HexColor]] =
       compareState.baselinePalette.signal
 
-    /** Fire query against selected tree. No-op if no tree is selected. */
-    def runQuery(): Unit = queryState.executeQuery()
-
     // Hover bridges — one per chart surface. The active branch's chart and
     // tree card share `hoverBridge`; each slot's card and its side-by-side
     // panel share that slot's own bridge, so hovering a row highlights only
@@ -344,7 +341,7 @@ object AnalyzeView:
                     // stale badge: the popup edits what the user saw.
                     id => treeViewState.selectedTreeId.now().foreach(tree =>
                       openOverride(scenarioState.activeBranch.now(), tree, id)),
-                    designUnsaved.map(if _ then List(BlockedMessages.DesignUnsavedWork) else Nil)
+                    designUnsaved.map(Option.when(_)(BlockedMessages.DesignUnsavedWork).toList)
                   )
                 else MitigationPanel.StaleBadgeAction.ReadOnly
               ).amend(cls := "tree-detail-view--in-card")
@@ -394,7 +391,7 @@ object AnalyzeView:
             "+ Compare tree",
             onClick --> (_ => compareState.addRow())
           ),
-          compareFullBlockers(compareState)
+          addTreeBlockedBy(compareState)
         ),
         renderSlidingToggle(compareState.layout.signal, CompareLayout.values.toSeq, _.label, compareState.layout.set)
       )
@@ -641,7 +638,7 @@ object AnalyzeView:
             onKeyDown --> { ev =>
               if (ev.ctrlKey || ev.metaKey) && ev.key == "Enter" then
                 ev.preventDefault()
-                runQuery()
+                queryState.executeQuery()
             }
           ),
           // Debounced keystroke validation — active only when instant validate is on
@@ -683,7 +680,7 @@ object AnalyzeView:
                 case true  => span("Evaluating…")
                 case false => span("Run")
               },
-              onClick --> (_ => runQuery())
+              onClick --> (_ => queryState.executeQuery())
             ),
             queryState.isExecuting
               .combineWith(queryState.queryInput.signal, treeViewState.selectedTreeId.signal)
@@ -804,14 +801,13 @@ object AnalyzeView:
         "⧉",
         onClick --> (_ => snapshot().foreach(compareState.copyToNextFree))
       ),
-      compareFullBlockers(compareState)
+      addTreeBlockedBy(compareState)
     )
 
   /** Why adding or copying a tree is blocked: every comparand slot is in use. */
-  private def compareFullBlockers(compareState: CompareState): Signal[List[String]] =
+  private def addTreeBlockedBy(compareState: CompareState): Signal[List[String]] =
     compareState.rows.signal.map { rows =>
-      if rows.size >= CompareState.ComparedSlotCount then List(BlockedMessages.compareFull(CompareState.ComparedSlotCount))
-      else Nil
+      Option.when(rows.size >= CompareState.ComparedSlotCount)(BlockedMessages.compareFull(CompareState.ComparedSlotCount)).toList
     }
 
   /** A slot's failed load, shown in the slot's card where its result would
@@ -970,7 +966,7 @@ object AnalyzeView:
         // one owner.
         FormInputs.blockable(
           renderPinCurves(slot.treeViewState.chartState, disabledWhile = slot.state.mirror.signal),
-          slot.state.mirror.signal.map(if _ then List(BlockedMessages.PinWhileMirrored) else Nil)
+          slot.state.mirror.signal.map(Option.when(_)(BlockedMessages.PinWhileMirrored).toList)
         ),
         renderMirrorToggle(slot.state.mirror.signal, () => slot.state.mirror.update(!_)),
         renderEyeToggle(slot.state.hidden.signal, () => slot.state.hidden.update(!_)),
@@ -1096,12 +1092,6 @@ object AnalyzeView:
       case Some(_) => (None, baseline.toList.filter(compareTreeNodeIds.contains).sortBy(_.value).take(cap))
       case None    => (activeRoot.filterNot(baseline.contains), activeRoot.filter(compareTreeNodeIds.contains).orElse(compareRoot).toList)
 
-  /** The grid a copied slot takes: the source's, with its checked boxes kept to the
-    * nodes the slot's tree holds. It replaces the seed `computeSeed` would
-    * derive. */
-  private[views] def copySeed(pending: CurveGrid, compareTreeNodeIds: Set[NodeId]): CurveGrid =
-    pending.restrictedTo(compareTreeNodeIds)
-
   /** The grid a mirroring slot follows: the baseline's hand-checked boxes kept
     * to the nodes the slot's tree holds, plus the slot's own run boxes. While
     * the slot's tree is not loaded it is the baseline's grid without checked
@@ -1110,7 +1100,7 @@ object AnalyzeView:
     slotTree match
       case LoadState.Loaded(tree) =>
         val held = tree.index.nodes.keySet
-        copySeed(baseline.handOnly, held).withRunBoxes(runBoxes.intersect(held))
+        baseline.handOnly.restrictedTo(held).withRunBoxes(runBoxes.intersect(held))
       case _ => baseline.withNoneChecked
 
   /** What seeding one comparand card reads, sampled with the event that seeds
@@ -1165,7 +1155,7 @@ object AnalyzeView:
         slot.state.pendingSeed.set(CardSeed.NotOwed)
       case (CompareTarget.Target(_), CardSeed.Copied(grid), false, _) =>
         slot.state.pendingSeed.set(CardSeed.NotOwed)
-        slotChart.setGrid(copySeed(grid, compareIds))
+        slotChart.setGrid(grid.restrictedTo(compareIds))
       case (CompareTarget.Target(_), CardSeed.FromBaseline, false, LoadState.Loaded(activeTree)) =>
         slot.state.pendingSeed.set(CardSeed.NotOwed)
         val (rootToSelect, seeds) =

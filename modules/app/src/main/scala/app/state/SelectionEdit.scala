@@ -17,24 +17,15 @@ enum MitigationToggle:
   */
 object SelectionEdit:
 
-  private def entries(selection: MitigationSelection.Enumerated): Map[MitigationId, ScopeRestriction] =
-    selection match
-      case MitigationSelection.Inherent          => Map.empty
-      case MitigationSelection.Selected(entries) => entries
-
-  /** The selection `entries` states, through `create`. */
-  private def build(entries: Map[MitigationId, ScopeRestriction]): Validation[ValidationError, MitigationSelection.Enumerated] =
-    MitigationSelection.create(entries)
-
   def toggleOf(selection: MitigationSelection.Enumerated, id: MitigationId): MitigationToggle =
-    entries(selection).get(id) match
+    MitigationSelection.entries(selection).get(id) match
       case None                                 => MitigationToggle.Off
       case Some(ScopeRestriction.NodesOnly(_))  => MitigationToggle.Partial
       case Some(ScopeRestriction.FullScope)     => MitigationToggle.On
 
   /** Whether the selection applies `id` at `node`, for a node of its scope. */
   def appliesAt(selection: MitigationSelection.Enumerated, id: MitigationId, node: NodeId): Boolean =
-    entries(selection).get(id) match
+    MitigationSelection.entries(selection).get(id) match
       case None                                    => false
       case Some(ScopeRestriction.NodesOnly(nodes)) => nodes.contains(node)
       case Some(ScopeRestriction.FullScope)        => true
@@ -44,10 +35,10 @@ object SelectionEdit:
     selection: MitigationSelection.Enumerated,
     id: MitigationId
   ): Validation[ValidationError, MitigationSelection.Enumerated] =
-    val current = entries(selection)
+    val current = MitigationSelection.entries(selection)
     toggleOf(selection, id) match
-      case MitigationToggle.On                           => build(current - id)
-      case MitigationToggle.Off | MitigationToggle.Partial => build(current.updated(id, ScopeRestriction.FullScope))
+      case MitigationToggle.On                           => MitigationSelection.create(current - id)
+      case MitigationToggle.Off | MitigationToggle.Partial => MitigationSelection.create(current.updated(id, ScopeRestriction.FullScope))
 
   /** Flip the mitigation at one node of its resolved scope. A mitigation that
     * is on keeps applying at every other node of `scope`, and one left
@@ -65,18 +56,18 @@ object SelectionEdit:
     node: NodeId,
     scope: Set[NodeId]
   ): Validation[ValidationError, MitigationSelection.Enumerated] =
-    val current = entries(selection)
+    val current = MitigationSelection.entries(selection)
     val applied: Set[NodeId] = current.get(id) match
       case None                                    => Set.empty
       case Some(ScopeRestriction.NodesOnly(nodes)) => nodes
       case Some(ScopeRestriction.FullScope)        => scope
     val flipped = if applied.contains(node) then applied - node else applied + node
-    if flipped.isEmpty then build(current - id)
-    else if flipped == scope then build(current.updated(id, ScopeRestriction.FullScope))
+    if flipped.isEmpty then MitigationSelection.create(current - id)
+    else if flipped == scope then MitigationSelection.create(current.updated(id, ScopeRestriction.FullScope))
     else
       ScopeRestriction
         .nodesOnly(flipped, ErrorLocation.Field(ErrorSubject.Mitigation(id), FieldName.Nodes))
-        .flatMap(restriction => build(current.updated(id, restriction)))
+        .flatMap(restriction => MitigationSelection.create(current.updated(id, restriction)))
 
   /** The part of the selection naming mitigations in `held`, and the
     * identifiers dropped. */
@@ -84,5 +75,5 @@ object SelectionEdit:
     selection: MitigationSelection.Enumerated,
     held: Set[MitigationId]
   ): Validation[ValidationError, (MitigationSelection.Enumerated, Set[MitigationId])] =
-    val (kept, dropped) = entries(selection).partition((id, _) => held.contains(id))
-    build(kept).map(_ -> dropped.keySet)
+    val (kept, dropped) = MitigationSelection.entries(selection).partition((id, _) => held.contains(id))
+    MitigationSelection.create(kept).map(_ -> dropped.keySet)

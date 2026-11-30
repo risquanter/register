@@ -7,6 +7,7 @@ import zio.NonEmptyChunk
 import com.risquanter.register.domain.data.ExpiryCause
 import com.risquanter.register.domain.data.iron.{TraceId, ValidationMessages}
 import com.risquanter.register.http.errors.{Capability, ConflictKind, NotFoundKind, RejectionDetail, TreeScope, WireError}
+import com.risquanter.register.telemetry.DiagnosticText
 
 /** The fields every failure carries. `Z` is the zone type a variant admits and
   * `P` the problem type its list holds; a variant fixes both and adds nothing.
@@ -71,7 +72,8 @@ object Failure:
         FailureOrigin.Service
 
     /** The server's own text for the log line: the variant's name, then each
-      * entry's location and problem. Never crosses to a client.
+      * entry's location and problem, bounded by `DiagnosticText.bounded`.
+      * Never crosses to a client.
       *
       * {{{
       * rejected(TrustZone.Client, NonEmptyChunk(ValidationError(requestField(FieldName.Name), FieldProblem.Required)), Nil).logMessage
@@ -79,7 +81,7 @@ object Failure:
       * }}}
       */
     def logMessage: String =
-      boundedLogLine(s"${f.productPrefix}: ", view(f).entries.toList)
+      DiagnosticText.bounded(s"${f.productPrefix}: ", view(f).entries.toList)
 
     /** The structured fields for the log line: every diagnostic rendered, plus
       * `trust_zone`. Diagnostics rendering under one key keep every value,
@@ -186,45 +188,6 @@ object Failure:
 
   private def entries[Z, P](core: Core[Z, P], describe: P => String): NonEmptyChunk[String] =
     core.errors.map((location, problem) => s"[${ErrorLocation.describe(location)}] ${describe(problem)}")
-
-  /** How much of one entry reaches a log line.
-    *
-    * A refusal of query or targeting text repeats the caller's words and
-    * literals, and one word may run to the text's whole 2 048 characters. One
-    * line per failed request is written synchronously to standard output, so a
-    * long sentence makes a request's log cost follow its text. 300 characters
-    * is chosen here as enough to identify where a text was refused while
-    * keeping the line a fixed cost. Every entry is cut, so no kind of refusal
-    * has to be named here for its line to stay bounded.
-    */
-  private val LoggedMessageLimit: Int = 300
-
-  /** How many entries a log line names. A refusal of a whole tree can hold
-    * thousands of entries; 20 is chosen here so the line stays a fixed cost.
-    *
-    * Every entry still crosses to the caller, because the refusal answers the
-    * caller's own request.
-    */
-  private val LoggedEntryLimit: Int = 20
-
-  /** A log line: `prefix`, then at most `LoggedEntryLimit` entries, each cut to
-    * `LoggedMessageLimit` characters, then the count of the entries left out.
-    * Its length is therefore bounded whatever the entries hold.
-    *
-    * {{{
-    * boundedLogLine("Rejected: ", 25 entries)
-    * // "Rejected: e1; e2; …; e20 and 5 more"
-    * }}}
-    */
-  private[register] def boundedLogLine(prefix: String, entries: Seq[String]): String =
-    val (kept, left) = entries.splitAt(LoggedEntryLimit)
-    val omitted      = if left.isEmpty then "" else s" and ${left.size} more"
-    kept.map(boundedEntry).mkString(prefix, "; ", omitted)
-
-  /** One entry cut to `LoggedMessageLimit` characters, marked when cut. */
-  private def boundedEntry(entry: String): String =
-    if entry.length <= LoggedMessageLimit then entry
-    else s"${entry.take(LoggedMessageLimit)}… (message truncated)"
 
   /** The zone's log value. Declared rather than derived from the case name,
     * because the log pipeline matches it exactly (ADR-037). */
