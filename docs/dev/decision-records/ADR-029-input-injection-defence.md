@@ -93,6 +93,7 @@ val result = riskNameToId.get(userInput)  // Set.contains / Map.get only
 | zio-json encode/decode | Codecs handle escaping; no manual string construction |
 | Laminar DOM | `textContent` / typed setters; `innerHTML` is never called |
 | Vega expression (`LECSpecBuilder.legendLabelExpr`) | Built by interpolation; every value is `SafeName`, `ScenarioName` or `NodeId`, whose character classes exclude `'` and `\`, and `'` is escaped besides |
+| CSS `style` attribute (`styleAttr` in the SPA) | **Approved alternative (§2).** Built by interpolation; every value is a `HexColor` (`^#[0-9a-fA-F]{6}$`), a numeric length or a compile-time constant, none of which can end a declaration or open a function |
 | ZIO logging | `s"…${treeId.value}…"` — interpolated values are Iron-validated wrappers, not raw user input |
 | HOCON config | Server-side only; not user-supplied |
 | HTTP request body | zio-http `RequestStreaming.Disabled(maxRequestBytes)` — bodies over the configured cap (default 8 MiB, env `REGISTER_MAX_REQUEST_BYTES`) are rejected with 413 before any handler runs, bounding request memory (DoS) and the largest accepted tree payload. Resource-limit table: ADR-017 §6 |

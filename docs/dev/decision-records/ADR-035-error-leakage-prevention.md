@@ -317,7 +317,7 @@ ValuedEndpointOutput(BaseEndpoint.internalFaultOut, WireError.InternalFault(trac
 | `build.sbt` | `-Wconf:msg=match may not be exhaustive:error` promotes an inexhaustive match to a compile error |
 | `QueryProblem`, `ParseProblem`, `BindProblem` | A query refusal carries typed fields and this service's own sentence (§5) |
 | `OpaqueTypes.scala` — `QueryWord`, `QueryDecimal`, `QueryLiteral` | The alphabets of the query text a refusal may carry (§5) |
-| `Failure.boundedLogLine` | A refusal's log line names at most 20 entries, each cut to 300 characters (§5) |
+| `DiagnosticText.bounded` | A refusal's log line names at most 20 entries, each cut to 300 characters (§5) |
 
 ---
 
