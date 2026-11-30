@@ -128,7 +128,7 @@ trait RiskTreeService {
     includeProvenance: Boolean,
     branch: BranchRef,
     at: Option[CommitHash],
-    selection: MitigationSelection = MitigationSelection.Inherent
+    selection: MitigationSelection
   )(using Checked[Authority]): IO[Failure, ExceedanceSeries]
 
   /** LEC curves for the valuations a request states, on one shared tick domain.

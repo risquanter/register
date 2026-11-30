@@ -1,6 +1,6 @@
 package app.state
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 
 import app.core.ZJS.*
 import app.core.*
@@ -25,28 +25,31 @@ final class TreeHistoryState(
   // newer request has started. Same mechanism as `ChangedNodesState`.
   val history: Var[LoadState[TreeHistoryResponse]] = Var(LoadState.Idle)
 
-  private val historyTrigger =
-    new EventBus[RequestTrigger[Either[RequestFailure, TreeHistoryResponse]]]
+  /** A request still waiting for the workspace key, or `None` for a reset. The
+    * key is sampled when the ask is emitted, so a caller observing another
+    * signal never reads it outside the graph. */
+  private val historyAsks =
+    new EventBus[Option[WorkspaceKeySecret => () => EventStream[Either[RequestFailure, TreeHistoryResponse]]]]
 
-  // Idempotency guard: callers fire on every emission of a combined signal, and
-  // `Var.set` doesn't dedupe by value — an unguarded write would rebuild the
-  // slider on a "change" that never happened.
-  ZJS.loadStatePipeline(historyTrigger.events).foreach { v =>
+  // The sole writer reads the Var it wrote, to skip an equal write: callers
+  // fire on every emission of a combined signal, `Var.set` emits even when the
+  // value is unchanged, and an unguarded write would rebuild the slider for a
+  // change that never happened. An ask with no key settles at Idle.
+  ZJS.loadStatePipeline(
+    historyAsks.events.withCurrentValueOf(keySignal).map((ask, key) => ask.zip(key).map((a, k) => a(k)))
+  ).foreach { v =>
     if history.now() != v then history.set(v)
   }(using unsafeWindowOwner)
 
   /** Fetch `treeId`'s commit history on `branch` (oldest-first, most recent `n`). */
   def loadHistory(treeId: TreeId, branch: BranchChoice, n: PositiveInt = WorkspaceTreeEndpoints.DefaultHistoryLimit): Unit =
-    keySignal.now() match
-      case Some(key) =>
-        historyTrigger.emit(Some(() =>
-          getTreeHistoryEndpoint((userIdAccessor(), key, treeId, branch, n)).toOutcomeEventStream
-        ))
-      case None => reset()
+    historyAsks.emit(Some(key => () =>
+      getTreeHistoryEndpoint((userIdAccessor(), key, treeId, branch, n)).toOutcomeEventStream
+    ))
 
   /** Also supersedes an in-flight fetch, if one was still running. */
   def reset(): Unit =
-    historyTrigger.emit(None)
+    historyAsks.emit(None)
 
   /** Oldest-first commit stops for the slider; empty for any non-loaded state. */
   val commits: Signal[List[TreeHistoryEntry]] = history.signal.map(TreeHistoryState.deriveCommits)

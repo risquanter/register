@@ -1,6 +1,6 @@
 package app.state
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 
 import app.core.ZJS.*
 import app.core.*
@@ -27,14 +27,20 @@ final class ChangedNodesState(
   // Same mechanism as `AnalyzeQueryState`'s outcome pipeline.
   val diffResult: Var[LoadState[ChangedNodesResponse]] = Var(LoadState.Idle)
 
-  private val diffTrigger = new EventBus[RequestTrigger[Either[RequestFailure, ChangedNodesResponse]]]
+  /** A request still waiting for the workspace key, or `None` for a reset. The
+    * key is sampled when the ask is emitted, so a caller observing another
+    * signal never reads it outside the graph. */
+  private val diffAsks =
+    new EventBus[Option[WorkspaceKeySecret => () => EventStream[Either[RequestFailure, ChangedNodesResponse]]]]
 
-  // Idempotency guard: callers fire on every emission of a combined signal, not
-  // just on a real transition, and `Var.set` doesn't dedupe by value — an
-  // unguarded write here would force `AnalyzeView`'s combined chart-spec
-  // signal to recompute, tearing down and rebuilding the Vega chart for a
-  // "change" that never happened.
-  ZJS.loadStatePipeline(diffTrigger.events).foreach { v =>
+  // The sole writer reads the Var it wrote, to skip an equal write: callers
+  // fire on every emission of a combined signal, `Var.set` emits even when the
+  // value is unchanged, and an unguarded write would rebuild `AnalyzeView`'s
+  // Vega chart for a change that never happened. An ask with no key settles at
+  // Idle.
+  ZJS.loadStatePipeline(
+    diffAsks.events.withCurrentValueOf(keySignal).map((ask, key) => ask.zip(key).map((a, k) => a(k)))
+  ).foreach { v =>
     if diffResult.now() != v then diffResult.set(v)
   }(using unsafeWindowOwner)
 
@@ -49,20 +55,17 @@ final class ChangedNodesState(
     compareBranch: BranchChoice,
     compareAt: Option[CommitHash]
   ): Unit =
-    keySignal.now() match
-      case Some(key) =>
-        diffTrigger.emit(Some(() =>
-          getChangedNodesEndpoint((
-            userIdAccessor(), key, treeId,
-            activeBranch, activeAt,
-            compareBranch, compareAt
-          )).toOutcomeEventStream
-        ))
-      case None => reset()
+    diffAsks.emit(Some(key => () =>
+      getChangedNodesEndpoint((
+        userIdAccessor(), key, treeId,
+        activeBranch, activeAt,
+        compareBranch, compareAt
+      )).toOutcomeEventStream
+    ))
 
   /** Also supersedes an in-flight fetch, if one was still running. */
   def reset(): Unit =
-    diffTrigger.emit(None)
+    diffAsks.emit(None)
 
   /** Nodes with a non-`"identical"` status — empty (not an error) for any
     * non-`"ok"` `status`, mirroring the service's own missing-tree semantics

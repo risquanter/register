@@ -1,9 +1,8 @@
 package app.state
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 
 import app.core.ZJS.*
-import app.core.RequestFailure
 import com.risquanter.register.domain.data.iron.{UserId, WorkspaceKeySecret}
 import com.risquanter.register.http.endpoints.ScenarioEndpoints
 import com.risquanter.register.http.responses.ScenarioSummaryResponse
@@ -46,6 +45,8 @@ final class ScenarioListState(
     * `Loaded`. */
   val lastLoadedScenarios: StrictSignal[List[ScenarioSummaryResponse]] = {
     val v: Var[List[ScenarioSummaryResponse]] = Var(Nil)
+    // The sole writer reads the Var it wrote, to skip an equal write: the
+    // branch selects rebuild their options on every set.
     scenariosVar.signal.changes.foreach {
       case LoadState.Loaded(list) => if v.now() != list then v.set(list)
       case _                      => ()
@@ -60,23 +61,26 @@ final class ScenarioListState(
   // just-created scenario would then trip every `ScenarioState`'s
   // branch-fallback subscription and silently kick the creating view off the
   // branch it just switched to. The pipeline's `flatMapSwitch` drops the
-  // superseded request instead. The `now() != v` guard mirrors
-  // `ChangedNodesState`: `Var.set` doesn't dedupe by value, and downstream
-  // subscriptions (the branch fallbacks) react to `.changes`.
-  private val refreshTrigger =
-    new EventBus[RequestTrigger[Either[RequestFailure, List[ScenarioSummaryResponse]]]]
+  // superseded request instead. The sole writer reads the Var it wrote, to
+  // skip an equal write: `Var.set` emits even when the value is unchanged, and
+  // downstream subscriptions (the branch fallbacks) react to `.changes`.
+  //
+  // A refresh emits a request still waiting for the workspace key, and the key
+  // is sampled with it, so a refresh called from an observer of another signal
+  // never reads the key outside the graph.
+  private val refreshAsks = new EventBus[Unit]
 
-  loadStatePipeline(refreshTrigger.events).foreach { v =>
+  loadStatePipeline(
+    refreshAsks.events.withCurrentValueOf(keySignal).collect { case Some(key) =>
+      Some(() => listScenariosEndpoint((userIdAccessor(), key)).map(_.scenarios).toOutcomeEventStream)
+    }
+  ).foreach { v =>
     if scenariosVar.now() != v then scenariosVar.set(v)
   }(using unsafeWindowOwner)
 
   /** Fetch the workspace's scenario list. No-op if no workspace is active.
     * A newer refresh supersedes any still-running one. */
-  def refresh(): Unit =
-    keySignal.now() match
-      case Some(key) =>
-        refreshTrigger.emit(Some(() => listScenariosEndpoint((userIdAccessor(), key)).map(_.scenarios).toOutcomeEventStream))
-      case None => ()
+  def refresh(): Unit = refreshAsks.emit(())
 
   // A workspace key appearing for the first time (bootstrap via Create, or a
   // returning session's URL key) means `scenarios` needs its first real

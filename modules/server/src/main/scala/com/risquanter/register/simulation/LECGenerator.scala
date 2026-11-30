@@ -1,9 +1,9 @@
 package com.risquanter.register.simulation
 
-import io.github.iltotore.iron.refineUnsafe
+import io.github.iltotore.iron.autoRefine
 import com.risquanter.register.domain.data.Loss
 import com.risquanter.register.domain.data.LECNodeCurve.QuantileLevel
-import com.risquanter.register.domain.data.iron.{NonNegativeLong, Probability, ProbabilityConstraint, PositiveInt}
+import com.risquanter.register.domain.data.iron.{NonNegativeLong, Probability, PositiveInt}
 
 /** Generates Loss Exceedance Curve data from simulation outcomes.
   *
@@ -128,15 +128,16 @@ object LECGenerator {
     if (q < result.minLoss) result.maxLoss else q
   }
 
+  /** The smallest loss a trial can record above zero: losses are whole numbers. */
+  private val SmallestLoss: NonNegativeLong = 1L
+
   /** Exceedance probability at a tick. At loss = 0 the "at least x" reading is
     * trivially 1.0, so the curve starts at the strict "more than x" value
-    * instead, meeting the y-axis at the occurrence-probability plateau. Above
-    * 0 the two readings coincide on integer losses.
+    * instead, meeting the y-axis at the occurrence-probability plateau. Losses
+    * are whole numbers, so "more than 0" is "at least `SmallestLoss`".
     */
   private def exceedanceAt(result: LossDistribution, loss: NonNegativeLong): Probability =
-    // The complement of a probability in [0, 1] is in [0, 1], so the
-    // refinement cannot fail.
-    if (loss == 0L) (1.0 - probabilityOfNoLoss(result)).refineUnsafe[ProbabilityConstraint]
+    if (loss == 0L) result.probOfExceedance(SmallestLoss)
     else result.probOfExceedance(loss)
   
   /** Curves as (loss, exceedance probability) pairs for one or more nodes over

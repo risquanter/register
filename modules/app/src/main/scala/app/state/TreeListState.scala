@@ -1,6 +1,6 @@
 package app.state
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 
 import app.core.ZJS.*
 import app.core.RequestFailure
@@ -41,9 +41,11 @@ final class TreeListState(
     Var(Map.empty)
 
   /** One branch's list as a signal — a branch with no entry has simply never
-    * been fetched and reads as `Idle`. */
+    * been fetched and reads as `Idle`. Distinct, because every write to the
+    * map emits and downstream views react to `.changes`: an equal list, or a
+    * write to another branch's entry, reaches no consumer. */
   def listFor(branch: Signal[BranchChoice]): Signal[LoadState[List[TreeSummaryResponse]]] =
-    branch.combineWith(byBranchVar.signal).map((b, m) => m.getOrElse(b, LoadState.Idle))
+    branch.combineWith(byBranchVar.signal).map((b, m) => m.getOrElse(b, LoadState.Idle)).distinct
 
   // One lazily-created trigger bus + pipeline per branch. The pipeline is the
   // per-branch supersede boundary: emitting a new request (or a reset) makes
@@ -62,29 +64,42 @@ final class TreeListState(
       bus
     })
 
-  /** One pipeline emission → the map. Same-value guard (mirrors
-    * ScenarioListState): Var writes emit even when unchanged, and downstream
-    * views react to `.changes`. `Idle` (a reset, or the workspace-sentinel
-    * failure) removes the entry instead of storing it — "missing = Idle" is
-    * the map's invariant, and storing Idle would resurrect entries the
-    * pruning/clear subscriptions below just removed.
+  /** One pipeline emission → the map, applied to the map as it is at the
+    * write. `Idle` (a reset, or the workspace-sentinel failure) removes the
+    * entry instead of storing it — "missing = Idle" is the map's invariant,
+    * and storing Idle would resurrect entries the pruning/clear subscriptions
+    * below just removed. An equal write is absorbed by `listFor`.
     */
   private def storeResult(branch: BranchChoice)(v: LoadState[List[TreeSummaryResponse]]): Unit =
-    val current = byBranchVar.now().get(branch)
-    v match
-      case LoadState.Idle => if current.nonEmpty then byBranchVar.update(_ - branch)
-      case _              => if !current.contains(v) then byBranchVar.update(_.updated(branch, v))
+    byBranchVar.update(m => v match
+      case LoadState.Idle => m - branch
+      case _              => m.updated(branch, v)
+    )
+
+  // A refresh or an ensure-loaded call emits its branch, and the workspace key
+  // and the map are sampled with it, so a call from an observer of another
+  // signal never reads either outside the graph.
+  private val refreshAsks = new EventBus[BranchChoice]
+  private val ensureAsks  = new EventBus[BranchChoice]
+
+  refreshAsks.events.withCurrentValueOf(keySignal).foreach {
+    case (branch, Some(key)) =>
+      busFor(branch).emit(Some(() =>
+        listWorkspaceTreesEndpoint((userIdAccessor(), key, branch)).map(_.trees).toOutcomeEventStream
+      ))
+    case (_, None) => ()
+  }(using unsafeWindowOwner)
+
+  ensureAsks.events.withCurrentValueOf(byBranchVar.signal).foreach { (branch, m) =>
+    m.get(branch) match
+      case Some(LoadState.Loaded(_)) | Some(LoadState.Loading) => ()
+      case _                                                   => refreshAsks.emit(branch)
+  }(using unsafeWindowOwner)
 
   /** Fetch `branch`'s tree list unconditionally, superseding any still-running
     * fetch for the same branch. No-op if no workspace is active. Call after a
     * mutation on `branch`, or for an explicit user refresh. */
-  def refresh(branch: BranchChoice): Unit =
-    keySignal.now() match
-      case Some(key) =>
-        busFor(branch).emit(Some(() =>
-          listWorkspaceTreesEndpoint((userIdAccessor(), key, branch)).map(_.trees).toOutcomeEventStream
-        ))
-      case None => ()
+  def refresh(branch: BranchChoice): Unit = refreshAsks.emit(branch)
 
   /** Fetch `branch`'s list only if it isn't already Loaded or in flight —
     * the mount/branch-switch entry point. Several consumers asking for the
@@ -92,18 +107,13 @@ final class TreeListState(
     * TreeViewState's own key subscription) collapse to one request instead
     * of the historical three; switching back to an already-fetched branch
     * shows its cached list instantly. */
-  def ensureLoaded(branch: BranchChoice): Unit =
-    byBranchVar.now().get(branch) match
-      case Some(LoadState.Loaded(_)) | Some(LoadState.Loading) => ()
-      case _                                                   => refresh(branch)
+  def ensureLoaded(branch: BranchChoice): Unit = ensureAsks.emit(branch)
 
   /** Seed main's list from data already fetched elsewhere
     * (`WorkspaceState.preValidate`'s startup listing) so nobody re-requests
-    * what that call just returned. */
+    * what that call just returned. An equal write is absorbed by `listFor`. */
   def seedMain(trees: List[TreeSummaryResponse]): Unit =
-    val v = LoadState.Loaded(trees)
-    if !byBranchVar.now().get(BranchChoice.Main).contains(v) then
-      byBranchVar.update(_.updated(BranchChoice.Main, v))
+    byBranchVar.update(_.updated(BranchChoice.Main, LoadState.Loaded(trees)))
 
   // A workspace key change invalidates every cached list (they belong to the
   // old workspace). Resets are emitted into every existing bus FIRST so any
@@ -118,17 +128,17 @@ final class TreeListState(
   }(using unsafeWindowOwner)
 
   // Prune entries for scenarios that no longer exist — reacts to the shared
-  // scenario list, reads its own state via now() (ADR-019 Pattern 6). Only a
-  // Loaded list is trusted as evidence a branch is gone (Idle/Loading/Failed
-  // are not), mirroring ScenarioState's branch-fallback subscription. The
-  // dropped branch's bus also gets a reset so an in-flight fetch for it dies
-  // rather than resurrecting the entry. Removing (not just emptying) the
-  // entry means a later re-created scenario with the same name starts from
-  // Idle and fetches fresh.
-  scenarios.changes.foreach {
-    case LoadState.Loaded(list) =>
+  // scenario list and samples its own map with it. Only a Loaded list is
+  // trusted as evidence a branch is gone (Idle/Loading/Failed are not),
+  // mirroring ScenarioState's branch-fallback subscription. The dropped
+  // branch's bus also gets a reset so an in-flight fetch for it dies rather
+  // than resurrecting the entry. Removing (not just emptying) the entry means
+  // a later re-created scenario with the same name starts from Idle and
+  // fetches fresh.
+  scenarios.changes.withCurrentValueOf(byBranchVar.signal).foreach {
+    case (LoadState.Loaded(list), m) =>
       val names = list.map(_.name).toSet
-      val stale = byBranchVar.now().keys.collect {
+      val stale = m.keys.collect {
         case b @ BranchChoice.Scenario(name) if !names.contains(name) => b
       }.toSet
       if stale.nonEmpty then

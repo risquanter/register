@@ -574,9 +574,9 @@ object RiskTreeServiceLiveSpec extends ZIOSpecDefault {
           rootId = tree.rootId
           
           // Test at multiple thresholds
-          prob1 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 1000L, testEntity, false, BranchRef.Main, None))   // Low threshold
-          prob2 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 25000L, testEntity, false, BranchRef.Main, None))  // Mid threshold
-          prob3 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 50000L, testEntity, false, BranchRef.Main, None))  // High threshold
+          prob1 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 1000L, testEntity, false, BranchRef.Main, None, MitigationSelection.Inherent))   // Low threshold
+          prob2 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 25000L, testEntity, false, BranchRef.Main, None, MitigationSelection.Inherent))  // Mid threshold
+          prob3 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 50000L, testEntity, false, BranchRef.Main, None, MitigationSelection.Inherent))  // High threshold
         } yield (prob1.probability, prob2.probability, prob3.probability)
 
         program.assert { case (prob1, prob2, prob3) =>
@@ -595,8 +595,8 @@ object RiskTreeServiceLiveSpec extends ZIOSpecDefault {
           rootId = tree.rootId
           
           // Call twice with same threshold
-          prob1 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 10000L, testEntity, false, BranchRef.Main, None))
-          prob2 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 10000L, testEntity, false, BranchRef.Main, None))
+          prob1 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 10000L, testEntity, false, BranchRef.Main, None, MitigationSelection.Inherent))
+          prob2 <- service(_.probOfExceedance(stubWsId, tree.id, rootId, 10000L, testEntity, false, BranchRef.Main, None, MitigationSelection.Inherent))
         } yield (prob1, prob2)
 
         program.assert { case (prob1, prob2) =>
