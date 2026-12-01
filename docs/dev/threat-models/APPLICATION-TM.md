@@ -92,8 +92,8 @@ Each threat is one YAML block under its own heading, and the heading repeats
 #                                         past, and whether it stops attempts
 #                                         one by one or works or fails as a
 #                                         whole
-#   decision        - the user's ruling on an open threat: fix, accept or
-#                     route, with what it names; null until ruled
+#   decision        - the user's ruling on an open threat: reduce, accept,
+#                     share or avoid, with what it names; null until ruled
 #   related_code    - list of repository-relative paths directly involved
 #   todo            - outstanding work, or null
 ```
@@ -119,7 +119,7 @@ k3d elements from the register-infra repository.
 | Irmin | Content-addressed store for risk trees and their history, read and written over GraphQL | `persistence` profile in compose; a pod in k3d |
 | PostgreSQL | Workspace records: the key's SHA-256 hash and the workspace's trees | `persistence` profile in compose; a pod in k3d |
 | SpiceDB | Answers permission checks in `fine-grained` mode. Its elements and controls are in the k3d Layer 2 model | a pod in k3d, Layer 2 |
-| OpenTelemetry collector | Receives the server's spans and metrics over OTLP. Its `debug` exporter prints traces and metrics to its stdout, and its `prometheus` exporter serves metrics on port 8889 | `observability` profile in compose |
+| OpenTelemetry collector | Receives the server's spans and metrics over OTLP. Its `debug` exporter prints a summary line for each batch of traces and metrics to its stdout, and its `prometheus` exporter serves metrics on port 8889 | `observability` profile in compose |
 | API client | Any HTTP client on a network that reaches the host | outside the host |
 | Host process | Any process an account on the host runs, such as `curl` or a monitoring probe. It reaches the published ports without leaving the host | the host |
 | edge gateway | Envoy Gateway. Its elements and controls are in the k3d models | k3d |
@@ -427,7 +427,7 @@ process boundary and a listening port.
 | API client (external) | none: holding the key is the identity (ADR-021) | n/a | T17 | n/a | n/a | n/a |
 | Host process (external) | T7 for `/admin`. Probes: none, constant answers (`HealthProbeServer.scala`) | n/a | T17 | n/a | n/a | n/a |
 | Docker host and daemon (process) | none: taken as correct | none: same | none: same | T22 | none: same | T22 |
-| Docker log store (store, logs) | n/a | none: only the daemon writes it | none: same | T5, T14, T22 | T23 | n/a |
+| Docker log store (store, logs) | n/a | none: only the daemon writes it | none: same | T5, T22. Span attributes: none, the `debug` exporter at `verbosity: normal` prints a summary line per batch (`otel-collector-config.yaml`) | T23 | n/a |
 | Docker volumes (store) | n/a | T22. Through the processes: T11, T12 | n/a | T22 | T8 | n/a |
 | Compose file and env files (store) | n/a | T22, T21 | n/a | T22. Database password: none, it is public (`docker-compose.yml`) | none: read once at `up` | n/a |
 | Local image store (store) | n/a | T18 | n/a | none: no Dockerfile bakes a secret in | none: needs the daemon, T22 | n/a |
@@ -445,7 +445,7 @@ process boundary and a listening port.
 | DF8 | T12, T19 | T12, T19 | T12, T9 |
 | DF10 | T13 | T14, T19 | none: batched asynchronous export (`TelemetryLive.scala`). No test proves it |
 | DF11 | T22 | T22 | none: read once at start |
-| DF12 | none: daemon taken as correct | T5, T14, T22. Workspace identifier in the server log: none, permitted ([TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.3) | T23 |
+| DF12 | none: daemon taken as correct | T5, T22. Span attributes: none, the `debug` exporter at `verbosity: normal` prints a summary line per batch (`otel-collector-config.yaml`). Workspace identifier in the server log: none, permitted ([TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.3) | T23 |
 | DF13 | T13 | T13 | T13 |
 | DF15 | T21 | none: the file is in the public repository | none: read at start |
 | DF16 | T22 | T22 | T8 |
@@ -1040,9 +1040,8 @@ triage:
     While the observability profile runs: any element of B1, and anything that
     reaches host ports 4317, 4318, 8888 and 8889, with no credential.
   in_the_way: >
-    Nothing. What port 8889 serves is still unchecked. The check needs
-    register-server to send telemetry, and no register-server image at the
-    current version is in the local image store.
+    Nothing. What port 8889 serves is still unchecked. The check is given
+    below the entry.
 decision: null
 related_code:
   - otel-collector-config.yaml
@@ -1066,14 +1065,14 @@ statement: >
   A person or tool that can read the collector's output or the traffic to it,
   holding no workspace key, can read the text of users' queries and the tree
   and node identifiers of their requests, which leads to disclosure of what a
-  customer asks of its risk model, negatively impacting the risk trees and the
-  container logs.
+  customer asks of its risk model, negatively impacting the risk trees.
 invariant: A span carries no content a customer wrote.
 failure_mode: >
-  QueryServiceLive sets the span attribute query.text to the submitted query.
-  RiskTreeServiceLive sets tree_id, node_id and node_ids. The exporter sends
-  them over OTLP without TLS. The collector's traces pipeline exports to debug,
-  which prints to stdout and so to the Docker log store.
+  QueryServiceLive sets the span attribute query.text to the submitted query,
+  which can name nodes through node_named. RiskTreeServiceLive sets tree_id,
+  node_id and node_ids. The exporter sends them over OTLP without TLS. The
+  collector's traces pipeline exports to debug at verbosity normal, which
+  prints one summary line per batch and no attribute.
 mitigations:
   - control: The span name holds the route family and never the workspace key
     adr: ADR-021
@@ -1093,13 +1092,13 @@ triage:
     The confidentiality of what customers ask of their risk models, and their
     resource names.
   attempted_by: >
-    While the observability profile runs: an account that can read the container
-    logs (T22), or a party that sees DF10 (T19).
+    While the observability profile runs: a party that sees DF10 (T19). An
+    account that can read the container logs (T22) reads the attributes only if
+    the debug exporter's verbosity is raised to detailed.
   in_the_way: >
-    Reading the container logs needs the daemon's socket, which works as a
-    whole. Nothing in register-server keeps query text out of a span. Whether
-    the debug exporter prints attributes is still unchecked, for the reason
-    given in T13.
+    The debug exporter at verbosity normal keeps the attributes out of the
+    container logs. Nothing in register-server keeps query text out of a span,
+    and DF10 carries it without TLS.
 decision: null
 related_code:
   - modules/server/src/main/scala/com/risquanter/register/services/QueryServiceLive.scala
@@ -1109,10 +1108,16 @@ related_code:
 todo: null
 ```
 
-Whether the `debug` exporter at `verbosity: normal` prints attributes is not
-verified. The check is one query with the profile up, then
-`docker logs otel-collector`. No decision record classifies query text. Tree and
-node identifiers are resource names, which a log may hold.
+The `debug` exporter at `verbosity: normal` prints no attribute. Checked at
+version 0.28.4 with the `observability` profile up: after the queries of
+`examples/demo-simple-curl.sh`, `docker logs otel-collector` held one summary
+line for a batch of 27 spans and none of `query.text`, `tree_id`, `node_id` or
+a node name. A query can name a node, as `node_named("IT Risk")` does, so
+`query.text` carries node names a customer wrote. ADR-035 §5 states that a
+query's vocabulary is resource names and that an accepted query's text is
+recorded in its trace span. That section rules on refusals only, and no
+decision record classifies query text in telemetry. Tree and node identifiers
+are resource names, which a log may hold.
 
 ### T15: The SPA document carries no Content-Security-Policy
 
@@ -1571,7 +1576,8 @@ invariant: The space the container logs take is bounded.
 failure_mode: >
   docker-compose.yml sets no logging options on any service. nginx writes one
   access-log line per request. register-server writes a line per Irmin write.
-  The collector's debug exporter prints what it receives from any caller (T13).
+  The collector's debug exporter prints a summary line for each batch it
+  receives from any caller (T13).
 mitigations:
   - control: A log driver with a size limit and rotation on each service
     adr: null
