@@ -19,5 +19,9 @@ object NoticeMessages:
   /** An Inherent cell of a node the card's last query run matched. */
   val MatchedByQuery: String = "Matched by the query."
 
+  /** A Residual cell of a node no mitigation is scoped at or below. */
+  val ResidualEqualsInherent: String =
+    "No mitigation reaches this node, so its Residual curve equals its Inherent curve."
+
   /** A card whose Pin curves box is checked. */
   val CurvesPinned: String = "Further query runs leave this card's checked boxes as they are."

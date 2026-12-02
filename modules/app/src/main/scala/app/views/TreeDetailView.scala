@@ -207,8 +207,9 @@ object TreeDetailView:
       // even when the value is unchanged — an unguarded None-over-None write
       // here rippled through clearPreview into the chart-spec chain and
       // re-embedded the Vega chart (resetting its toggles) on every click.
+      // The picker is read as it is at the click.
       onClick --> { _ => pickerOpenFor.now().foreach(_ => pickerOpenFor.set(None)) },
-      // The Escape key closes the picker.
+      // The Escape key closes the picker, read as it is at the key press.
       onKeyDown --> { ev =>
         (ev.key, pickerOpenFor.now()) match
           case (EscapeKey, Some(_)) => pickerOpenFor.set(None)
@@ -515,12 +516,14 @@ object TreeDetailView:
   private def gridCell(column: GridColumn, view: NodeView, content: Modifier[HtmlElement]*): HtmlElement =
     td(cls := "tree-grid-cell", columnHover(column, view), content)
 
-  /** A box's tooltip: why it cannot be changed, or nothing. */
-  private def boxTooltip(matchedByQuery: Boolean, locked: Boolean): String =
-    (locked, matchedByQuery) match
-      case (true, _)      => NoticeMessages.SelectionMirrored
-      case (false, true)  => NoticeMessages.MatchedByQuery
-      case (false, false) => NoTooltip
+  /** A box's tooltip: why it cannot be changed, or the cell's own note. */
+  private def boxTooltip(note: String, locked: Boolean): String =
+    if locked then NoticeMessages.SelectionMirrored else note
+
+  /** The sentence for a Residual cell of `node`: none where a mitigation is
+    * scoped at the node or below it. */
+  private[views] def residualNote(response: TreeStructureResponse, node: NodeId): String =
+    MitigationReadout.badgeAt(response, node).fold(NoticeMessages.ResidualEqualsInherent)(_ => NoTooltip)
 
   private def isOn(toggle: MitigationToggle): Boolean = toggle match
     case MitigationToggle.On                             => true
@@ -547,22 +550,27 @@ object TreeDetailView:
       ),
       indeterminate <-- partial,
       disabled <-- view.selectionLocked,
-      title <-- view.selectionLocked.map(boxTooltip(matchedByQuery = false, _))
+      title <-- view.selectionLocked.map(boxTooltip(NoTooltip, _))
     )
 
   /** A node row's cell: the box that draws `node`'s curve under `column`. The
     * Inherent cell of a node the card's last query run matched carries the
-    * mark, and its box is an ordinary one. The box is drawn from the grid, so
-    * a check the limit refuses leaves it unchecked. */
+    * mark, and its box is an ordinary one. The Residual cell of a node no
+    * mitigation reaches says that its curve equals the Inherent one. The box
+    * is drawn from the grid, so a check the limit refuses leaves it unchecked. */
   private def checkCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement =
     val chart  = view.state.chartState
     val boxChecked = chart.grid.map(_.isChecked(column, node)).distinct
     val matched: Signal[Boolean] = column match
       case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node)).distinct
       case GridColumn.Residual | GridColumn.User(_) => Val(false)
+    val note: Signal[String] = column match
+      case GridColumn.Inherent => matched.map(if _ then NoticeMessages.MatchedByQuery else NoTooltip)
+      case GridColumn.Residual => Val(residualNote(view.response, node))
+      case GridColumn.User(_)  => Val(NoTooltip)
     gridCell(column, view,
       cls("tree-grid-cell--matched") <-- matched,
-      title <-- matched.map(if _ then NoticeMessages.MatchedByQuery else NoTooltip),
+      title <-- note,
       input(
         typ := "checkbox",
         cls := "tree-grid-box",
@@ -571,7 +579,7 @@ object TreeDetailView:
           onInput.mapToChecked --> (on => chart.setChecked(column, node, on))
         ),
         disabled <-- view.selectionLocked,
-        title <-- matched.combineWith(view.selectionLocked).map(boxTooltip)
+        title <-- note.combineWith(view.selectionLocked).map(boxTooltip)
       )
     )
 
