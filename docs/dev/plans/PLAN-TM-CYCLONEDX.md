@@ -2,9 +2,12 @@
 
 Plan code `TM`. Decisions in this document are labelled `TM-D-<n>`.
 
-**Status.** Written 2026-12-01 and reduced the same day by `TM-D-30` to
-`TM-D-39`. No decision is open. Seven choices in §8.3 are derived by
-the author and are confirmed or changed when this plan is approved.
+**Status.** Implemented 2026-12-02. Written 2026-12-01 and reduced the same
+day by `TM-D-30` to `TM-D-39`. The seven choices in §8.3 were confirmed on
+approval. Every item of §7 passed: `TmCheck` decodes the document and resolves
+its references, the printed crossings match §2.5, the diagram renders in the
+light and the dark theme, and the four test tiers are green. The judgement
+against the three goals is §6 of `COMPOSE-PERSISTENT-TM.md`.
 
 ---
 
