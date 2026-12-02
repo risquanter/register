@@ -3066,3 +3066,139 @@ wire shape, so it needs its own plan.
 
 **Status.** Open, and undecided. Reconsider it when a screen for relative
 mitigations is designed.
+
+## 72. vql-engine 0.24.0 keeps a number and a quoted literal apart, and prints formulas that parse back — what register changes on the pin bump
+
+**What changed in the engine.** A number is written bare and text is written
+between quotes. `42` is the number 42, and `"42"` is the text "42". The parse
+tree keeps the difference, each literal sort declares which kind it takes, and
+the binder refuses a literal of the other kind. `FOLPrinter.print` writes a
+formula that `FOLParser.parse` reads back as the same formula. The engine
+record is vql-engine's `docs/ADR-026.md`, and the plan is its
+`docs/PLAN-printer-round-trip.md`.
+
+- `logic.Term` gains `Numeral(text)`. `Term.Const` holds quoted text only. A
+  bare `nil` is `Fn("nil", [])`.
+- `TypeCatalog.literalValidators` is `Map[TypeId, LiteralValidator]`, where
+  `LiteralValidator(kind: LiteralKind, parse: String => Option[Any])`.
+  `LiteralParser.asValidator` returns one, with kind `Numeral` for `Long` and
+  `Double`.
+- `vql.error.TypeCheckError` gains
+  `LiteralKindMismatch(sort: TypeId, expected: LiteralKind, sourceText: LiteralText)`.
+- `FOLParser.parse` reads a bare decimal such as `0.05`.
+- A named constant's name is a `lexer.LiteralText`. `TypeCatalog.constants` is
+  `Map[LiteralText, TypeId]`, and `BoundTerm.ConstRef.name` and
+  `DeclarationSite.Constant.name` are `LiteralText`. The dispatcher still
+  receives the name as a `String`.
+
+**What register changes.**
+
+- `build.sbt` line 40: `vqlEngineVersion` to `"0.24.0"`.
+- `modules/server/.../foladapter/RiskTreeKnowledgeBase.scala` line 382: each of
+  the six entries becomes a `LiteralValidator`. `LossSort` and
+  `ProbabilitySort` take `LiteralKind.Numeral`. `NodeNameLiteralSort`,
+  `NodeIdLiteralSort`, `MitigationNameLiteralSort` and
+  `MitigationIdLiteralSort` take `LiteralKind.Text`.
+- `modules/common/.../http/errors/BindProblem.scala`: the `TypeCheckError` match
+  beside line 120 is exhaustive and stops compiling until it gains
+  `LiteralKindMismatch`. `namesAbsentNode`, line 161, decides
+  `UNKNOWN_REFERENCE`. `node_named(42)` gave `UnparseableConstant` with a
+  node-name sort, and now gives `LiteralKindMismatch`, so its refusal code is
+  register's to decide.
+- `modules/common/.../common/FolSymbols.scala` line 237 builds `constants` as
+  `Map[String, TypeId]`, and line 287 reads its key set as strings. Both take
+  `LiteralText` keys.
+- `modules/server/.../services/QueryServiceLive.scala` lines 183–184 match
+  `BoundTerm.ConstRef(ValuationBasis.Inherent.symbol, _)` and its residual
+  twin. The patterns stop compiling until they compare the `LiteralText` name.
+- `RiskTreeKnowledgeBaseSpec` lines 645, 683 and 880 compare the constants'
+  keys with strings.
+- `RiskTreeKnowledgeBaseSpec` lines 642–650 and 859–865 read a
+  `literalValidators` entry and call it as a function. Each entry is a
+  `LiteralValidator`, so each call becomes `.parse(…)`.
+- `TypeCheckError.UnparseableConstant` is `(sort, sourceText)`. Its `name`
+  field always held the same text as `sourceText` and is removed.
+  `BindProblem.scala`'s arm `UnparseableConstant(_, sortId, sourceText)` drops
+  its first argument. The patterns at `BinderIntegrationSpec.scala:130` and
+  `RiskTreeKnowledgeBaseSpec.scala:785,797` read the text as their first
+  argument, and read it as the second.
+- Saved queries and targeting predicates that write a number between quotes,
+  such as `"5000000"` at a loss position, no longer bind. Check the stored
+  data before the bump.
+- ADR-028 §2's sample writes `literalValidators = Map(nodeSort -> ((s: String) => …))`,
+  which no longer compiles. The appendix's "Literal Resolution" and its §5
+  refusal table gain the kind rule. ADR-029 §3, row "FOL
+  `VagueQueryParser.parse`", gains the kind check on resolution.
+- `PLAN-MITIGATION-DESIGN-VIEW.md` §12 waits on this release.
+
+**Status.** Waits on the 0.24.0 release.
+
+## 73. vql-engine 0.24.0 also types a variable's name — what register changes on the pin bump
+
+**What changed in the engine.** A variable's name is a `lexer.VariableText`
+everywhere above the parsed tree, where it was a `String`. A caller builds one
+with `VariableText.of("x")`, which throws `IllegalArgumentException` for a name
+no query text can produce. The parsed tree, `Term.Var`, `Formula.Forall` and
+`Formula.Exists`, keeps `String`. The plan is vql-engine's
+`docs/PLAN-typed-variable-names.md`.
+
+- `ParsedQuery.variable` is a `VariableText`, and `ParsedQuery.answerVars` a
+  `List[VariableText]`. `rangeVars` and `scopeVars` return `Set[VariableText]`.
+- `BoundVar.name` is a `VariableText`.
+- `QueryBinder.bindSatisfyingFormula` and `VagueSemantics.satisfyingSet` take
+  `variable: VariableText`.
+- `VagueSemantics.evaluateTyped` and `TypedSemantics.evaluate` take
+  `answerTuple: Map[VariableText, Value]`.
+- `QueryError.UnboundVariableError.boundVariables` is a `Set[VariableText]`.
+- `ParsedQuery.toString` and `BoundVar.toString` print a name as `Word(x)`.
+
+**What register changes.**
+
+- `build.sbt` line 40: `vqlEngineVersion` to `"0.24.0"`. This is the same bump
+  as §72, and the two entries are done together.
+- `modules/common/.../http/requests/QueryRequest.scala` line 48:
+  `parsed.answerVars` holds `VariableText` values, and `answerVariable` takes a
+  `String`.
+- `modules/server/.../services/cache/MitigationScopeResolver.scala` line 117
+  passes a `String` from `FOLUtil.fvFOL` to `bindSatisfyingFormula`, which
+  takes a `VariableText`. Line 130 wraps `boundVar.name` in `VariableText.of`,
+  which no longer compiles.
+- `modules/server/.../services/QueryServiceLive.scala` line 121 writes
+  `parsed.toString` into the trace attribute `query.text`. The variable prints
+  as `Word(x)`.
+- `QueryProblemFromQueryErrorSpec` lines 156 and 189 build
+  `UnboundVariableError` with a `Set[String]`. `"<caller text>"` on line 156 is
+  not a name `VariableText.of` admits.
+- ADR-035 §5 says of a defect's reason: "It never names
+  `UnboundVariableError`'s bound variables, which hold caller text of any
+  kind." They now hold `VariableText` values. The comment beside
+  `QueryProblem.scala` line 561 repeats the sentence.
+
+**Status.** Waits on the 0.24.0 release, together with §72.
+
+## 74. A loss estimate read from a CycloneDX threat model needs defaults the system can set
+
+**The convention.** A CycloneDX 2.0 risk states a financial loss as an
+`estimateRange` with three optional numbers: `minimum`, `mostLikely` and
+`maximum`. The schema gives them no percentile. `PLAN-TM-CYCLONEDX.md` rules
+how register reads them (`TM-D-37`):
+
+- `minimum` and `maximum` alone are a lognormal statement. They are the two
+  loss bounds, read as the 5th and the 95th percentile like every lognormal
+  statement.
+- `minimum`, `mostLikely` and `maximum` together are a metalog statement with
+  three anchors, at the 10th, 50th and 90th percentile. The number of terms is
+  the number of anchors, three.
+
+**What is to be done.** The percentiles the three numbers are read at, and the
+term count, are fixed in the convention's text today. Make sure the system can
+set them as defaults, so that a reader of a threat model gets sensible values
+without stating them and an operator can change them.
+
+**What to examine first.** `minimum` and `maximum` are read at different
+percentiles in the two cases, 5 and 95 against 10 and 90. `mostLikely` is the
+schema's word for the most probable value, and the convention reads it as the
+median. Both are accepted for now as a documented convention.
+
+**Status.** Not routed to a plan. It belongs with the tool that creates a risk
+tree from a threat model, which `PLAN-TM-CYCLONEDX.md` leaves out of scope.

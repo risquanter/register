@@ -1,0 +1,4152 @@
+{
+  "specFormat": "CycloneDX",
+  "specVersion": "2.0",
+  "blueprints": [
+    {
+      "refId": "BP",
+      "name": "Risquanter Register, deployment compose-persistent",
+      "description": "Docker Compose with the frontend and persistence profiles and the env file .env.irmin, in auth mode capability-only. The observability profile adds the OpenTelemetry collector. The model covers the running system. Building the images, the test stacks and the development workflow are outside it.",
+      "modelTypes": [
+        "data-flow"
+      ],
+      "assets": [
+        {
+          "refId": "SPA",
+          "name": "Single-page application",
+          "type": "process",
+          "zone": "B5",
+          "description": "Scala.js and Laminar, served as static files and run in the user's browser. The production build calls the API on its own origin."
+        },
+        {
+          "refId": "NGINX",
+          "name": "frontend (nginx)",
+          "type": "service",
+          "zone": "B7",
+          "description": "Serves the SPA files and /config.json on host port 18080, and passes /w/* (unless Accept contains text/html), /workspaces, /distribution, /health and /docs on to register-server. It does not pass /admin on. The image runs as uid 101, and compose sets read_only, no-new-privileges and a 10 MiB /tmp."
+        },
+        {
+          "refId": "SRV",
+          "name": "register-server",
+          "type": "service",
+          "zone": "B2",
+          "description": "The ZIO, Tapir and zio-http backend, compiled as a GraalVM native image. Port 8090 serves the API and port 8091 serves health probes, and compose publishes both on the host. It runs in capability-only mode, the default of register.auth.mode, because compose does not set REGISTER_AUTH_MODE. The env file .env.irmin sets REGISTER_REPOSITORY_TYPE=irmin and REGISTER_WORKSPACE_STORE_BACKEND=postgres.",
+          "interfaces": [
+            {
+              "name": "Routes that check no credential, port 8090",
+              "type": "rest",
+              "protocol": "HTTP",
+              "authentication": [
+                "none"
+              ],
+              "description": "x-user-id is read as an optional header on POST /distribution/preview. The controller of the admin route takes the system maintenance token and checks nothing about the caller.",
+              "operations": [
+                "POST /workspaces",
+                "POST /distribution/preview",
+                "DELETE /admin/workspaces/expired",
+                "GET /health",
+                "GET /docs"
+              ]
+            },
+            {
+              "name": "Routes that check the workspace key, port 8090",
+              "type": "rest",
+              "protocol": "HTTP",
+              "authentication": [
+                "api-key"
+              ],
+              "description": "The credential is the workspace key in the path. x-user-id is read as an optional header, and in capability-only mode only no-op services receive it. The event stream resolves the key once, when the stream opens.",
+              "operations": [
+                "/w/{key}/...: trees, history, revert, structure, changed nodes, analysis, query, scenarios, rotate, delete",
+                "GET /w/{key}/events/tree/{treeId}"
+              ]
+            },
+            {
+              "name": "Probe routes, port 8091",
+              "type": "rest",
+              "protocol": "HTTP",
+              "authentication": [
+                "none"
+              ],
+              "operations": [
+                "GET /health",
+                "GET /ready"
+              ]
+            }
+          ],
+          "externalReferences": [
+            {
+              "type": "vcs",
+              "url": "modules/common/src/main/scala/com/risquanter/register/http/endpoints/"
+            },
+            {
+              "type": "vcs",
+              "url": "modules/server/src/main/scala/com/risquanter/register/http/HealthProbeServer.scala"
+            }
+          ]
+        },
+        {
+          "refId": "IRMIN",
+          "name": "Irmin",
+          "type": "service",
+          "zone": "B6",
+          "description": "Content-addressed store for risk trees and their history, read and written over GraphQL on port 8080, published on the host as 9080. The image runs irmin graphql --port 8080 --address 0.0.0.0 --root /data as uid 65532. Compose sets read_only, no-new-privileges and a 10 MiB /tmp."
+        },
+        {
+          "refId": "PG",
+          "name": "PostgreSQL",
+          "type": "service",
+          "zone": "B3",
+          "description": "Holds the workspace records: the key's SHA-256 hash and the workspace's trees. Image postgres:17-alpine, port 5432, published on the host. Compose sets no hardening."
+        },
+        {
+          "refId": "OTEL",
+          "name": "OpenTelemetry collector",
+          "type": "service",
+          "zone": "B8",
+          "description": "Runs only with the observability profile. Receives the server's spans and metrics over OTLP on 4317 and 4318. Its debug exporter prints a summary line for each batch to its stdout, and its prometheus exporter serves metrics on port 8889. Compose sets no hardening."
+        },
+        {
+          "refId": "DAEMON",
+          "name": "Docker host and daemon",
+          "type": "infrastructure",
+          "zone": "B9",
+          "description": "Runs every container. Holds their environment, volumes and logs, and can exec into any container."
+        },
+        {
+          "refId": "DNS",
+          "name": "Docker embedded DNS",
+          "type": "infrastructure",
+          "zone": "B9",
+          "description": "The daemon's resolver at 127.0.0.11, an address fixed by Docker, inside each container. It resolves the service names register-server, irmin, postgres and otel-collector."
+        },
+        {
+          "refId": "CAPACITY",
+          "name": "Simulation capacity",
+          "type": "resource",
+          "zone": "B2",
+          "description": "register-server's CPU and memory. Bounded by maxRequestBytes (8 MiB, enforced in Application.scala) and the container's limits of 2 CPUs and 256 MiB. maxConcurrentSimulations (4) is configured and no server code reads it.",
+          "externalReferences": [
+            {
+              "type": "documentation",
+              "url": "modules/server/src/main/resources/application.conf"
+            },
+            {
+              "type": "documentation",
+              "url": "docker-compose.yml"
+            }
+          ]
+        }
+      ],
+      "dataStores": [
+        {
+          "refId": "LOGS",
+          "name": "Docker log store",
+          "type": "event-log",
+          "zone": "B9",
+          "dataSets": [
+            "LOGDATA"
+          ],
+          "description": "The daemon's store of each container's stdout and stderr, read with docker logs."
+        },
+        {
+          "refId": "VOL",
+          "name": "Docker volumes irmin-data and pg-data",
+          "type": "file",
+          "zone": "B9",
+          "dataSets": [
+            "TREES",
+            "WSREC",
+            "WSID",
+            "RESNAMES"
+          ],
+          "description": "Named volumes that hold Irmin's store and PostgreSQL's data directory, unencrypted and readable from the host."
+        },
+        {
+          "refId": "ENV",
+          "name": "Compose file, env files and collector configuration",
+          "type": "file",
+          "zone": "B9",
+          "dataSets": [
+            "DBCRED"
+          ],
+          "description": "docker-compose.yml, .env and .env.irmin, together with the shell environment of whoever runs docker compose. They define every container: its image, command, environment, mounts, published ports and hardening options. otel-collector-config.yaml is mounted into the collector as a file."
+        },
+        {
+          "refId": "IMG",
+          "name": "Local image store",
+          "type": "file",
+          "zone": "B9",
+          "description": "The images the daemon creates the containers from, named on each service's image line. An image fixes its process's entrypoint, default command, default environment, user and filesystem."
+        }
+      ],
+      "dataSets": [
+        {
+          "refId": "WSKEY",
+          "name": "Workspace key",
+          "description": "A secret: holding it is permission to use the workspace. 128 bits from SecureRandom, base64url-encoded to 22 characters. Only its SHA-256 hash is stored. Defined in ADR-021 §1–2, ADR-022 and TERMINOLOGY.md §8.2."
+        },
+        {
+          "refId": "TREES",
+          "name": "Risk trees, their history and their scenarios",
+          "description": "The customer's risk analysis. Defined in ADR-017 and ADR-021.",
+          "placements": [
+            {
+              "dataStore": "VOL",
+              "encrypted": false
+            }
+          ]
+        },
+        {
+          "refId": "RESULTS",
+          "name": "Simulation results",
+          "description": "Loss exceedance curves and cached values. Derived from the risk trees, and as confidential as they are. No record classifies them."
+        },
+        {
+          "refId": "WSID",
+          "name": "Confidential identifier (workspace identifier)",
+          "description": "Holding it grants nothing. It never crosses to the client. Defined in ADR-036 and TERMINOLOGY.md §8.3 and §8.7.",
+          "placements": [
+            {
+              "dataStore": "VOL",
+              "encrypted": false
+            }
+          ]
+        },
+        {
+          "refId": "RESNAMES",
+          "name": "Resource names",
+          "description": "Tree, node and mitigation identifiers. They cross to the client in both directions, and may appear in a server log. Defined in TERMINOLOGY.md §8.4 and §8.7.",
+          "placements": [
+            {
+              "dataStore": "VOL",
+              "encrypted": false
+            }
+          ]
+        },
+        {
+          "refId": "WSREC",
+          "name": "Workspace records",
+          "description": "One row per workspace: the SHA-256 hash of its key, and its trees. Stored by PostgreSQL.",
+          "placements": [
+            {
+              "dataStore": "VOL",
+              "encrypted": false
+            }
+          ]
+        },
+        {
+          "refId": "DBCRED",
+          "name": "Database credentials",
+          "description": "REGISTER_DB_USER and REGISTER_DB_PASSWORD. Compose gives the password the fixed value dev-only-password. Defined in ADR-022.",
+          "placements": [
+            {
+              "dataStore": "ENV",
+              "encrypted": false
+            }
+          ]
+        },
+        {
+          "refId": "USERID",
+          "name": "User identity (x-user-id)",
+          "description": "Decoded into UserId.Authenticated. In this deployment only no-op services receive it, so it has no effect. Defined in ADR-012 §7."
+        },
+        {
+          "refId": "LOGDATA",
+          "name": "Container logs",
+          "description": "Whatever each container writes to stdout and stderr. ADR-022: \"Secrets must never appear in logs or error messages\".",
+          "placements": [
+            {
+              "dataStore": "LOGS",
+              "encrypted": false
+            }
+          ]
+        }
+      ],
+      "zones": [
+        {
+          "refId": "B9",
+          "name": "B9 host",
+          "type": "trust",
+          "description": "The host: the deployment, the Docker daemon with its embedded DNS, the Docker log store, the Docker volumes, the local image store, and the compose file and env files."
+        },
+        {
+          "refId": "B1",
+          "name": "B1 deployment",
+          "type": "trust",
+          "description": "Everything the operator runs on the bridge network register-network.",
+          "parent": "B9"
+        },
+        {
+          "refId": "B2",
+          "name": "B2 register-server process",
+          "type": "trust",
+          "description": "The register-server process. ADR-039 §1: \"the trust region is the memory of one process\".",
+          "parent": "B1"
+        },
+        {
+          "refId": "B3",
+          "name": "B3 PostgreSQL process",
+          "type": "trust",
+          "description": "The PostgreSQL process.",
+          "parent": "B1"
+        },
+        {
+          "refId": "B6",
+          "name": "B6 Irmin process",
+          "type": "trust",
+          "description": "The Irmin process.",
+          "parent": "B1"
+        },
+        {
+          "refId": "B7",
+          "name": "B7 frontend process",
+          "type": "trust",
+          "description": "The frontend (nginx) process.",
+          "parent": "B1"
+        },
+        {
+          "refId": "B8",
+          "name": "B8 collector process",
+          "type": "trust",
+          "description": "The OpenTelemetry collector process. It runs while the observability profile runs.",
+          "parent": "B1"
+        },
+        {
+          "refId": "B5",
+          "name": "B5 SPA process",
+          "type": "trust",
+          "description": "The single-page application's process in the browser. ADR-039 §1 names it as the second trust region."
+        }
+      ],
+      "boundaries": [
+        {
+          "refId": "B1.edge",
+          "name": "Edge of B1",
+          "type": "trust",
+          "zones": [
+            "B1"
+          ],
+          "crossingRequirements": {
+            "authentication": [
+              "none"
+            ]
+          },
+          "properties": [
+            {
+              "name": "register:admits",
+              "value": "Anything that reaches the host on a published port: 8090 and 8091 (register-server), 18080 (frontend), 9080 (Irmin), 5432 (PostgreSQL), and with the observability profile 4317, 4318, 8888 and 8889 (collector). The port mappings in docker-compose.yml name no host address, so Docker publishes them on every host interface. Wider than designed: ports 9080 and 5432 have no designed flow from outside B1, and the collector's ports 4317 and 4318 have none."
+            }
+          ]
+        },
+        {
+          "refId": "B2.edge",
+          "name": "Edge of B2",
+          "type": "trust",
+          "zones": [
+            "B2"
+          ],
+          "crossingRequirements": {
+            "authentication": [
+              "none"
+            ]
+          },
+          "properties": [
+            {
+              "name": "register:admits",
+              "value": "On 8090, every route from every element of B1 and from anything that reaches the host port, including DELETE /admin/workspaces/expired, which checks no credential. On 8091, the probe routes. Wider than designed: the /admin route has no designed caller outside the operator, and nothing in compose restricts who calls it."
+            }
+          ]
+        },
+        {
+          "refId": "B3.edge",
+          "name": "Edge of B3",
+          "type": "trust",
+          "zones": [
+            "B3"
+          ],
+          "crossingRequirements": {
+            "authentication": [
+              "scram"
+            ]
+          },
+          "properties": [
+            {
+              "name": "register:admits",
+              "value": "Every element of B1, and anything that reaches host port 5432, that presents user register_app with its password. The password is the fixed value dev-only-password, written in docker-compose.yml. Wider than designed: only register-server is designed to connect, and the password is public in the repository."
+            }
+          ]
+        },
+        {
+          "refId": "B5.edge",
+          "name": "Edge of B5",
+          "type": "trust",
+          "zones": [
+            "B5"
+          ],
+          "crossingRequirements": {
+            "authentication": [
+              "none"
+            ]
+          },
+          "properties": [
+            {
+              "name": "register:admits",
+              "value": "Scripts and connections from any origin. Neither modules/app/index.html nor the frontend's nginx sends a Content-Security-Policy. register-server's policy applies only to responses register-server writes, and the SPA's HTML is not one of them. Wider than designed: the SPA is designed to load scripts and call APIs only on its own origin."
+            }
+          ]
+        },
+        {
+          "refId": "B6.edge",
+          "name": "Edge of B6",
+          "type": "trust",
+          "zones": [
+            "B6"
+          ],
+          "crossingRequirements": {
+            "authentication": [
+              "none"
+            ]
+          },
+          "properties": [
+            {
+              "name": "register:admits",
+              "value": "On 8080, every element of B1, with no credential. On host port 9080, anything that reaches the host port. Wider than designed: only register-server is designed to call Irmin, and any caller can read and rewrite every risk tree."
+            }
+          ]
+        },
+        {
+          "refId": "B7.edge",
+          "name": "Edge of B7",
+          "type": "trust",
+          "zones": [
+            "B7"
+          ],
+          "crossingRequirements": {
+            "authentication": [
+              "none"
+            ]
+          },
+          "properties": [
+            {
+              "name": "register:admits",
+              "value": "On 8080, every element of B1. On host port 18080, anything that reaches the host port. Not wider than designed: the frontend is the public entry, and every caller it admits is one it is designed to serve."
+            }
+          ]
+        },
+        {
+          "refId": "B8.edge",
+          "name": "Edge of B8",
+          "type": "trust",
+          "zones": [
+            "B8"
+          ],
+          "crossingRequirements": {
+            "authentication": [
+              "none"
+            ]
+          },
+          "properties": [
+            {
+              "name": "register:admits",
+              "value": "On 4317 and 4318, every element of B1 and anything that reaches the host ports, with no credential. On 8888 and 8889, anything that reaches the host ports. Wider than designed: only register-server is designed to send telemetry, and any caller can send spans and metrics."
+            }
+          ]
+        },
+        {
+          "refId": "B9.edge",
+          "name": "Edge of B9",
+          "type": "trust",
+          "zones": [
+            "B9"
+          ],
+          "crossingRequirements": {
+            "authentication": [
+              "none"
+            ]
+          },
+          "properties": [
+            {
+              "name": "register:admits",
+              "value": "From the network: anything that reaches a published port. The repository configures no host firewall. On the host: root, and every account the daemon's socket admits. Through the daemon such an account reads each container's definition, including its environment, reads its logs and volumes, runs commands inside it, and starts a container with any host path mounted. Every account that can write the checkout can change the compose file, the env files and the collector's configuration, and every account that can read it can read the env files. Wider than designed: from the network, as B1. On the host, only the operator is designed to change the configuration and to call the daemon."
+            }
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "refId": "DF1",
+          "name": "SPA files",
+          "type": "data",
+          "description": "Requests for the SPA files and /config.json. HTTP on host port 18080.",
+          "source": "SPA",
+          "destination": "NGINX",
+          "encrypted": false,
+          "protocols": [
+            "HTTP"
+          ]
+        },
+        {
+          "refId": "DF2a",
+          "name": "API request from the SPA",
+          "type": "data",
+          "description": "API requests with the workspace key in the path. HTTP on host port 18080.",
+          "source": "SPA",
+          "destination": "NGINX",
+          "encrypted": false,
+          "protocols": [
+            "HTTP"
+          ]
+        },
+        {
+          "refId": "DF2b",
+          "name": "API request from an API client",
+          "type": "data",
+          "description": "API requests with the workspace key in the path. HTTP on host port 18080.",
+          "source": "CLIENT",
+          "destination": "NGINX",
+          "encrypted": false,
+          "protocols": [
+            "HTTP"
+          ]
+        },
+        {
+          "refId": "DF2c",
+          "name": "API request passed on",
+          "type": "data",
+          "description": "The API requests of DF2a and DF2b, passed on to port 8090. HTTP on register-network.",
+          "source": "NGINX",
+          "destination": "SRV",
+          "encrypted": false,
+          "protocols": [
+            "HTTP"
+          ],
+          "properties": [
+            {
+              "name": "register:ingress-point",
+              "value": "Tapir codec, JSON decoder, typed claim-header input"
+            }
+          ]
+        },
+        {
+          "refId": "DF3a",
+          "name": "Any route, host port, from an API client",
+          "type": "data",
+          "description": "API requests with the workspace key in the path, any route including /admin. HTTP on host port 8090.",
+          "source": "CLIENT",
+          "destination": "SRV",
+          "encrypted": false,
+          "protocols": [
+            "HTTP"
+          ],
+          "properties": [
+            {
+              "name": "register:ingress-point",
+              "value": "Tapir codec, JSON decoder, typed claim-header input"
+            }
+          ]
+        },
+        {
+          "refId": "DF3b",
+          "name": "Any route, host port, from a host process",
+          "type": "data",
+          "description": "API requests with the workspace key in the path, any route including /admin. HTTP on host port 8090.",
+          "source": "HOSTP",
+          "destination": "SRV",
+          "encrypted": false,
+          "protocols": [
+            "HTTP"
+          ],
+          "properties": [
+            {
+              "name": "register:ingress-point",
+              "value": "Tapir codec, JSON decoder, typed claim-header input"
+            }
+          ]
+        },
+        {
+          "refId": "DF4",
+          "name": "Probe",
+          "type": "data",
+          "description": "Health and readiness probes. HTTP on host port 8091.",
+          "source": "HOSTP",
+          "destination": "SRV",
+          "encrypted": false,
+          "protocols": [
+            "HTTP"
+          ]
+        },
+        {
+          "refId": "DF7",
+          "name": "GraphQL",
+          "type": "data",
+          "description": "GraphQL reads and writes of risk trees. HTTP on register-network, with no credential.",
+          "source": "SRV",
+          "destination": "IRMIN",
+          "encrypted": false,
+          "protocols": [
+            "HTTP",
+            "GraphQL"
+          ],
+          "properties": [
+            {
+              "name": "register:ingress-point",
+              "value": "the repository's decode of a stored value"
+            }
+          ]
+        },
+        {
+          "refId": "DF8",
+          "name": "JDBC",
+          "type": "data",
+          "description": "Workspace records, and at startup the Flyway schema migrations, both as REGISTER_DB_USER. JDBC over TCP. Compose configures no TLS.",
+          "source": "SRV",
+          "destination": "PG",
+          "encrypted": false,
+          "protocols": [
+            "JDBC"
+          ],
+          "properties": [
+            {
+              "name": "register:ingress-point",
+              "value": "the row-to-record conversion"
+            }
+          ]
+        },
+        {
+          "refId": "DF10",
+          "name": "OTLP",
+          "type": "data",
+          "description": "Spans and metrics, to http://otel-collector:4317. The flow exists while the observability profile runs.",
+          "source": "SRV",
+          "destination": "OTEL",
+          "encrypted": false,
+          "protocols": [
+            "OTLP",
+            "gRPC"
+          ]
+        },
+        {
+          "refId": "DF11a",
+          "name": "Definition of register-server",
+          "type": "data",
+          "description": "The container's definition at startup: image, environment, mounts, published ports and hardening options. The environment holds register-server's settings and REGISTER_DB_PASSWORD. docker compose fills each ${...} from its caller's shell environment and from the env file, and sends the definition to the daemon over its socket.",
+          "source": "ENV",
+          "destination": "SRV",
+          "encrypted": false,
+          "properties": [
+            {
+              "name": "register:ingress-point",
+              "value": "the config decoder"
+            }
+          ]
+        },
+        {
+          "refId": "DF11b",
+          "name": "Definition of the frontend",
+          "type": "data",
+          "description": "The container's definition at startup. The environment holds BACKEND_URL, REGISTER_REPOSITORY_TYPE, APP_VERSION and REGISTER_DEBUG_UI, which the entrypoint writes into nginx.conf and /config.json.",
+          "source": "ENV",
+          "destination": "NGINX",
+          "encrypted": false
+        },
+        {
+          "refId": "DF11c",
+          "name": "Definition of PostgreSQL",
+          "type": "data",
+          "description": "The container's definition at startup. The environment holds POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD.",
+          "source": "ENV",
+          "destination": "PG",
+          "encrypted": false
+        },
+        {
+          "refId": "DF11d",
+          "name": "Definition of Irmin",
+          "type": "data",
+          "description": "The container's definition at startup. Irmin gets no environment and runs its image's command.",
+          "source": "ENV",
+          "destination": "IRMIN",
+          "encrypted": false
+        },
+        {
+          "refId": "DF11e",
+          "name": "Definition of the collector",
+          "type": "data",
+          "description": "The container's definition at startup. The collector gets no environment and the command --config=/etc/otel-collector-config.yaml.",
+          "source": "ENV",
+          "destination": "OTEL",
+          "encrypted": false
+        },
+        {
+          "refId": "DF12a",
+          "name": "Logs of the frontend",
+          "type": "data",
+          "description": "stdout and stderr: nginx's access log in its masked format and its error log at crit.",
+          "source": "NGINX",
+          "destination": "LOGS",
+          "encrypted": false
+        },
+        {
+          "refId": "DF12b",
+          "name": "Logs of register-server",
+          "type": "data",
+          "description": "stdout and stderr: register-server's log, which names storage paths holding the workspace identifier and tree identifiers.",
+          "source": "SRV",
+          "destination": "LOGS",
+          "encrypted": false
+        },
+        {
+          "refId": "DF12c",
+          "name": "Logs of Irmin",
+          "type": "data",
+          "description": "stdout and stderr: Irmin's own log.",
+          "source": "IRMIN",
+          "destination": "LOGS",
+          "encrypted": false
+        },
+        {
+          "refId": "DF12d",
+          "name": "Logs of PostgreSQL",
+          "type": "data",
+          "description": "stdout and stderr: PostgreSQL's own log.",
+          "source": "PG",
+          "destination": "LOGS",
+          "encrypted": false
+        },
+        {
+          "refId": "DF12e",
+          "name": "Logs of the collector",
+          "type": "data",
+          "description": "stdout and stderr: the debug exporter's output, one summary line per batch.",
+          "source": "OTEL",
+          "destination": "LOGS",
+          "encrypted": false
+        },
+        {
+          "refId": "DF13",
+          "name": "Metrics read",
+          "type": "data",
+          "description": "Metrics reads on host ports 8888 and 8889.",
+          "source": "HOSTP",
+          "destination": "OTEL",
+          "encrypted": false,
+          "protocols": [
+            "HTTP"
+          ]
+        },
+        {
+          "refId": "DF15",
+          "name": "Collector configuration file",
+          "type": "data",
+          "description": "The collector's configuration, otel-collector-config.yaml, as a bind mount of the host file. The mount is not read-only.",
+          "source": "ENV",
+          "destination": "OTEL",
+          "encrypted": false
+        },
+        {
+          "refId": "DF16a",
+          "name": "Irmin's data at rest",
+          "type": "data",
+          "description": "The risk trees at rest on the named volume irmin-data. Unencrypted.",
+          "source": "IRMIN",
+          "destination": "VOL",
+          "encrypted": false
+        },
+        {
+          "refId": "DF16b",
+          "name": "PostgreSQL's data at rest",
+          "type": "data",
+          "description": "The workspace records at rest on the named volume pg-data. Unencrypted.",
+          "source": "PG",
+          "destination": "VOL",
+          "encrypted": false
+        },
+        {
+          "refId": "DF17a",
+          "name": "Name lookup by register-server",
+          "type": "data",
+          "description": "Lookups of the service names, to 127.0.0.11.",
+          "source": "SRV",
+          "destination": "DNS",
+          "encrypted": false,
+          "protocols": [
+            "DNS"
+          ]
+        },
+        {
+          "refId": "DF17b",
+          "name": "Name lookup by the frontend",
+          "type": "data",
+          "description": "Lookups of the service names, to 127.0.0.11. nginx reads the resolver's address from /etc/resolv.conf at startup.",
+          "source": "NGINX",
+          "destination": "DNS",
+          "encrypted": false,
+          "protocols": [
+            "DNS"
+          ]
+        },
+        {
+          "refId": "DF18a",
+          "name": "Healthcheck of the frontend",
+          "type": "data",
+          "description": "The healthcheck command, run inside the container by the daemon: wget to 127.0.0.1.",
+          "source": "DAEMON",
+          "destination": "NGINX",
+          "encrypted": false
+        },
+        {
+          "refId": "DF18b",
+          "name": "Healthcheck of Irmin",
+          "type": "data",
+          "description": "The healthcheck command, run inside the container by the daemon: wget to 127.0.0.1.",
+          "source": "DAEMON",
+          "destination": "IRMIN",
+          "encrypted": false
+        },
+        {
+          "refId": "DF18c",
+          "name": "Healthcheck of PostgreSQL",
+          "type": "data",
+          "description": "The healthcheck command, run inside the container by the daemon: pg_isready.",
+          "source": "DAEMON",
+          "destination": "PG",
+          "encrypted": false
+        },
+        {
+          "refId": "DF19a",
+          "name": "Image of register-server",
+          "type": "data",
+          "description": "What the image fixes for its process: REGISTER_FLYWAY_MIGRATIONS_LOCATION, uid 65532, and the filesystem.",
+          "source": "IMG",
+          "destination": "SRV",
+          "encrypted": false,
+          "properties": [
+            {
+              "name": "register:ingress-point",
+              "value": "the config decoder"
+            }
+          ]
+        },
+        {
+          "refId": "DF19b",
+          "name": "Image of the frontend",
+          "type": "data",
+          "description": "What the image fixes for its process: its entrypoint script and nginx template, as uid 101.",
+          "source": "IMG",
+          "destination": "NGINX",
+          "encrypted": false
+        },
+        {
+          "refId": "DF19c",
+          "name": "Image of PostgreSQL",
+          "type": "data",
+          "description": "What the upstream image postgres:17-alpine sets. The image is named by tag with no digest.",
+          "source": "IMG",
+          "destination": "PG",
+          "encrypted": false
+        },
+        {
+          "refId": "DF19d",
+          "name": "Image of Irmin",
+          "type": "data",
+          "description": "What the image fixes for its process: irmin graphql --port 8080 --address 0.0.0.0 --root /data, as uid 65532.",
+          "source": "IMG",
+          "destination": "IRMIN",
+          "encrypted": false
+        },
+        {
+          "refId": "DF19e",
+          "name": "Image of the collector",
+          "type": "data",
+          "description": "What the upstream image otel/opentelemetry-collector-contrib:0.95.0 sets. The image is named by tag with no digest.",
+          "source": "IMG",
+          "destination": "OTEL",
+          "encrypted": false
+        }
+      ],
+      "actors": [
+        {
+          "refId": "CLIENT",
+          "description": "Any HTTP client on a network that reaches the host.",
+          "party": {
+            "roles": [
+              {
+                "role": "end-user"
+              }
+            ],
+            "persona": {
+              "label": "API client",
+              "archetype": "anonymous",
+              "scope": "external"
+            }
+          }
+        },
+        {
+          "refId": "HOSTP",
+          "zone": "B9",
+          "description": "Any process an account on the host runs, such as curl or a monitoring probe. It reaches the published ports without leaving the host.",
+          "party": {
+            "roles": [
+              {
+                "role": "end-user"
+              }
+            ],
+            "persona": {
+              "label": "Host process",
+              "archetype": "internal",
+              "scope": "internal"
+            }
+          }
+        },
+        {
+          "refId": "NETPATH",
+          "description": "A party on the network path between a client and the host, such as a shared LAN or Wi-Fi network.",
+          "party": {
+            "roles": [
+              {
+                "role": "attacker"
+              }
+            ],
+            "persona": {
+              "label": "Party on the network path",
+              "archetype": "attacker",
+              "scope": "external"
+            }
+          }
+        },
+        {
+          "refId": "REGISTRY",
+          "description": "A party that can change what a registry serves for an image tag.",
+          "party": {
+            "roles": [
+              {
+                "role": "attacker"
+              }
+            ],
+            "persona": {
+              "label": "Party that controls a registry tag",
+              "archetype": "attacker",
+              "scope": "external"
+            }
+          }
+        },
+        {
+          "refId": "INTRUDER",
+          "zone": "B1",
+          "description": "An attacker who controls the process of one container on register-network.",
+          "party": {
+            "roles": [
+              {
+                "role": "attacker"
+              }
+            ],
+            "persona": {
+              "label": "Attacker inside a container",
+              "archetype": "attacker",
+              "scope": "internal"
+            }
+          }
+        },
+        {
+          "refId": "INJECTOR",
+          "description": "An attacker who gets script to run in the SPA's page, through a flaw in the SPA or one of its bundled libraries.",
+          "party": {
+            "roles": [
+              {
+                "role": "attacker"
+              }
+            ],
+            "persona": {
+              "label": "Script injector",
+              "archetype": "attacker",
+              "scope": "external"
+            }
+          }
+        }
+      ],
+      "assumptions": [
+        {
+          "refId": "AS1",
+          "description": "The host's kernel and the Docker daemon are correct. B9's control is enforced by the kernel, and the daemon isolates the containers.",
+          "relatedAssets": [
+            "DAEMON",
+            "DNS"
+          ],
+          "validity": "unverified",
+          "validationMethod": "None. The model takes it as a premise."
+        },
+        {
+          "refId": "AS2",
+          "description": "Only the operator's account passes B9's control on the host. The repository sets no account, no file mode and no socket rule.",
+          "relatedAssets": [
+            "DAEMON",
+            "ENV"
+          ],
+          "validity": "verified",
+          "validationMethod": "On a given host: getent group docker lists the accounts the socket admits besides root, ls -l /var/run/docker.sock shows the socket's own rule, and ls -l docker-compose.yml otel-collector-config.yaml .env .env.irmin shows who can read and write the configuration. Verified on the host this model was assessed on, and on no other."
+        },
+        {
+          "refId": "AS3",
+          "description": "The browser isolates the SPA's process and origin. Browser extensions, which run with access to the page, are not modelled.",
+          "relatedAssets": [
+            "SPA"
+          ],
+          "validity": "unverified",
+          "validationMethod": "None. The model takes the browser as correct."
+        },
+        {
+          "refId": "AS4",
+          "description": "Irmin frees space on the irmin-data volume after a delete.",
+          "relatedAssets": [
+            "IRMIN",
+            "VOL"
+          ],
+          "validity": "unknown",
+          "validationMethod": "Create and delete workspaces through register-server and compare the volume's size before and after."
+        },
+        {
+          "refId": "AS5",
+          "description": "The metrics the collector serves on port 8889 hold no content a customer wrote.",
+          "relatedAssets": [
+            "OTEL"
+          ],
+          "validity": "unknown",
+          "validationMethod": "curl http://localhost:8889/metrics with the observability profile up."
+        },
+        {
+          "refId": "AS6",
+          "description": "The host's interfaces face a private network with few other machines. The likelihood figures of the risks rest on this.",
+          "relatedAssets": [
+            "DAEMON"
+          ],
+          "validity": "unknown",
+          "validationMethod": "The operator states which networks the host's interfaces are on."
+        }
+      ],
+      "visualizations": [
+        {
+          "refId": "DFD",
+          "name": "Data-flow diagram",
+          "type": {
+            "type": "data-flow"
+          },
+          "url": "COMPOSE-PERSISTENT-TM.md",
+          "elements": [
+            "B9",
+            "B1",
+            "B2",
+            "B3",
+            "B6",
+            "B7",
+            "B8",
+            "B5",
+            "SPA",
+            "NGINX",
+            "SRV",
+            "IRMIN",
+            "PG",
+            "OTEL",
+            "LOGS",
+            "VOL",
+            "ENV",
+            "IMG",
+            "CLIENT",
+            "HOSTP",
+            "DF1",
+            "DF2a",
+            "DF2b",
+            "DF2c",
+            "DF3a",
+            "DF3b",
+            "DF4",
+            "DF7",
+            "DF8",
+            "DF10",
+            "DF11a",
+            "DF11b",
+            "DF11c",
+            "DF11d",
+            "DF11e",
+            "DF12a",
+            "DF12b",
+            "DF12c",
+            "DF12d",
+            "DF12e",
+            "DF13",
+            "DF15",
+            "DF16a",
+            "DF16b"
+          ]
+        }
+      ]
+    }
+  ],
+  "threats": {
+    "methodologies": [
+      "STRIDE"
+    ],
+    "threats": [
+      {
+        "refId": "T5",
+        "name": "Workspace key written to the frontend's logs",
+        "description": "Failure mode:\nThe SPA routes by path (ADR-025), so every workspace URL holds the key: /w/{key}/... . nginx's default combined access-log format writes the request line, which holds the key, and the Referer header, which holds the key on every request a page under /w/{key} makes. nginx's error log, at levels error and warn, writes the request line when a call to register-server fails. A log configuration that falls back to either default writes the key, for browser navigation and for every API request the frontend passes on.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          }
+        ],
+        "affects": [
+          "DF12a"
+        ],
+        "mitigations": [
+          "C1"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.frontend-prod"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "No log line written by any component contains a workspace key."
+          }
+        ]
+      },
+      {
+        "refId": "T6",
+        "name": "No transport encryption on the host's published ports",
+        "description": "Failure mode:\nCompose serves DF1, DF2 and DF3 as plain HTTP on every host interface. The key is in the path of each API request and of each browser navigation to /w/{key}. A client cannot tell the frontend or register-server from an impostor. register-server sends Strict-Transport-Security on its /w and /workspaces answers, and a browser ignores that header over HTTP.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "spoofing"
+          }
+        ],
+        "affects": [
+          "DF1",
+          "DF2a",
+          "DF2b",
+          "DF3a"
+        ],
+        "mitigations": [
+          "C11",
+          "C12"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          },
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.frontend-prod"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/http/SecurityHeadersInterceptor.scala"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "A workspace key, and the SPA files that handle it, cross a network only inside an encrypted and authenticated channel."
+          }
+        ]
+      },
+      {
+        "refId": "T7",
+        "name": "Admin eviction route answers any caller",
+        "description": "Failure mode:\nevictExpiredEndpoint is built on baseEndpoint and takes no credential. The controller takes the system maintenance token and checks nothing about the caller. On the PostgreSQL backend each call reads every workspaces row and builds a record for each. The sweep deletes only workspaces already past a deadline. Host port 8090 reaches the route directly, so the frontend's routing protects only callers that come through port 18080.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "spoofing"
+          }
+        ],
+        "affects": [
+          "SRV"
+        ],
+        "mitigations": [
+          "C13",
+          "C14"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "modules/common/src/main/scala/com/risquanter/register/http/endpoints/WorkspaceLifecycleEndpoints.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/http/controllers/WorkspaceLifecycleController.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceStorePostgres.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "Only the operator can start an eviction sweep."
+          }
+        ]
+      },
+      {
+        "refId": "T8",
+        "name": "No entry limits the request rate of one caller",
+        "description": "Failure mode:\nPOST /workspaces creates a workspace and a tree from up to 8 MiB of request body per call, and nothing counts calls. The trees go to the irmin-data volume. The nginx template holds no limit_req and no limit_conn, and the frontend service has no resource limit. ADR-021 §4: \"This is a known, unclosed gap: no rate limit exists at the gateway today, so workspace creation is currently unbounded.\" Compose has no gateway.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          }
+        ],
+        "affects": [
+          "DF2a",
+          "DF2b",
+          "DF3a"
+        ],
+        "mitigations": [
+          "C15",
+          "C16",
+          "C17"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/http/controllers/WorkspaceLifecycleController.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.frontend-prod"
+          },
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "The state and the work an anonymous caller can cause are bounded per caller."
+          }
+        ]
+      },
+      {
+        "refId": "T9",
+        "name": "One request exhausts the seed-entity counter",
+        "description": "Failure mode:\nA provided seedEntityId moves the counter past itself. The PostgreSQL store runs setval on workspace_seed_entity_id_seq, whose MAXVALUE is 99999999, so the state survives restarts and the eviction of the workspace that caused it. The SPA creates workspaces without a seedEntityId. Checked against local/register-server:0.25.0: a create with seedEntityId=99999999 answered 201, and every later create without it answered 503 on PostgreSQL, also after a restart.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          }
+        ],
+        "affects": [
+          "SRV"
+        ],
+        "mitigations": [
+          "C18"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceStoreLive.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceStorePostgres.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/resources/db/migration/V2__workspace_seed_entity_id.sql"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/common/src/main/scala/com/risquanter/register/http/endpoints/WorkspaceLifecycleEndpoints.scala"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "No caller-chosen value can move the shared assignment counter to its end."
+          }
+        ]
+      },
+      {
+        "refId": "T10",
+        "name": "Nothing bounds the simulations in flight",
+        "description": "Failure mode:\nmaxConcurrentSimulations is configured as 4 and no server code reads it. The resolver fans out across a portfolio's children with an unbounded foreachPar. Application.scala sets no request timeout. SSEHub caps no subscriber count. The container's limits of 2 CPUs and 256 MiB are the only bound.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          }
+        ],
+        "affects": [
+          "SRV"
+        ],
+        "mitigations": [
+          "C19",
+          "C20",
+          "C21"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/resources/application.conf"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/cache/CachedResultResolverLive.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/sse/SSEHub.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "The work one caller keeps in flight is bounded, and so is the total."
+          }
+        ]
+      },
+      {
+        "refId": "T11",
+        "name": "Irmin serves any caller with no credential",
+        "description": "Failure mode:\nThe image runs irmin graphql on 0.0.0.0:8080 with no authentication, and register-server sends no credential. Compose publishes the port as 9080 on every host interface. The storage paths hold the workspace identifier, so a caller also learns every confidential identifier. Suite A reads Irmin on http://localhost:9080/graphql with no credential, which shows the read path as built. A write from outside register-server has not been exercised.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "spoofing"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          }
+        ],
+        "affects": [
+          "IRMIN"
+        ],
+        "mitigations": [
+          "C22",
+          "C23"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          },
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.irmin-prod"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/infra/irmin/IrminClientLive.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "tests/bats/suite-a-full-prod.bats"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "Only register-server can call Irmin."
+          }
+        ]
+      },
+      {
+        "refId": "T12",
+        "name": "PostgreSQL accepts a password that is public",
+        "description": "Failure mode:\ndocker-compose.yml sets POSTGRES_PASSWORD to dev-only-password and publishes port 5432 on every host interface. The stored hashes are of 128-bit random keys and do not yield the keys. The takeover is read from the code, which resolves a key by key_hash alone, and has not been run.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "spoofing"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          }
+        ],
+        "affects": [
+          "PG"
+        ],
+        "mitigations": [
+          "C5",
+          "C24",
+          "C25",
+          "C26"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceStorePostgres.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/resources/db/migration/V1__workspace_schema.sql"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "Only register-server can log in to PostgreSQL."
+          }
+        ]
+      },
+      {
+        "refId": "T13",
+        "name": "The collector accepts telemetry from any caller",
+        "description": "Failure mode:\notel-collector-config.yaml binds both OTLP receivers to 0.0.0.0 with no authentication, and compose publishes 4317, 4318, 8888 and 8889 on every host interface. The pipelines hold a batch processor and no memory limiter, and the service has no resource limit. Forged data cannot be told from register-server's. Anyone who reaches 8889 reads the metrics.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "spoofing"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "repudiation"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          }
+        ],
+        "affects": [
+          "OTEL"
+        ],
+        "mitigations": [
+          "C27",
+          "C28"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "otel-collector-config.yaml"
+          },
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "Only register-server can send telemetry, and only the operator can read it."
+          }
+        ]
+      },
+      {
+        "refId": "T14",
+        "name": "Query text leaves register-server in span attributes",
+        "description": "Failure mode:\nQueryServiceLive sets the span attribute query.text to the submitted query, which can name nodes through node_named. RiskTreeServiceLive sets tree_id, node_id and node_ids. The exporter sends them over OTLP without TLS. No decision record classifies query text in telemetry. Tree and node identifiers are resource names, which a log may hold.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          }
+        ],
+        "affects": [
+          "DF10"
+        ],
+        "mitigations": [
+          "C29",
+          "C30",
+          "C31"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/QueryServiceLive.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/RiskTreeServiceLive.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/telemetry/TelemetryLive.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "otel-collector-config.yaml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "A span carries no content a customer wrote."
+          }
+        ]
+      },
+      {
+        "refId": "T15",
+        "name": "The SPA document carries no Content-Security-Policy",
+        "description": "Failure mode:\nnginx answers the SPA shell with X-Content-Type-Options and Cache-Control only, and modules/app/index.html holds no policy. register-server's policy is on its own answers, which do not include the HTML. Nothing in the browser stops an injected script or limits where it connects. The STRIDE pass found no path that injects script. The entry records the missing second line of defence.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          }
+        ],
+        "affects": [
+          "SPA"
+        ],
+        "mitigations": [
+          "C32",
+          "C33"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.frontend-prod"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/app/index.html"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/http/SecurityHeadersInterceptor.scala"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "The SPA's page loads script only from its own origin and connects only to its own origin."
+          }
+        ]
+      },
+      {
+        "refId": "T16",
+        "name": "An open event stream outlives its workspace key",
+        "description": "Failure mode:\nSSEController resolves the key once, when the stream opens. The stream is the hub subscription merged with a 30-second heartbeat, and nothing checks the key again or ends the stream on rotate, delete or expiry. The SPA opens no event stream, so only an API client reaches this today. What an event carries is not verified beyond the stream's existence.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          }
+        ],
+        "affects": [
+          "SRV"
+        ],
+        "mitigations": [
+          "C34",
+          "C35"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/http/sse/SSEController.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/sse/SSEHub.scala"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "A rotated or expired key grants nothing from the moment it stops resolving."
+          }
+        ]
+      },
+      {
+        "refId": "T17",
+        "name": "No record ties an action to a caller",
+        "description": "Failure mode:\nEvery caller is anonymous in capability-only mode. The frontend's access log carries the client address and masks the key, so its lines cannot be matched to a workspace. A call on host port 8090 passes no access log. Every Irmin commit carries the fixed author zio-client. A change made through T11 or T12 leaves no line in register-server's log. That register-server's own log lines carry no client address is not verified line by line.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "repudiation"
+          }
+        ],
+        "affects": [
+          "SRV"
+        ],
+        "mitigations": [
+          "C36",
+          "C37",
+          "C38"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceStorePostgres.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/scala/com/risquanter/register/infra/irmin/IrminClientLive.scala"
+          },
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.frontend-prod"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "Each change to a workspace is recorded with enough to tell who made it."
+          }
+        ]
+      },
+      {
+        "refId": "T18",
+        "name": "Two runtime images are named by a tag alone",
+        "description": "Failure mode:\ndocker-compose.yml names postgres:17-alpine and otel/opentelemetry-collector-contrib:0.95.0 by tag with no digest. The daemon pulls whatever the tag resolves to when the image is absent from the local image store. Neither service sets read_only, no-new-privileges or a resource limit. An image already in the local image store is reused until it is removed. The three images built from containers/prod/ pin their bases by digest.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          }
+        ],
+        "affects": [
+          "DF19c",
+          "DF19e"
+        ],
+        "mitigations": [
+          "C39"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "Every image a container starts from is fixed by digest."
+          }
+        ]
+      },
+      {
+        "refId": "T19",
+        "name": "A compromised container can intercept traffic inside the deployment",
+        "description": "Failure mode:\nDF2c, DF7, DF8 and DF10 are unencrypted on one bridge network. No service in docker-compose.yml sets cap_drop, so every container keeps NET_RAW in its bounding set. DF2c carries the workspace key in its path, and DF7 carries the risk trees. The processes run as non-root users with an empty effective capability set, so the threat needs root inside a container first. Answering address lookups for a neighbour needs NET_RAW in the effective set.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          }
+        ],
+        "affects": [
+          "DF2c",
+          "DF7",
+          "DF8",
+          "DF10"
+        ],
+        "mitigations": [
+          "C40",
+          "C41",
+          "C42"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "A container sees only the traffic addressed to it."
+          }
+        ]
+      },
+      {
+        "refId": "T20",
+        "name": "PostgreSQL's one role administers the database",
+        "description": "Failure mode:\nCompose creates one role, POSTGRES_USER register_app. application.conf gives register.flyway.user and register.db.dataSource.user the same variable, so the role that serves requests also owns and migrates the schema. The postgres image creates POSTGRES_USER as a superuser, and select rolsuper from pg_roles answered true. The postgres service sets no read_only, no no-new-privileges and no resource limit.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          }
+        ],
+        "affects": [
+          "PG"
+        ],
+        "mitigations": [
+          "C5",
+          "C43",
+          "C44"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          },
+          {
+            "type": "vcs",
+            "url": "modules/server/src/main/resources/application.conf"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "The role register-server works with can read and write rows and nothing more."
+          }
+        ]
+      },
+      {
+        "refId": "T21",
+        "name": "The collector can rewrite its own configuration on the host",
+        "description": "Failure mode:\nCompose mounts ./otel-collector-config.yaml with no :ro flag. The collector service sets no read_only and no no-new-privileges. A rewritten file can add an exporter that sends every span to an outside address. Whether the write succeeds depends on the file's mode and owner on the host. On the assessed host the file is 0664, owned by uid 1000 and gid 989, and the daemon runs with userns-remap, so the write fails there. The collector runs as uid 10001, so on any host the write fails unless the file is writable by every account or owned by uid 10001.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          }
+        ],
+        "affects": [
+          "DF15"
+        ],
+        "mitigations": [
+          "C10",
+          "C45"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          },
+          {
+            "type": "vcs",
+            "url": "otel-collector-config.yaml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "No container can write a file that defines a container."
+          }
+        ]
+      },
+      {
+        "refId": "T22",
+        "name": "Every account the daemon's socket admits holds all data and all definitions",
+        "description": "Failure mode:\nThe volumes hold the risk trees and workspace records unencrypted. The daemon returns each container's environment, which holds REGISTER_DB_PASSWORD. The repository sets no account, no file mode and no socket rule, and nothing in it records who used the daemon. The control is the host's and is not in the repository.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "repudiation"
+          }
+        ],
+        "affects": [
+          "DAEMON"
+        ],
+        "mitigations": [
+          "C10"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          },
+          {
+            "type": "vcs",
+            "url": ".gitignore"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "Only the operator's account passes B9's control on the host."
+          }
+        ]
+      },
+      {
+        "refId": "T23",
+        "name": "Container logs grow without a configured bound",
+        "description": "Failure mode:\ndocker-compose.yml sets no logging options on any service. nginx writes one access-log line per request. register-server writes a line per Irmin write. The collector's debug exporter prints a summary line for each batch it receives from any caller (T13). Checked on the assessed host: the daemon's logging driver is json-file, and /etc/docker/daemon.json sets no log-opts. A bound may exist in another host's daemon configuration, which the repository does not hold.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "denial-of-service"
+          }
+        ],
+        "affects": [
+          "DF12a",
+          "DF12b",
+          "DF12c",
+          "DF12d",
+          "DF12e"
+        ],
+        "mitigations": [
+          "C46"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          },
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.frontend-prod"
+          },
+          {
+            "type": "vcs",
+            "url": "otel-collector-config.yaml"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "The space the container logs take is bounded."
+          }
+        ]
+      }
+    ],
+    "threatScenarios": [
+      {
+        "refId": "T5.S1",
+        "name": "A reader of the container logs obtains workspace keys",
+        "threats": [
+          "T5"
+        ],
+        "actor": "HOSTP",
+        "intent": "opportunistic",
+        "accessLevel": "internal",
+        "affects": [
+          "LOGS"
+        ],
+        "damageScenarios": [
+          "DS1"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "Read access to the container logs."
+          }
+        ]
+      },
+      {
+        "refId": "T6.S1",
+        "name": "A party on the network path reads and alters traffic to the host",
+        "threats": [
+          "T6"
+        ],
+        "actor": "NETPATH",
+        "intent": "opportunistic",
+        "accessLevel": "external",
+        "affects": [
+          "NGINX",
+          "SRV"
+        ],
+        "damageScenarios": [
+          "DS1"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A position on the network path between a client and the host. A client on the host itself has no such path."
+          }
+        ]
+      },
+      {
+        "refId": "T7.S1",
+        "name": "A caller with no credential runs the eviction sweep repeatedly",
+        "threats": [
+          "T7"
+        ],
+        "actor": "CLIENT",
+        "intent": "opportunistic",
+        "accessLevel": "external",
+        "affects": [
+          "SRV"
+        ],
+        "damageScenarios": [
+          "DS2"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A route to port 8090, through the host port or from any element of B1."
+          }
+        ]
+      },
+      {
+        "refId": "T8.S1",
+        "name": "An anonymous caller creates workspaces and requests previews without limit",
+        "threats": [
+          "T8"
+        ],
+        "actor": "CLIENT",
+        "intent": "opportunistic",
+        "accessLevel": "external",
+        "affects": [
+          "SRV",
+          "VOL"
+        ],
+        "damageScenarios": [
+          "DS2"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A route to host port 18080 or 8090."
+          }
+        ]
+      },
+      {
+        "refId": "T9.S1",
+        "name": "An anonymous caller creates one workspace with the highest seed entity id",
+        "threats": [
+          "T9"
+        ],
+        "actor": "CLIENT",
+        "intent": "opportunistic",
+        "accessLevel": "external",
+        "affects": [
+          "SRV",
+          "PG"
+        ],
+        "damageScenarios": [
+          "DS3"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A route to POST /workspaces."
+          }
+        ]
+      },
+      {
+        "refId": "T10.S1",
+        "name": "A holder of one workspace key keeps many simulations and event streams in flight",
+        "threats": [
+          "T10"
+        ],
+        "actor": "CLIENT",
+        "intent": "opportunistic",
+        "accessLevel": "external",
+        "affects": [
+          "SRV",
+          "CAPACITY"
+        ],
+        "damageScenarios": [
+          "DS2"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "One workspace key. Creation is anonymous (T8), so any caller can hold one."
+          }
+        ]
+      },
+      {
+        "refId": "T11.S1",
+        "name": "A caller with no credential reads and rewrites the store over GraphQL",
+        "threats": [
+          "T11"
+        ],
+        "actor": "CLIENT",
+        "intent": "targeted",
+        "accessLevel": "external",
+        "affects": [
+          "IRMIN"
+        ],
+        "damageScenarios": [
+          "DS4"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A route to Irmin: port 8080 from any element of B1, or host port 9080."
+          }
+        ]
+      },
+      {
+        "refId": "T12.S1",
+        "name": "A caller logs in with the password written in the repository",
+        "threats": [
+          "T12"
+        ],
+        "actor": "CLIENT",
+        "intent": "targeted",
+        "accessLevel": "external",
+        "affects": [
+          "PG"
+        ],
+        "damageScenarios": [
+          "DS5"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A route to PostgreSQL: port 5432 from any element of B1, or host port 5432."
+          },
+          {
+            "name": "register:prerequisite",
+            "value": "The password written in docker-compose.yml."
+          }
+        ]
+      },
+      {
+        "refId": "T13.S1",
+        "name": "A caller with no credential sends spans and metrics to the collector",
+        "threats": [
+          "T13"
+        ],
+        "actor": "CLIENT",
+        "intent": "opportunistic",
+        "accessLevel": "external",
+        "affects": [
+          "OTEL",
+          "LOGS"
+        ],
+        "damageScenarios": [
+          "DS6"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "The observability profile is running."
+          },
+          {
+            "name": "register:prerequisite",
+            "value": "A route to ports 4317 or 4318, from any element of B1 or through the host ports."
+          }
+        ]
+      },
+      {
+        "refId": "T14.S1",
+        "name": "A party that sees the traffic to the collector reads query text",
+        "threats": [
+          "T14"
+        ],
+        "actor": "INTRUDER",
+        "intent": "targeted",
+        "accessLevel": "internal",
+        "affects": [
+          "OTEL"
+        ],
+        "damageScenarios": [
+          "DS7"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "The observability profile is running."
+          },
+          {
+            "name": "register:prerequisite",
+            "value": "Sight of DF10, which needs control of a container on register-network (T19), or a debug exporter raised to verbosity detailed together with read access to the container logs (T22)."
+          }
+        ]
+      },
+      {
+        "refId": "T15.S1",
+        "name": "An injected script reads the workspace key from the URL and sends it out",
+        "threats": [
+          "T15"
+        ],
+        "actor": "INJECTOR",
+        "intent": "targeted",
+        "accessLevel": "external",
+        "affects": [
+          "SPA"
+        ],
+        "damageScenarios": [
+          "DS1"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A flaw that injects script into the SPA, in its code or a bundled library. The STRIDE pass found no such flaw."
+          }
+        ]
+      },
+      {
+        "refId": "T16.S1",
+        "name": "A former key holder keeps an event stream open after rotation",
+        "threats": [
+          "T16"
+        ],
+        "actor": "CLIENT",
+        "intent": "targeted",
+        "accessLevel": "external",
+        "affects": [
+          "SRV"
+        ],
+        "damageScenarios": [
+          "DS8"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "An event stream opened through an API client while the key was valid."
+          }
+        ]
+      },
+      {
+        "refId": "T17.S1",
+        "name": "A key holder or a caller of an open store port changes data and denies it",
+        "threats": [
+          "T17"
+        ],
+        "actor": "CLIENT",
+        "intent": "opportunistic",
+        "accessLevel": "external",
+        "affects": [
+          "SRV",
+          "IRMIN",
+          "PG"
+        ],
+        "damageScenarios": [
+          "DS9"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A workspace key, or a route to an open store port (T11, T12)."
+          }
+        ]
+      },
+      {
+        "refId": "T18.S1",
+        "name": "A party replaces the image behind a tag before a pull",
+        "threats": [
+          "T18"
+        ],
+        "actor": "REGISTRY",
+        "intent": "targeted",
+        "accessLevel": "external",
+        "affects": [
+          "IMG",
+          "PG",
+          "OTEL"
+        ],
+        "damageScenarios": [
+          "DS10"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "Control of what a registry serves for postgres:17-alpine or the collector's tag."
+          },
+          {
+            "name": "register:prerequisite",
+            "value": "A moment the image is absent from the local image store, such as a first pull or after a prune."
+          }
+        ]
+      },
+      {
+        "refId": "T19.S1",
+        "name": "An attacker in one container places itself between two others",
+        "threats": [
+          "T19"
+        ],
+        "actor": "INTRUDER",
+        "intent": "targeted",
+        "accessLevel": "internal",
+        "affects": [
+          "SRV",
+          "IRMIN",
+          "PG"
+        ],
+        "damageScenarios": [
+          "DS1"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "Control of one container process on register-network."
+          },
+          {
+            "name": "register:prerequisite",
+            "value": "Root inside that container, to hold NET_RAW in the effective set."
+          }
+        ]
+      },
+      {
+        "refId": "T20.S1",
+        "name": "A caller logged in as register_app uses the rights of a superuser",
+        "threats": [
+          "T20"
+        ],
+        "actor": "CLIENT",
+        "intent": "targeted",
+        "accessLevel": "external",
+        "affects": [
+          "PG",
+          "VOL"
+        ],
+        "damageScenarios": [
+          "DS13"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A login as register_app, through T12 or through a compromised register-server."
+          }
+        ]
+      },
+      {
+        "refId": "T21.S1",
+        "name": "An attacker who controls the collector process rewrites its configuration file",
+        "threats": [
+          "T21"
+        ],
+        "actor": "INTRUDER",
+        "intent": "targeted",
+        "accessLevel": "internal",
+        "affects": [
+          "OTEL",
+          "ENV"
+        ],
+        "damageScenarios": [
+          "DS11"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "The observability profile is running."
+          },
+          {
+            "name": "register:prerequisite",
+            "value": "Control of the collector process, through a flaw reached by its open receivers (T13)."
+          },
+          {
+            "name": "register:prerequisite",
+            "value": "A host on which uid 10001 can write the file."
+          }
+        ]
+      },
+      {
+        "refId": "T22.S1",
+        "name": "An account on the host uses the daemon or the checkout",
+        "threats": [
+          "T22"
+        ],
+        "actor": "HOSTP",
+        "intent": "targeted",
+        "accessLevel": "privileged",
+        "affects": [
+          "DAEMON",
+          "VOL",
+          "LOGS",
+          "ENV"
+        ],
+        "damageScenarios": [
+          "DS14"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "An account on the host that the daemon's socket admits, or that can write the checkout."
+          }
+        ]
+      },
+      {
+        "refId": "T23.S1",
+        "name": "A caller makes the containers write log lines until the disk is full",
+        "threats": [
+          "T23"
+        ],
+        "actor": "CLIENT",
+        "intent": "opportunistic",
+        "accessLevel": "external",
+        "affects": [
+          "LOGS"
+        ],
+        "damageScenarios": [
+          "DS12"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "A route to any published port."
+          }
+        ]
+      }
+    ],
+    "attackPaths": [
+      {
+        "refId": "T9.P1",
+        "name": "One create moves the counter to its end",
+        "actor": "CLIENT",
+        "realizes": [
+          "T9"
+        ],
+        "steps": [
+          {
+            "description": "Send POST /workspaces with seedEntityId=99999999. The server answers 201.",
+            "source": "CLIENT",
+            "destination": "SRV",
+            "boundaryCrossed": "B2.edge"
+          },
+          {
+            "description": "register-server runs setval on workspace_seed_entity_id_seq, which now stands at its MAXVALUE.",
+            "source": "SRV",
+            "destination": "PG",
+            "boundaryCrossed": "B3.edge"
+          }
+        ]
+      },
+      {
+        "refId": "T11.P1",
+        "name": "Read and rewrite the store on host port 9080",
+        "actor": "CLIENT",
+        "realizes": [
+          "T11"
+        ],
+        "steps": [
+          {
+            "description": "Send a GraphQL query to host port 9080 with no credential, and read every stored value and branch.",
+            "source": "CLIENT",
+            "destination": "IRMIN",
+            "boundaryCrossed": "B6.edge"
+          },
+          {
+            "description": "Send a GraphQL mutation that rewrites or removes a value or a branch. This step has not been exercised.",
+            "source": "CLIENT",
+            "destination": "IRMIN",
+            "boundaryCrossed": "B6.edge"
+          }
+        ]
+      },
+      {
+        "refId": "T12.P1",
+        "name": "Take over a workspace by replacing its key hash",
+        "actor": "CLIENT",
+        "realizes": [
+          "T12"
+        ],
+        "steps": [
+          {
+            "description": "Connect to host port 5432 and log in as register_app with the password dev-only-password.",
+            "source": "CLIENT",
+            "destination": "PG",
+            "boundaryCrossed": "B3.edge",
+            "mitigations": [
+              "C5"
+            ]
+          },
+          {
+            "description": "Set workspaces.key_hash of the victim's row to the SHA-256 of a key the caller chose.",
+            "source": "CLIENT",
+            "destination": "PG",
+            "mitigations": [
+              "C26"
+            ]
+          },
+          {
+            "description": "Send an API request with the chosen key in its path. The key resolves to the victim's workspace. This step is read from the code and has not been run.",
+            "source": "CLIENT",
+            "destination": "SRV",
+            "boundaryCrossed": "B2.edge"
+          }
+        ]
+      }
+    ]
+  },
+  "controls": [
+    {
+      "refId": "C1",
+      "name": "The frontend's access log uses the masked format, and its error log runs at crit",
+      "description": "The masked format replaces the segment after /w/ in the request line and records no Referer. The error log at crit records no request line.",
+      "status": "verified",
+      "appliesTo": [
+        "NGINX"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-022-secret-handling.md",
+          "comment": "\"Secrets must never appear in logs or error messages\""
+        },
+        {
+          "type": "vcs",
+          "url": "containers/prod/Dockerfile.frontend-prod"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-a-full-prod.bats",
+          "comment": "Test A08"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C2",
+      "name": "The bridge network register-network",
+      "description": "The control of B1. Every port published on the host opens it.",
+      "status": "implemented",
+      "appliesTo": [
+        "B1"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C3",
+      "name": "Process isolation and hardening of register-server",
+      "description": "The control of B2. The image runs as uid 65532 on a distroless base with no shell. Compose sets read_only and no-new-privileges.",
+      "status": "implemented",
+      "appliesTo": [
+        "B2"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-039-trust-boundary-ingress-validation.md",
+          "comment": "§1"
+        },
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C4",
+      "name": "Process isolation of PostgreSQL",
+      "description": "A control of B3. Compose sets no hardening on the service.",
+      "status": "implemented",
+      "appliesTo": [
+        "B3"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C5",
+      "name": "Password authentication of the role register_app",
+      "description": "A control of B3. Checked against postgres:17-alpine: pg_hba.conf ends in host all all all scram-sha-256, and a wrong password from another container is refused. The password is public, so the control stops nobody who reads the repository.",
+      "status": "implemented",
+      "appliesTo": [
+        "B3"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C6",
+      "name": "The browser's process and origin isolation",
+      "description": "The control of B5.",
+      "status": "implemented",
+      "appliesTo": [
+        "B5"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-039-trust-boundary-ingress-validation.md",
+          "comment": "§1"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C7",
+      "name": "Process isolation and hardening of Irmin",
+      "description": "The control of B6. The image runs as uid 65532. Compose sets read_only, no-new-privileges and a 10 MiB /tmp.",
+      "status": "implemented",
+      "appliesTo": [
+        "B6"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "vcs",
+          "url": "containers/prod/Dockerfile.irmin-prod"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C8",
+      "name": "Process isolation and hardening of the frontend",
+      "description": "The control of B7. The image runs as uid 101, and compose sets read_only, no-new-privileges and a 10 MiB /tmp.",
+      "status": "implemented",
+      "appliesTo": [
+        "B7"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "vcs",
+          "url": "containers/prod/Dockerfile.frontend-prod"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C9",
+      "name": "Process isolation of the collector",
+      "description": "The control of B8. Compose sets no hardening on the service.",
+      "status": "implemented",
+      "appliesTo": [
+        "B8"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C10",
+      "name": "The host's accounts, its file permissions and the access rule on the daemon's socket",
+      "description": "The control of B9. The host sets it and the repository sets none of it, so the repository can show no status for it. Assumption AS2 names the three checks that settle it on a given host.",
+      "appliesTo": [
+        "B9"
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C11",
+      "name": "TLS on every entry a client uses",
+      "status": "recommended",
+      "appliesTo": [
+        "NGINX",
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-021-capability-urls.md",
+          "comment": "§4: \"HTTPS-only: Prevents URL sniffing on the wire\""
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C12",
+      "name": "Publish ports 18080, 8090 and 8091 on 127.0.0.1 only",
+      "description": "Removes the network path as a whole, and leaves only clients on the host.",
+      "status": "recommended",
+      "appliesTo": [
+        "B1"
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C13",
+      "name": "The frontend does not pass /admin on",
+      "description": "Covers only callers on port 18080. No test asserts the routing.",
+      "status": "implemented",
+      "appliesTo": [
+        "NGINX"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "containers/prod/Dockerfile.frontend-prod"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C14",
+      "name": "An enforcement point that admits only the operator to /admin",
+      "status": "recommended",
+      "appliesTo": [
+        "SRV"
+      ]
+    },
+    {
+      "refId": "C15",
+      "name": "Request body cap of 8 MiB",
+      "description": "Stops each request at a size, and does not count requests. Its test is an sbt integration test, which runs in no deployment.",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-017-tree-api-design.md",
+          "comment": "§6"
+        },
+        {
+          "type": "vcs",
+          "url": "modules/server/src/main/scala/com/risquanter/register/Application.scala"
+        },
+        {
+          "type": "test-report",
+          "url": "modules/server-it/src/test/scala/com/risquanter/register/http/RequestBodyLimitItSpec.scala"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "per-attempt"
+        }
+      ]
+    },
+    {
+      "refId": "C16",
+      "name": "The reaper deletes expired workspaces and their trees",
+      "description": "Its test is a unit test, which runs in no deployment.",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-021-capability-urls.md"
+        },
+        {
+          "type": "vcs",
+          "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceReaper.scala"
+        },
+        {
+          "type": "test-report",
+          "url": "modules/server/src/test/scala/com/risquanter/register/services/workspace/WorkspaceReaperSpec.scala"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C17",
+      "name": "A rate limit per client address at the frontend's nginx",
+      "description": "The component that holds the client's connection applies it. It does not cover host port 8090.",
+      "status": "recommended",
+      "appliesTo": [
+        "NGINX"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-021-capability-urls.md",
+          "comment": "§4"
+        }
+      ]
+    },
+    {
+      "refId": "C18",
+      "name": "A seed-entity counter that a provided value cannot advance, or a provided range kept apart from the assigned range",
+      "status": "recommended",
+      "appliesTo": [
+        "SRV"
+      ]
+    },
+    {
+      "refId": "C19",
+      "name": "Limits on nodes, children, mitigations and trees per workspace",
+      "description": "Stops each request at a size. Its test is a unit test, which runs in no deployment.",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-017-tree-api-design.md",
+          "comment": "§6"
+        },
+        {
+          "type": "vcs",
+          "url": "modules/common/src/main/scala/com/risquanter/register/domain/data/RiskTree.scala"
+        },
+        {
+          "type": "test-report",
+          "url": "modules/common/src/test/scala/com/risquanter/register/domain/data/RiskTreeBoundsSpec.scala"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "per-attempt"
+        }
+      ]
+    },
+    {
+      "refId": "C20",
+      "name": "Container limits of 2 CPUs and 256 MiB on register-server",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C21",
+      "name": "A cap on concurrent node resolution, read from maxConcurrentSimulations",
+      "status": "recommended",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md"
+        }
+      ]
+    },
+    {
+      "refId": "C22",
+      "name": "Do not publish port 9080, or publish it on 127.0.0.1 only",
+      "status": "recommended",
+      "appliesTo": [
+        "B6"
+      ]
+    },
+    {
+      "refId": "C23",
+      "name": "A control that admits only register-server to Irmin's port",
+      "status": "recommended",
+      "appliesTo": [
+        "IRMIN"
+      ]
+    },
+    {
+      "refId": "C24",
+      "name": "A database password taken from the environment, with no default in the compose file",
+      "status": "recommended",
+      "appliesTo": [
+        "PG"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-022-secret-handling.md"
+        }
+      ]
+    },
+    {
+      "refId": "C25",
+      "name": "Do not publish port 5432, or publish it on 127.0.0.1 only",
+      "status": "recommended",
+      "appliesTo": [
+        "B3"
+      ]
+    },
+    {
+      "refId": "C26",
+      "name": "Only the SHA-256 hash of a workspace key is stored",
+      "description": "Stops reading a key from the store, not replacing one. Its test is a unit test, which runs in no deployment.",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-021-capability-urls.md",
+          "comment": "§1–2"
+        },
+        {
+          "type": "vcs",
+          "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceKeyCrypto.scala"
+        },
+        {
+          "type": "test-report",
+          "url": "modules/server/src/test/scala/com/risquanter/register/services/workspace/WorkspaceKeyCryptoSpec.scala"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C27",
+      "name": "Do not publish ports 4317 and 4318, and publish 8888 and 8889 on 127.0.0.1 only",
+      "status": "recommended",
+      "appliesTo": [
+        "B8"
+      ]
+    },
+    {
+      "refId": "C28",
+      "name": "Receiver authentication, a memory limiter and a container resource limit on the collector",
+      "status": "recommended",
+      "appliesTo": [
+        "OTEL"
+      ]
+    },
+    {
+      "refId": "C29",
+      "name": "The span name holds the route family and never the workspace key",
+      "description": "Its test is a unit test, which runs in no deployment.",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-021-capability-urls.md"
+        },
+        {
+          "type": "vcs",
+          "url": "modules/server/src/main/scala/com/risquanter/register/http/RequestSpanInterceptor.scala"
+        },
+        {
+          "type": "test-report",
+          "url": "modules/server/src/test/scala/com/risquanter/register/http/RequestSpanInterceptorSpec.scala"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C30",
+      "name": "No customer-written text in a span attribute",
+      "status": "recommended",
+      "appliesTo": [
+        "SRV"
+      ]
+    },
+    {
+      "refId": "C31",
+      "name": "The collector's debug exporter runs at verbosity normal",
+      "description": "Prints one summary line per batch and no attribute, which keeps the attributes out of the container logs. Checked at version 0.28.4 with the observability profile up.",
+      "status": "implemented",
+      "appliesTo": [
+        "OTEL"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "otel-collector-config.yaml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C32",
+      "name": "A Content-Security-Policy on every response nginx generates",
+      "status": "recommended",
+      "appliesTo": [
+        "NGINX"
+      ]
+    },
+    {
+      "refId": "C33",
+      "name": "Free text is confined to permitted characters at the Iron boundary",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-029-input-injection-defence.md",
+          "comment": "§1"
+        },
+        {
+          "type": "vcs",
+          "url": "modules/common/src/main/scala/com/risquanter/register/domain/data/iron/OpaqueTypes.scala"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "per-attempt"
+        }
+      ]
+    },
+    {
+      "refId": "C34",
+      "name": "Rotation replaces the stored hash, so the old key resolves to nothing on new requests",
+      "description": "Its test is a unit test, which runs in no deployment.",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-021-capability-urls.md"
+        },
+        {
+          "type": "vcs",
+          "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceStoreLive.scala"
+        },
+        {
+          "type": "test-report",
+          "url": "modules/server/src/test/scala/com/risquanter/register/services/workspace/WorkspaceStoreSpec.scala"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C35",
+      "name": "End every event stream of a workspace when its key is rotated, deleted or expired",
+      "status": "recommended",
+      "appliesTo": [
+        "SRV"
+      ]
+    },
+    {
+      "refId": "C36",
+      "name": "Security events for create, delete, rotate and evict, with the workspace identifier",
+      "description": "Records the workspace and no caller.",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceStore.scala"
+        }
+      ]
+    },
+    {
+      "refId": "C37",
+      "name": "Irmin keeps each tree's commit history",
+      "description": "Every commit carries the fixed author zio-client.",
+      "status": "implemented",
+      "appliesTo": [
+        "IRMIN"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "modules/server/src/main/scala/com/risquanter/register/infra/irmin/IrminClientLive.scala"
+        }
+      ]
+    },
+    {
+      "refId": "C38",
+      "name": "A record of the caller's address or identity beside each change",
+      "status": "recommended",
+      "appliesTo": [
+        "SRV"
+      ]
+    },
+    {
+      "refId": "C39",
+      "name": "A tag plus a digest on each image line",
+      "status": "recommended",
+      "appliesTo": [
+        "IMG"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-020-supply-chain-security.md",
+          "comment": "§1: \"A specific semver tag plus a digest. Never `:latest`, and never a tag alone.\""
+        }
+      ]
+    },
+    {
+      "refId": "C40",
+      "name": "Drop the NET_RAW capability from every service",
+      "status": "recommended",
+      "appliesTo": [
+        "B1"
+      ]
+    },
+    {
+      "refId": "C41",
+      "name": "Encrypt the flows between containers",
+      "status": "recommended",
+      "appliesTo": [
+        "B1"
+      ]
+    },
+    {
+      "refId": "C42",
+      "name": "Every container process runs as a non-root user with an empty effective capability set",
+      "description": "Checked against the local images: postgres runs as uid 70, nginx as 101, Irmin and register-server as 65532, the collector as 10001. The postgres image holds no setuid file. Compose sets no-new-privileges on register-server, the frontend and Irmin.",
+      "status": "implemented",
+      "appliesTo": [
+        "B1"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C43",
+      "name": "A migration role separate from an application role limited to rows",
+      "status": "recommended",
+      "appliesTo": [
+        "PG"
+      ]
+    },
+    {
+      "refId": "C44",
+      "name": "read_only, no-new-privileges and a resource limit on the postgres service",
+      "status": "recommended",
+      "appliesTo": [
+        "PG"
+      ]
+    },
+    {
+      "refId": "C45",
+      "name": "Mount the collector's configuration file read-only",
+      "status": "recommended",
+      "appliesTo": [
+        "OTEL"
+      ]
+    },
+    {
+      "refId": "C46",
+      "name": "A log driver with a size limit and rotation on each service",
+      "status": "recommended",
+      "appliesTo": [
+        "LOGS"
+      ]
+    }
+  ],
+  "risks": {
+    "risks": [
+      {
+        "refId": "T5.S1.R",
+        "name": "Workspace keys read from the frontend's logs",
+        "statement": "A person or tool that can read the container logs, holding no workspace key, can read workspace keys from the frontend's access log and error log, which leads to full use of every workspace whose key was logged, negatively impacting the risk trees, scenarios and simulation results of those workspaces.",
+        "relatedThreats": [
+          "T5.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS1"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "medium",
+            "probability": 0.1,
+            "timeframe": "P1Y",
+            "rationale": "Grounded in part. With nginx's default formats every request writes the key, so reading the logs is the only step. On the assessed host the daemon's socket admits root and one operator account (assumption AS2), so the reader would be a tool or a second account added later. The figure itself is invented."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 500,
+                  "maximum": 20000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is five hours to rotate the keys of the affected workspaces. The upper amount is 200 hours to review and restore every workspace."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "residualRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.005,
+            "timeframe": "P1Y",
+            "rationale": "The control C1 keeps the key out of both logs, and test A08 of BATS suite A proves it in compose. The remaining likelihood is a change to the nginx template that restores a default format and passes that test. The figure is invented."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 500,
+                  "maximum": 20000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is five hours to rotate the keys of the affected workspaces. The upper amount is 200 hours to review and restore every workspace."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with the controls of the response in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T5.S1.R.1",
+            "strategy": "reduce",
+            "controls": [
+              "C1"
+            ],
+            "description": "The control exists as built and a test in this deployment proves it.",
+            "effectiveness": {
+              "percentage": 0.95
+            }
+          }
+        ]
+      },
+      {
+        "refId": "T6.S1.R",
+        "name": "Workspace keys captured from unencrypted traffic",
+        "statement": "A party on the network path between a client and the host, holding no workspace key, can read and alter every request and response on host ports 18080 and 8090, which leads to capture of workspace keys and to altered SPA files and API answers, negatively impacting the workspace keys and the risk trees, scenarios and simulation results of those workspaces.",
+        "relatedThreats": [
+          "T6.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS1"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.03,
+            "timeframe": "P1Y",
+            "rationale": "Invented. It rests on assumption AS6, that the host's interfaces face a private network with few other machines, and on most clients running on the host itself, where no network path exists."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 500,
+                  "maximum": 20000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. Amounts as for T5, because the loss is the same captured keys. Altered SPA files would extend the loss to the keys of every later visitor."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T6.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T7.S1.R",
+        "name": "Operator maintenance run by any caller",
+        "statement": "A caller that reaches register-server on port 8090, from any element of B1 or through the host port, holding no credential, can call DELETE /admin/workspaces/expired as often as it likes, which leads to operator maintenance run by a non-operator and to repeated full reads of the workspace store, negatively impacting simulation capacity and the workspace records.",
+        "relatedThreats": [
+          "T7.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS2"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.05,
+            "timeframe": "P1Y",
+            "rationale": "Invented. Port 8090 is published on every host interface and the route needs one request with no credential, so any machine on the host's network can do it (assumption AS6)."
+          },
+          "impacts": [
+            {
+              "level": "low",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 100,
+                  "maximum": 2000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The sweep deletes only workspaces already past their deadline, so no workspace a user still holds is lost. The lower amount is one hour to notice and restart. The upper amount is 20 hours to find the caller."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T7.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T8.S1.R",
+        "name": "Storage and capacity exhausted by anonymous requests",
+        "statement": "A caller that reaches host port 18080 or 8090, holding no workspace key, can send POST /workspaces and POST /distribution/preview without limit, which leads to memory, storage and CPU exhaustion, negatively impacting simulation capacity and the Docker volumes.",
+        "relatedThreats": [
+          "T8.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS2"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "medium",
+            "probability": 0.1,
+            "timeframe": "P1Y",
+            "rationale": "Invented. The two routes take no credential and both ports are published on every host interface, so a script on any machine of the host's network is enough (assumption AS6)."
+          },
+          "impacts": [
+            {
+              "level": "low",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 200,
+                  "maximum": 5000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is two hours to stop the caller and let the reaper clear the workspaces. The upper amount is 50 hours to clear the irmin-data volume by hand, because assumption AS4 is unchecked."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T8.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T9.S1.R",
+        "name": "Workspace creation stopped by one request",
+        "statement": "A caller that can send POST /workspaces, holding no workspace key, can create one workspace with seedEntityId=99999999, which leads to every later creation that omits seedEntityId failing, negatively impacting the availability of workspace creation for every user.",
+        "relatedThreats": [
+          "T9.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS3"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.05,
+            "timeframe": "P1Y",
+            "rationale": "Grounded in part. The behaviour was run and one anonymous request is enough. The caller must know the field and its upper bound, which the public endpoint definition states. The figure itself is invented."
+          },
+          "impacts": [
+            {
+              "level": "low",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 200,
+                  "mostLikely": 800,
+                  "maximum": 3000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The middle amount is eight hours to diagnose the 503 answers and reset the sequence by hand. The lower amount is two hours for an operator who knows the cause. The upper amount is 30 hours when the cause is not known."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T9.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T10.S1.R",
+        "name": "Simulation capacity exhausted by one key holder",
+        "statement": "A caller holding one workspace key can send many analysis and query requests at once and open any number of event streams, which leads to CPU and memory exhaustion in register-server, negatively impacting simulation capacity for every other workspace.",
+        "relatedThreats": [
+          "T10.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS2"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "medium",
+            "probability": 0.1,
+            "timeframe": "P1Y",
+            "rationale": "Invented. Any caller can obtain a key, and an honest client that sends several analysis requests at once has the same effect."
+          },
+          "impacts": [
+            {
+              "level": "low",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 200,
+                  "maximum": 5000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is two hours to restart and find the workspace. The upper amount is 50 hours of repeated outages before the cause is found."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T10.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T11.S1.R",
+        "name": "Every risk tree read, rewritten or deleted through Irmin's open port",
+        "statement": "A caller that reaches Irmin on port 8080 from any element of B1, or on host port 9080 from anything that reaches the host, holding no workspace key, can read, rewrite and delete every stored value and branch over GraphQL, which leads to disclosure, alteration and loss of every workspace's data, negatively impacting the risk trees, their history and their scenarios.",
+        "relatedThreats": [
+          "T11.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS4"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.05,
+            "timeframe": "P1Y",
+            "rationale": "Invented. The port is published on every host interface and takes no credential (assumption AS6). The caller must know Irmin's GraphQL schema, which is public."
+          },
+          "impacts": [
+            {
+              "level": "major",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 1000,
+                  "maximum": 50000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is ten hours to restore the volume from a copy. The upper amount is 500 hours to rebuild every tree, because the repository defines no backup of the irmin-data volume."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T11.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T12.S1.R",
+        "name": "Workspaces taken over or deleted with the public database password",
+        "statement": "A caller that reaches PostgreSQL on port 5432 from any element of B1, or on host port 5432 from anything that reaches the host, knowing the password written in the repository, can log in as register_app and read and rewrite the workspace records, which leads to takeover of any workspace by replacing its key hash and to deletion of any workspace, negatively impacting the workspace keys, the workspace records and the risk trees they give access to.",
+        "relatedThreats": [
+          "T12.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS5"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.05,
+            "timeframe": "P1Y",
+            "rationale": "Invented. The port is published on every host interface (assumption AS6), and the password is in the public repository. Port 5432 is one that automated scans try with common passwords, which is general knowledge and not a measured rate."
+          },
+          "impacts": [
+            {
+              "level": "major",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 1000,
+                  "maximum": 50000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. Amounts as for T11, because a deleted or taken-over workspace costs the same rebuilding. The role is a superuser, so the loss widens to T20."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T12.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T13.S1.R",
+        "name": "False telemetry and unbounded collector output",
+        "statement": "A caller that reaches the collector on ports 4317 or 4318 from any element of B1 or through the host ports, holding no credential, can send spans and metrics under any service name and at any rate, which leads to false telemetry served on port 8889 and to unbounded output on the collector's stdout, negatively impacting the container logs and the trust placed in the metrics.",
+        "relatedThreats": [
+          "T13.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS6"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.02,
+            "timeframe": "P1Y",
+            "rationale": "Invented. The collector runs only while the observability profile is up, which is part of the time, and the ports are published on every host interface (assumption AS6)."
+          },
+          "impacts": [
+            {
+              "level": "low",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 100,
+                  "maximum": 2000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is one hour to restart the collector. The upper amount is 20 hours spent on a diagnosis misled by false metrics."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T13.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T14.S1.R",
+        "name": "Customers' query text read from telemetry",
+        "statement": "A person or tool that can read the collector's output or the traffic to it, holding no workspace key, can read the text of users' queries and the tree and node identifiers of their requests, which leads to disclosure of what a customer asks of its risk model, negatively impacting the risk trees.",
+        "relatedThreats": [
+          "T14.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS7"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.01,
+            "timeframe": "P1Y",
+            "rationale": "Invented. The attempt needs the observability profile up and one of two further steps, each a threat of its own with a low figure (T19, T22)."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 200,
+                  "maximum": 10000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is two hours to confirm what was exposed. The upper amount is 100 hours to review every query of the period. No customer's text exists today."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T14.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T15.S1.R",
+        "name": "A workspace key taken by an injected script",
+        "statement": "An attacker who gets script to run in the SPA's page, through a flaw in the SPA or one of its bundled libraries, can read the workspace key from the URL and send it to any origin, which leads to full use of that workspace, negatively impacting the workspace key and the risk trees, scenarios and simulation results of the workspace.",
+        "relatedThreats": [
+          "T15.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS1"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.01,
+            "timeframe": "P1Y",
+            "rationale": "Grounded in part. The STRIDE pass found no injection path, and free text is confined at the Iron boundary (C33). What remains is a flaw not yet known, in the SPA or a bundled library. The figure itself is invented."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 500,
+                  "maximum": 20000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. Amounts as for T5, because the loss is a captured key. One injection yields one key."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T15.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T16.S1.R",
+        "name": "Change events received after the key is rotated",
+        "statement": "A former key holder with an event stream opened while the key was valid can keep the stream open after the key is rotated or the workspace expires, which leads to continued receipt of change events for that tree, negatively impacting the confidentiality of the workspace's activity and its resource names.",
+        "relatedThreats": [
+          "T16.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS8"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.02,
+            "timeframe": "P1Y",
+            "rationale": "Invented. The attempt needs a key holder who opened a stream before a rotation and keeps the connection, and a restart of register-server ends every stream."
+          },
+          "impacts": [
+            {
+              "level": "low",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 100,
+                  "maximum": 5000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is one hour to restart register-server, which ends the stream. The upper amount is 50 hours to assess what the events disclosed."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T16.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T17.S1.R",
+        "name": "A change nobody can attribute",
+        "statement": "A key holder, or a caller of a store's open port, can change or delete a workspace's data and later deny it, which leads to changes nobody can attribute, negatively impacting the risk trees, their history and the workspace records.",
+        "relatedThreats": [
+          "T17.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS9"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.05,
+            "timeframe": "P1Y",
+            "rationale": "Invented. The figure is the likelihood that a disputed or unexplained change occurs within a year and its origin matters, which follows the figures of T11 and T12."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 200,
+                  "maximum": 10000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is two hours of a search that ends without an answer. The upper amount is 100 hours of investigation of another threat that the missing record prolongs."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T17.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T18.S1.R",
+        "name": "A replaced image runs inside the deployment",
+        "statement": "A party that can change what a registry serves for a tag, holding no access to the host, can replace the image behind postgres:17-alpine or otel/opentelemetry-collector-contrib:0.95.0, which leads to code of its choice running inside B1 with the database's data or the telemetry, negatively impacting the workspace records and every element the container can reach.",
+        "relatedThreats": [
+          "T18.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS10"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.005,
+            "timeframe": "P1Y",
+            "rationale": "Invented. The attempt needs control of a tag of a Docker official image or of the OpenTelemetry project's image, and a pull at that moment. No rate for such an event is known to the author of this estimate."
+          },
+          "impacts": [
+            {
+              "level": "major",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 2000,
+                  "maximum": 100000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is 20 hours to rebuild the deployment from pinned images. The upper amount is 1000 hours to rebuild the host and everything the container could reach."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T18.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T19.S1.R",
+        "name": "Traffic between containers read and altered",
+        "statement": "An attacker who controls one container on register-network, holding no workspace key, can place itself between two other containers, which leads to reading and altering the unencrypted flows between them, negatively impacting the workspace keys, the risk trees and the workspace records.",
+        "relatedThreats": [
+          "T19.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS1"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.005,
+            "timeframe": "P1Y",
+            "rationale": "Grounded in part. Two steps must both succeed first: control of a container process, and root inside it. The images run as non-root users, and three services set no-new-privileges (C42). The figure itself is invented."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 500,
+                  "maximum": 20000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. Amounts as for T5, because the loss is captured keys and the trees they open."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T19.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T20.S1.R",
+        "name": "The database controlled beyond the workspace records",
+        "statement": "A caller logged in as register_app, through T12 or through a compromised register-server, can change the schema and use every right the role holds, which leads to control of the database beyond the workspace records, negatively impacting the workspace records and the Docker volume pg-data.",
+        "relatedThreats": [
+          "T20.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS13"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.04,
+            "timeframe": "P1Y",
+            "rationale": "Invented. It follows the figure of T12, because that login is the first step, reduced for the further intent the attempt needs."
+          },
+          "impacts": [
+            {
+              "level": "major",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 1000,
+                  "maximum": 50000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. Amounts as for T12. Command execution inside the postgres container adds the work of rebuilding that container and its volume."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T20.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T21.S1.R",
+        "name": "The collector's configuration rewritten from inside its container",
+        "statement": "An attacker who controls the collector process, which takes input from any caller (T13), can write to otel-collector-config.yaml in the host's checkout, which leads to a configuration of its choice at every later start, negatively impacting the compose file and env files and the telemetry.",
+        "relatedThreats": [
+          "T21.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS11"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.002,
+            "timeframe": "P1Y",
+            "rationale": "Grounded in part. The write fails on the assessed host, and on any host where the file is neither writable by every account nor owned by uid 10001. Before that, the attempt needs a flaw in the collector. The figure itself is invented."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 500,
+                  "maximum": 10000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is five hours to restore the file and restart. The upper amount is 100 hours to assess which spans left the host."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T21.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T22.S1.R",
+        "name": "All data and definitions read or changed from an account on the host",
+        "statement": "An account on the host that the Docker daemon's socket admits, or that can write the checkout, holding no workspace key, can read and change the volumes, the container logs, each container's environment and the compose and env files, which leads to disclosure and alteration of every workspace and to containers started from a changed definition, negatively impacting the risk trees, the workspace records, the database credentials and the container logs.",
+        "relatedThreats": [
+          "T22.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS14"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.02,
+            "timeframe": "P1Y",
+            "rationale": "Grounded in part. On the assessed host the socket admits root and one operator account (assumption AS2), so the attempt needs that account to be compromised or a further account to be admitted. The figure itself is invented."
+          },
+          "impacts": [
+            {
+              "level": "major",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 2000,
+                  "maximum": 100000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is 20 hours to rebuild the deployment. The upper amount is 1000 hours to rebuild the host and every workspace, because the account holds every asset on it."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T22.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T23.S1.R",
+        "name": "The host's disk filled by container logs",
+        "statement": "A caller that reaches any published port, holding no workspace key, can make the containers write log lines at the rate it sends requests, which leads to the host's disk filling, negatively impacting the container logs, the Docker volumes and every container on the host.",
+        "relatedThreats": [
+          "T23.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS12"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "low",
+            "probability": 0.05,
+            "timeframe": "P1Y",
+            "rationale": "Grounded in part. The assessed host sets no bound, and one request writes one line of about 200 bytes, so filling a disk takes on the order of a hundred million requests per 20 GB of free space. Ordinary use over a long period has the same effect more slowly. The figure itself is invented."
+          },
+          "impacts": [
+            {
+              "level": "low",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 200,
+                  "mostLikely": 1000,
+                  "maximum": 5000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The middle amount is ten hours to free the disk and restart every container. The lower amount is two hours when the cause is seen at once. The upper amount is 50 hours when a store is damaged by the full disk."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T23.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      }
+    ],
+    "damageScenarios": [
+      {
+        "refId": "DS1",
+        "name": "Workspaces are used in full by a holder of a captured key",
+        "description": "The risk trees, scenarios and simulation results of every workspace whose key was captured are read and can be changed.",
+        "affects": [
+          "WSKEY",
+          "TREES",
+          "RESULTS"
+        ]
+      },
+      {
+        "refId": "DS2",
+        "name": "Simulation capacity is exhausted",
+        "description": "register-server's CPU and memory are used up, and requests of every workspace slow down or fail until the load ends or the container restarts.",
+        "affects": [
+          "CAPACITY"
+        ]
+      },
+      {
+        "refId": "DS3",
+        "name": "Workspace creation fails for every user",
+        "description": "Every creation that omits seedEntityId fails, which includes every creation from the SPA. On PostgreSQL the state outlives a restart and the eviction of the workspace that caused it, until the sequence is reset by hand.",
+        "affects": [
+          "SRV"
+        ]
+      },
+      {
+        "refId": "DS4",
+        "name": "Every workspace's risk trees are read, altered or deleted",
+        "description": "The confidentiality, integrity and existence of every workspace's risk trees, history and scenarios, and every workspace identifier.",
+        "affects": [
+          "TREES",
+          "WSID"
+        ]
+      },
+      {
+        "refId": "DS5",
+        "name": "Workspaces are taken over or deleted through the workspace records",
+        "description": "Any workspace is taken over by replacing its key hash, or deleted, together with the risk trees its key gives access to.",
+        "affects": [
+          "WSREC",
+          "WSKEY",
+          "TREES"
+        ]
+      },
+      {
+        "refId": "DS6",
+        "name": "Telemetry is forged and the collector's output is flooded",
+        "description": "The metrics served on port 8889 cannot be trusted, the debug exporter's output fills the container logs, and the collector's memory is used up.",
+        "affects": [
+          "OTEL",
+          "LOGDATA"
+        ]
+      },
+      {
+        "refId": "DS7",
+        "name": "The text of customers' queries is disclosed",
+        "description": "What customers ask of their risk models, and their resource names.",
+        "affects": [
+          "TREES",
+          "RESNAMES"
+        ]
+      },
+      {
+        "refId": "DS8",
+        "name": "A workspace's change activity is disclosed after its key stops resolving",
+        "description": "The change events of a tree, and its resource names, keep reaching a former key holder.",
+        "affects": [
+          "RESNAMES"
+        ]
+      },
+      {
+        "refId": "DS9",
+        "name": "A change cannot be attributed to a caller",
+        "description": "A change to a risk tree or a workspace record cannot be tied to who made it, which also hinders the investigation of any other threat.",
+        "affects": [
+          "TREES",
+          "WSREC"
+        ]
+      },
+      {
+        "refId": "DS10",
+        "name": "Code of an attacker's choice runs inside the deployment",
+        "description": "A replaced image runs inside B1 with the database's data or the telemetry, and reaches every element its container can reach.",
+        "affects": [
+          "PG",
+          "OTEL",
+          "WSREC"
+        ]
+      },
+      {
+        "refId": "DS11",
+        "name": "The collector's configuration is rewritten on the host",
+        "description": "A configuration of the attacker's choice applies at every later start. A rewritten exporter can send every span to an outside address.",
+        "affects": [
+          "ENV"
+        ]
+      },
+      {
+        "refId": "DS12",
+        "name": "The host's disk fills",
+        "description": "The container logs take all free space, and every container and volume on the host is affected.",
+        "affects": [
+          "LOGS",
+          "VOL"
+        ]
+      },
+      {
+        "refId": "DS13",
+        "name": "The database is controlled beyond the workspace records",
+        "description": "The schema is changed and every right of a superuser is used, including command execution inside the postgres container as uid 70 through COPY ... TO PROGRAM.",
+        "affects": [
+          "WSREC",
+          "VOL",
+          "PG"
+        ]
+      },
+      {
+        "refId": "DS14",
+        "name": "Every asset the host holds is read or changed",
+        "description": "The risk trees and workspace records on the volumes, the container logs, the database password in each container's environment, and the definitions of every container.",
+        "affects": [
+          "TREES",
+          "WSREC",
+          "DBCRED",
+          "LOGDATA",
+          "ENV"
+        ]
+      }
+    ]
+  }
+}
