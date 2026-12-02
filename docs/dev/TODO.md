@@ -3202,3 +3202,57 @@ median. Both are accepted for now as a documented convention.
 
 **Status.** Not routed to a plan. It belongs with the tool that creates a risk
 tree from a threat model, which `PLAN-TM-CYCLONEDX.md` leaves out of scope.
+
+## 75. Tree data that outlives its workspace — is it a retention problem, and what would close it
+
+**The claim to test.** A review of the storage design stated: "data meant to be
+deleted on expiry can survive, which is a retention concern more than a
+correctness one." That was a judgement. Neither half has been checked.
+
+**Why it can happen.** Workspace records are in Postgres and trees are in Irmin.
+No transaction spans the two. Two sequences were named in the review:
+
+- Creating a workspace writes the workspace record, then the tree, then the
+  tree's registration (`WorkspaceLifecycleController`). A crash after the second
+  step leaves a tree no record names.
+- Deleting a workspace removes its trees first and its record second. The tree
+  removal is best-effort. `RiskTreeService.scala` documents it as "Best-effort
+  cascade deletion — deletes each tree, swallowing individual failures", and
+  `ScenarioService.scala` documents the scenario cascade the same way. A
+  failure is logged and the record is removed anyway.
+
+Item 23 records the same mechanism for scenario branches and proposes a
+property test to find out whether leftovers accumulate in practice. This item
+adds the question item 23 does not ask: what the leftover means.
+
+**What to investigate.**
+
+1. **Is "more than a correctness one" true?** Confirm that no read path can
+   reach a tree without a workspace record, so a leftover tree changes no
+   figure and is served to nobody. The glossary's Part 9 says every request
+   resolves a key to a workspace first.
+2. **Is "a retention concern" true?** A workspace expires after 72 hours or an
+   hour of no use, both this project's defaults (glossary 8.2). Establish what
+   that expiry promises a user about their data, where the promise is written,
+   and whether a leftover tree breaks it.
+3. **Does deletion remove the data at all?** Irmin keeps history. Establish
+   whether removing a tree's paths leaves its past versions readable in earlier
+   commits, for the successful case as well as the failed one. If it does, the
+   retention question is wider than the two sequences above.
+4. **How large is the exposure?** Item 23's step 1 answers how often a leftover
+   occurs.
+
+**Possible solutions, none assessed.**
+
+- Reorder the writes so that a crash leaves a record with no tree, which the
+  reaper already finds, in place of a tree with no record.
+- Remove the workspace record only after the tree removal succeeded, and retry
+  on the next reaper cycle otherwise.
+- A reconciliation pass that lists stored trees and removes those no record
+  names, which is item 23's step 2.
+- One store per workspace (item 63), so that deleting a workspace drops its
+  store.
+- Trees and workspace records in one database, sharing a transaction, as
+  `docs/scratch/STORE-IN-SCALA.md` §5.3 considers.
+
+**Status.** Investigation only. Related: items 23 and 63.
