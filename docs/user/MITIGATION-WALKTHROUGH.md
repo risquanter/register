@@ -776,7 +776,7 @@ The script's last lines print the address to open:
   ✔  Open in app   : http://localhost:18080/w/<workspace key>
 ```
 
-Open it, and choose **Analyze** in the left sidebar. The Analyze view has the query pane at the top, the **Load Trees** panel below it, and the chart below that. The switch in the **Load Trees** title row puts the tree cards **Side by side**, sharing the width, or **Stacked**, one under the other at full width.
+Open it, and choose **Analyze** in the left sidebar. The Analyze view has the **Load Trees** panel at the top, the query pane below it, and the chart below that. The switch in the **Load Trees** title row puts the tree cards **Side by side**, sharing the width, or **Stacked**, one under the other at full width.
 
 The first card in **Load Trees** is the baseline card. It has two selects: the tree first, then the scenario. Choose **Regional Bank Risk Register** and `with-controls`. The card opens when the tree has loaded. The scenario select appears only on the Irmin stack, because the in-memory stack has no scenarios.
 
@@ -864,7 +864,7 @@ Remove the second card with its `−` button.
 
 ### Ask a screening query
 
-The query pane is at the top of the view. Type the query of step 9 into **Query Expression**:
+The query pane is below **Load Trees**. **Run** stays disabled until the baseline card has a tree. Type the query of step 9 into **Query Expression**:
 
 ```
 Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))

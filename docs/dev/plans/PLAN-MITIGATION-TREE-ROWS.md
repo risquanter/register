@@ -1,10 +1,9 @@
 # Plan: the tree card is a grid of mitigations and nodes against selections
 
-**Status:** The tree rows, Part A, Part B, Part B2 and Part C are implemented, and
+**Status:** The tree rows and Parts A to E are implemented, and
 `commonJVM/test`, `server/test`, `app/test` and `serverIt/test` are green for
-them. Part D states its scope, and its signatures are written against the code
-Part C left and presented before any edit of it. BATS suites C and A
-and the browser checks are the user's. The plan closes when Part D has landed.
+them. BATS suites C and A and the browser checks are the user's. The plan
+closes when every check in the section "Browser checks" passes.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which the user writes.
 
@@ -2522,3 +2521,207 @@ Items 1, 4 and 7 add a member, to a `common` type or to `ZJS`, so their
 signatures are echoed before the edit. The others change private code only.
 Items 1, 4, 6 and 7 were echoed and approved on 2026-11-26. All seven items
 have landed.
+
+---
+
+## Browser checks
+
+These are the checks in the browser that Parts B, B2 and C name, in one
+order. The user carries them out. The plan closes when every one passes.
+
+### The data
+
+Two workspaces hold the data.
+
+- **The walkthrough's workspace.** `examples/demo-mitigations-curl.sh` builds
+  it. Its tree, Regional Bank Risk Register, holds 11 nodes: 4 portfolios and
+  7 leaves. `main` holds 3 commits and no mitigation. The scenario
+  `with-controls` holds 7 commits and 4 mitigations. Every check below runs
+  on it, except the two named under "The 13-node limit".
+- **The enterprise workspace.** `examples/demo-enterprise-curl.sh` builds it.
+  Its tree, on `main` only, holds 32 nodes: 11 portfolios and 21 leaves. The
+  walkthrough's tree has fewer than 14 nodes and fewer than 14 leaves, so it
+  cannot reach the limit of 13. That limit is `LECChartState.MaxCheckedNodes`.
+
+Two checks change their tree: deleting a node and deleting the active
+scenario. They run on a scenario `scratch`, forked from `with-controls` in
+the browser, so `with-controls` stays as the walkthrough describes it.
+
+Two queries were written for these checks and run against the walkthrough's
+tree:
+
+- **Query A** matches the three leaves under Operations: Cloud Outage,
+  Payment Fraud and Key Supplier Failure.
+
+  ```
+  Q[>=]^{1/4} x (leaf(x), child_of(x, node_named("Operations")))
+  ```
+
+- **Query B** matches Regulatory Fine alone.
+
+  ```
+  Q[>=]^{1/10} x (leaf(x), child_of(x, node_named("Compliance")))
+  ```
+
+### Setup
+
+1. Start the persistent stack and build both workspaces:
+
+   ```bash
+   docker compose --profile persistence --profile frontend --env-file .env.irmin up -d --wait
+   ./examples/demo-mitigations-curl.sh
+   ./examples/demo-enterprise-curl.sh
+   ```
+
+   Each script ends with an `Open in app` line, and that line holds the
+   workspace's address.
+2. Open the walkthrough's address and choose **Analyze**.
+3. **Run is blocked before a tree is chosen** (MTR-D-18). Before choosing a
+   tree, **Run** is disabled, and its hover box says why. The **Load Trees**
+   band is above the query panel.
+4. On the baseline card choose Regional Bank Risk Register and
+   `with-controls`.
+
+### Part B — the grid
+
+5. **Rows.** Each mitigation row under a node starts one level to the right of
+   its node. A row shows the hover background under the pointer. `Cyber` has a
+   `Cyber insurance` row. `Ransomware`, `Data Breach` and `Phishing` each have
+   a `MFA and awareness training` row.
+6. **The second worked example of Part B**, "What a card's state is". Each
+   step gives the stated result:
+   1. Add column A. Nothing is drawn.
+   2. Check `MFA and awareness training` on A's Mitigations line. Nothing is
+      drawn.
+   3. Check `Cyber` under Inherent. `Cyber` is drawn with circles.
+   4. Check `Cyber` under A. `Cyber` is drawn twice in one colour, with circles
+      and with squares.
+   5. Click A's title. Only the circles stay.
+   6. Click A's title again, so A is shown again.
+7. **At most eight columns** (MTR-D-9). Add columns until F exists. The `+`
+   button is then disabled.
+8. **The sticky header.** Choose **Side by side** in the Load Trees title row,
+   then scroll the table both ways. The header row and the name column stay in
+   view.
+9. Remove columns B to F with their `×`. Keep A.
+
+### Part B — mirror and copy
+
+10. Click **+ Compare tree**. On the new card choose the same tree and `main`.
+    Turn its Mirror on.
+11. **The first worked example of Part B** (MTR-D-11). Before it, check
+    `Cyber` under Inherent and under A on the baseline, and click A's title
+    there so A is hidden. Then:
+    1. Turn the card's Mirror off and on again. The card shows Inherent and A,
+       `Cyber` checked under both, and A hidden.
+    2. Click A's title on the baseline. A is shown on the baseline and stays
+       hidden on the card.
+    3. Click A's title on the card. A is shown on both.
+    4. Check `Ransomware` under Inherent on the baseline. The card checks
+       `Ransomware` under Inherent, and neither card's hidden marks change.
+    5. Remove A on the baseline, then add a column. Both cards show a new A,
+       not hidden.
+12. **A mirrored card's controls.** The card's boxes, `+` and `×` are
+    disabled, and each box's hover box carries the mirror sentence. Its column
+    titles still hide and show.
+13. **A copy.** Click the baseline's copy button. The new card shows the
+    baseline's columns and checked boxes, and its Mirror is off. Remove both
+    comparison cards.
+
+### The 13-node limit
+
+14. Open the enterprise workspace's address, choose **Analyze**, and choose
+    its tree on the baseline card. Check 13 nodes under Inherent. Checking a
+    14th is refused, and the limit notice shows.
+15. Uncheck every box. Run a query that matches all 21 leaves:
+
+    ```
+    Q[>=]^{1/2} x (leaf(x), gt_prob(lec(x, 1, "inherent"), 0.01))
+    ```
+
+    13 leaves are checked and 21 are marked, and the limit notice shows
+    (MTR-D-13). Return to the walkthrough's workspace with the baseline on
+    `with-controls`.
+
+### Part B2 — every chosen comparison card takes part
+
+16. Add a comparison card on Regional Bank Risk Register and `with-controls`,
+    the baseline's own place. It fills with the baseline's boxes, and with
+    **Overlay** chosen the legend lists both cards.
+17. Add a second comparison card. Its two selects offer the first card's branch
+    and tree.
+18. Set the first card to `main`. Switch the baseline's branch to `main`. The
+    first card's selects stay as they were. Switch the baseline back to
+    `with-controls`, and remove both comparison cards.
+
+### Part C — the worked example on the walkthrough's tree
+
+19. Uncheck every box on the baseline. Each step gives the stated result. Green
+    is a box the run checked, aqua a box the user checked, and purple a box the
+    user checked on a node the run matched.
+
+    | Step | Checked under Inherent | Marked | Drawn |
+    |---|---|---|---|
+    | run Query A | Cloud Outage, Payment Fraud, Key Supplier Failure, by the run | the same three | three curves, green |
+    | uncheck Payment Fraud | Cloud Outage, Key Supplier Failure, by the run | the same three as before | two curves, green |
+    | check Regulatory Fine | as before, and Regulatory Fine by the user | the same three as before | two green, Regulatory Fine aqua |
+    | run Query B | Regulatory Fine by the user | Regulatory Fine | Regulatory Fine, purple |
+    | check Pin curves, run Query A | unchanged | the three Operations leaves | Regulatory Fine, aqua |
+    | uncheck Pin curves, run Query B | Regulatory Fine by the user | Regulatory Fine | Regulatory Fine, purple |
+
+20. **A rewind runs the query again** (MTR-D-15). Run the walkthrough's
+    residual query from step 9:
+
+    ```
+    Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))
+    ```
+
+    At the latest stop it marks three leaves. Click the third stop, which is
+    before the mitigations. The query runs again, and it marks the six leaves
+    the inherent query marks. Click the rightmost stop.
+
+### Part C — Mirror carries the query
+
+21. Switch the baseline to `main`. Add a comparison card on Regional Bank Risk
+    Register and `with-controls`, and turn its Mirror on. Run the residual
+    query. The baseline marks six leaves, because `main` holds no mitigation.
+    The card marks three, its own matches (MTR-D-17).
+22. Check `Enterprise` under Inherent on the baseline. The card checks
+    `Enterprise` and keeps its three run boxes.
+23. **Pin curves is blocked on the mirrored card** (MTR-D-20). Its hover box
+    says to turn Mirror off.
+24. Turn Mirror off. The card keeps its boxes, and its marks are cleared.
+
+### Part C — a comparison card is filled once (MTR-D-23)
+
+25. With the card from step 24 (Mirror off, on `with-controls`), click the
+    baseline's refresh button. Both cards keep their boxes.
+26. Uncheck every box on the card. Click refresh. The card stays empty. Move
+    the baseline's slider to its first stop. The card stays empty. Move the
+    slider back to the rightmost stop.
+27. Set the card's branch to `main`. It fills from the baseline's boxes.
+28. Choose **Design**. In the **Scenarios:** toolbar switch to
+    `with-controls`, and choose **⧉ Create from current…** with the name
+    `scratch`. Back in **Analyze**, set the card's branch to `scratch`. It fills
+    from the baseline. Check `Phishing` on the card if it is not checked.
+29. In **Design**, on `scratch`, delete `Phishing` and click **Update Risk
+    Tree**. Back in **Analyze**, click refresh. The card's `Phishing` box is
+    gone. Remove the card.
+
+### Part C — the pinned baseline (MTR-D-21, rules 9 and 10)
+
+30. Set the baseline to `with-controls` and click an earlier stop. The branch
+    picker and the tree picker are disabled, and their hover box says to
+    return the slider to the latest version. The refresh button works.
+31. Click the rightmost stop. Both pickers are enabled.
+32. Set the baseline to `scratch` and click an earlier stop. In **Design**,
+    delete the scenario `scratch`. Back in **Analyze**, the baseline is on
+    `main` at the latest stop, and its tree picker can be used.
+
+### Teardown
+
+```bash
+docker compose --profile persistence --profile frontend down
+```
+
+The volume keeps both workspaces. `down -v` deletes them.
