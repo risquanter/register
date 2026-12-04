@@ -87,6 +87,9 @@ The other three services use bare snake_case keys: `tree_id`, `node_id`,
 `exceedance_probability`, `results_resolved`, `curves_generated`, `n_trials`,
 `permission`, `resource_type`, `resource_id`.
 
+`docs/dev/plans/PLAN-QTS-QUERY-TEXT-SPAN.md` removes `query.text`, under the
+threat model's T14 ruling, so the sections below do not carry it.
+
 So one tree's identifier is recorded under `query.tree_id` in one span and
 `tree_id` in another, and a search on either key misses the other spans.
 
@@ -184,7 +187,7 @@ service keeps one metric prefix.
 one key in every span.
 
 **Option A — bare snake_case keys everywhere.** The query keys lose their
-prefix: `tree_id`, `selection_count`, `query_text`, `range_size`,
+prefix: `tree_id`, `selection_count`, `range_size`,
 `satisfying_count`, `satisfied`, `proportion`. All other keys stay as they are.
 
 - Pro: the smallest change. Three of four services already use it.
@@ -208,7 +211,7 @@ Measurements of one operation take that operation's namespace.
 | `n_trials` | `simulation.trials` |
 | `permission`, `resource_type`, `resource_id` | `authz.permission`, `authz.resource_type`, `authz.resource_id` |
 | `query.selections` | `query.selection_count` |
-| `query.text`, `query.range_size`, `query.satisfying_count`, `query.satisfied`, `query.proportion` | unchanged |
+| `query.range_size`, `query.satisfying_count`, `query.satisfied`, `query.proportion` | unchanged |
 
 - Pro: every key says what it describes, wherever it appears.
 - Pro: this is the form OTel's own semantic conventions use
@@ -426,7 +429,7 @@ override def evaluate(wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, se
 
 `evaluateBody` is the current body of `evaluate`, unchanged except for the keys
 and one `recordRangeSize(output.rangeElements.size)` after evaluation. Its
-attribute keys become `tree.id`, `query.selection_count`, `query.text`,
+attribute keys become `tree.id`, `query.selection_count`,
 `query.range_size`, `query.satisfying_count`, `query.satisfied` and
 `query.proportion`.
 
@@ -537,7 +540,6 @@ Span: query.evaluate
 Attributes:
   tree.id                = "01J…"
   query.selection_count  = 1
-  query.text             = "Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, \"inherent\"), 5000000))"
   query.range_size       = 25
   query.satisfying_count = 18
   query.satisfied        = true
@@ -545,7 +547,9 @@ Attributes:
 ```
 
 The span's own duration is the evaluation time. The range is always enumerated
-in full, so the number of elements sampled equals `query.range_size`.
+in full, so the number of elements sampled equals `query.range_size`. The span
+carries no query text. A query can name a node by the name a customer wrote,
+and a span leaves the process for the collector and whatever it forwards to.
 
 ### Metrics
 

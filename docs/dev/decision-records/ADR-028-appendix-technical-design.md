@@ -416,13 +416,16 @@ nested deeper)." Structural-only query, no simulation involvement.
 ```
 Span: query.evaluate
 Attributes:
-  query.text         = "Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, \"inherent\"), 5000000))"
   query.range_size   = 25
   query.sample_size  = 25
   query.proportion   = 0.72
   query.satisfied    = true
   query.duration_ms  = 340
 ```
+
+The span carries no query text. A query can name a node by the name a customer
+wrote, and a span leaves the process for the collector and whatever it forwards
+to.
 
 ### Metrics
 

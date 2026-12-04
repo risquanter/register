@@ -195,8 +195,7 @@ Three facts make this sound:
 
 - A query's vocabulary is resource names, which cross the client boundary in
   both directions (ADR-036), so ordinary use holds no secret. A secret typed
-  into a query is the user's mistake, which the service cannot prevent, and an
-  accepted query's text is already recorded in its trace span.
+  into a query is the user's mistake, which the service cannot prevent.
 - The answer returns only to the caller who sent the text.
 - The defence against injection is the sink and not the syntax. The response is
   zio-json output, the query pane writes through `textContent`, and no returned
