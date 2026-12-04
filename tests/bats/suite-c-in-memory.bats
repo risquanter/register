@@ -291,3 +291,16 @@ run_example_script() {
     run "${BATS_TEST_DIRNAME}/check-example-variants.sh"
     [[ "$status" -eq 0 ]] || { echo "$output" >&2; return 1; }
 }
+
+# ============================================================================
+# Compose port exposure
+# ============================================================================
+# The collector's OTLP receivers take no credential, so compose must not
+# publish them, and its metrics ports are published on the loopback address
+# only. The check reads the resolved compose definition and starts nothing.
+@test "C22: the collector publishes no OTLP receiver and binds its metrics ports to 127.0.0.1" {
+    local ports
+    ports="$(docker compose --profile observability config --format json | jq -c '.services["otel-collector"].ports')"
+    echo "$ports" | jq -e '(map(select(.target == 4317 or .target == 4318)) | length == 0) and all(.host_ip == "127.0.0.1")' \
+        || { echo "collector ports: $ports" >&2; return 1; }
+}

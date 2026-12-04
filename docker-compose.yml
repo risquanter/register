@@ -167,11 +167,13 @@ services:
     command: ["--config=/etc/otel-collector-config.yaml"]
     volumes:
       - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    # The OTLP receivers, 4317 for gRPC and 4318 for HTTP, take no credential, so
+    # they are not published: register-server reaches 4317 over register-network.
+    # The metrics ports are published on the loopback address only, for reading
+    # from this host.
     ports:
-      - "4317:4317"   # OTLP gRPC receiver
-      - "4318:4318"   # OTLP HTTP receiver
-      - "8888:8888"   # Prometheus metrics
-      - "8889:8889"   # Prometheus exporter
+      - "127.0.0.1:8888:8888"   # the collector's own metrics
+      - "127.0.0.1:8889:8889"   # Prometheus exporter
     networks:
       - register-network
     profiles:
