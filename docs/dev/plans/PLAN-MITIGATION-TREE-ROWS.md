@@ -2,21 +2,24 @@
 
 **Status:** The tree rows and Parts A to E are implemented, and
 `commonJVM/test`, `server/test`, `app/test` and `serverIt/test` are green for
-them. BATS suites C and A and the browser checks are the user's. The plan
-closes when every check in the section "Browser checks" passes.
+them, and for Part F. BATS suites C and A and the browser checks are the
+user's. The plan closes when every check in the
+section "Browser checks" passes.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which the user writes.
 
-The plan has six parts. The first sections cover the rows of a tree card and
+The plan has eight parts. The first sections cover the rows of a tree card and
 the order of its selects, in the `app` module (Scala.js frontend) alone. Part
 A changes the body and the answer of both analysis endpoints, in the `common`,
 `server` and `app` modules. Part B makes the card's body a grid, in the `app`
 module. Part B2 lets every chosen comparison card take part in the
 comparison, in the `app` module. Part C lets a query run set a card's checked
 boxes, in all three modules. Part D makes a card's requests sample their
-inputs, in the `app` module. The remaining parts are implemented in the order
-B2, C, D, each with all test tiers green and its own commit before the next
-starts.
+inputs, in the `app` module. Part E removes duplicates a review found. Part F
+gives each curve its own colour, makes a node row's cell a line sample, and
+draws the chart's text for the hovered curve, in the `app` module. The
+remaining parts are implemented in the order B2, C, D, E, F, each with all
+test tiers green and its own commit before the next starts.
 
 ---
 
@@ -776,8 +779,8 @@ v Tree structure
   that column. It changes the selection and draws nothing.
 - **The request.** Each column with at least one checked node cell is one
   valuation.
-- **The chart.** Colour stays the node's. The marker shape is the column's and
-  is shown in the column header. Clicking a column title hides or shows that
+- **The chart.** Each curve has its own colour (MTR-D-26, in Part F). The
+  marker shape is the column's and is shown in the column header. Clicking a column title hides or shows that
   column's curves.
 - **No other way to chart.** The card has no display-mode control, and no
   click on a row draws or removes a curve.
@@ -785,8 +788,9 @@ v Tree structure
   and the mirror; the two sections, each shown or hidden by its title; the
   limit of 13, which counts nodes with at least one checked box; the query pane, which
   checks the Inherent boxes of the leaves it matches.
-- **Built from** an HTML table, sticky header and name column, native
-  checkboxes tinted by `accent-color`, the checkbox `indeterminate` state, and
+- **Built from** an HTML table, sticky header and name column, a line sample
+  button in a node row's cell (MTR-D-27, in Part F), native checkboxes tinted
+  by `accent-color` in the mitigation rows, the checkbox `indeterminate` state, and
   row and column hover. No JavaScript dependency is added.
 
 #### The decisions of this part
@@ -1642,10 +1646,9 @@ against them. Each is reversible.
 5. **Colours keep their meaning.** A box the run checked draws in the query
    palette (green). A box the user checked on a node the run matched draws in
    the overlap palette (purple). Any other box the user checked draws in the
-   user palette (aqua).
-6. **A row's left border shows the curve's colour only.** The dotted border for
-   a match with no curve goes, because the Inherent cell's mark now shows a
-   match.
+   user palette (aqua). The rule is read for each box (MTR-D-26, in Part F).
+6. **A node row has no left border** (rule 6 of Part F). The Inherent cell's
+   mark shows a match, and each cell shows its curve's colour.
 7. **Turning Mirror off keeps the card's boxes, as today, and clears its
    marks.** A reset of a card's query sends no matches, so the boxes its last
    run checked stay checked.
@@ -2522,11 +2525,368 @@ signatures are echoed before the edit. The others change private code only.
 Items 1, 4, 6 and 7 were echoed and approved on 2026-11-26. All seven items
 have landed.
 
+### Part F — a colour for each curve, a line sample in the cell, and labels for the hovered curve
+
+The browser checks of Parts B and C found three things, and the rulings below
+answer them on 2026-12-04. A node's curves under several columns shared one
+colour, so checking a Residual box turned the node's Inherent curve from the
+query's green to purple. A cell did not show which curve it drew. The text on
+the chart was too small to read, and the texts of several curves were drawn
+over each other.
+
+This part is in the `app` module alone. It changes no endpoint and no wire
+shape.
+
+#### Rulings
+
+- **MTR-D-26 — a colour belongs to a curve.** A curve is one node under one
+  column. Each curve has its own colour and its own colour picker. This
+  replaces "Colour stays the node's" in Part B and rule 6 of Part C.
+- **MTR-D-27 — a node row's cell is a line sample.** While its curve is drawn,
+  the cell shows a short line with the column's marker, in the curve's colour.
+  Otherwise it shows an empty outline with the marker faint. A click draws or
+  removes the curve. The control is written so that a native checkbox with a
+  marker beside it can replace it: it is one file, one stylesheet block and one
+  method of the view. The section "How the cell's control is swapped" names
+  them.
+- **MTR-D-28 — the chart's text is shown for the hovered curve.** The chart's
+  control panel gains a **Labels** box, checked at the start. While it is
+  checked, the percentile labels, the average annual loss label and the
+  no-loss text of a curve are drawn only while that curve is hovered. While it
+  is unchecked, none of that text is drawn. The text is larger.
+
+#### The rules
+
+1. **A curve's automatic colour** is rule 5 of Part C, read for each box. The
+   Inherent box of a node whose box the run checked takes the query palette
+   (green). Any other box of a node the query colours takes the overlap
+   palette (purple). Every other box takes the card's palette. "A node the
+   query colours" is `LECChartState.queryColoured`: a match holding a checked
+   box, or a node whose box a run checked.
+
+   | Step | `Fraud` under Inherent | `Fraud` under Residual |
+   |---|---|---|
+   | The run matches `Fraud` and checks its Inherent box | green | no curve |
+   | The user checks `Fraud` under Residual | green | purple |
+   | The user unchecks `Fraud` under Inherent | no curve | purple |
+   | The user checks `Fraud` under Inherent again | purple | purple, another shade |
+
+2. **The shade within a palette** is the node's shade moved on by the column's
+   position among the eight columns. A palette has eight shades and a card
+   has at most eight columns (MTR-D-9), so a node's curves in one palette
+   never share a shade. The Inherent column is at position 0, so an Inherent
+   curve keeps the shade its node had before this part.
+3. **A picked colour is held for one curve.** It wins over the automatic
+   colour, in a card's own chart and in the Overlay chart. Removing a column
+   forgets the colours picked for its curves.
+4. **The picker opens from the cell.** A cell whose curve is drawn shows a
+   swatch while the pointer is over the cell. A click on the swatch opens the
+   picker for that curve.
+5. **Hover names curves.** The pointer over a drawn cell emphasises that
+   curve in the chart. The pointer over a row's name emphasises every curve
+   the row's node has drawn. The pointer over a curve in the chart marks its
+   cell. Vega tests a datum against every entry of a selection store and
+   takes the union (`vega-selections`, `selectionTest`: "One of 'intersect'
+   or 'union' (default)"), so several curves are pushed as several entries.
+6. **A node row has no left border.** A row can hold several colours, and the
+   cells show them.
+7. **The vertical lines keep their rule.** Each is hidden by its own box,
+   full for the hovered curve or while nothing is hovered, and faint
+   otherwise. Only the text follows MTR-D-28. The no-loss text is drawn in
+   one place at the top left, because at most one curve's text is drawn.
+8. **Sizes**, in pixels, chosen by this project by eye and each one named
+   constant: the text on the chart 16 (was 13), axis and legend labels 14
+   (was 12), axis, legend and chart titles 15 (was 13). The distribution
+   preview reads the same theme, so its axis text grows with it. Its own
+   annotation text stays at 11.
+
+#### Signatures
+
+`modules/app/src/main/scala/app/chart/LECSpecBuilder.scala`:
+
+```scala
+/** One curve of a card: `node`'s curve under `column`. */
+final case class CurveKey(node: NodeId, column: GridColumn)
+
+object GridColumn:
+  /** The column's place among `all`, from 0. */
+  def position(column: GridColumn): Int
+
+object LECSpecBuilder:
+  /** The series id of `curve`. The Inherent column's is the bare node id. */
+  def seriesIdOf(curve: CurveKey): String
+
+  /** The curve a series id names. None for text `seriesIdOf` does not give,
+    * which includes an Overlay series id. `curveKeyOf(seriesIdOf(c)) == Some(c)`. */
+  def curveKeyOf(seriesId: String): Option[CurveKey]
+```
+
+`seriesIdOf(node, column)` goes, and its callers pass a `CurveKey`. The two
+`String`s are Vega data keys, which Vega holds as text. `noLossLayer` loses
+its `fontSize` parameter and its `row` field.
+
+`modules/app/src/main/scala/app/chart/VegaSpecShared.scala`:
+
+```scala
+/** How a spec's annotations follow its hover selection: the selection's
+  * name, and the toggle whose signal shows their text. */
+final case class HoverLink(selection: String, labels: LecAnnotation)
+
+/** The opacity of text drawn for the hovered series only: none where
+  * `hiddenTest` holds or the labels toggle is off, full for the hovered
+  * series, none otherwise. */
+def hoveredOnlyOpacity(hiddenTest: String, link: HoverLink): js.Dynamic
+
+def verticalRuleLayers(
+    data: Vector[VerticalRuleDatum],
+    fontSize: Int = LabelFontSize,
+    textDx: Int = 4,
+    textDy: Int = 4,
+    baseline: String = "top",
+    hover: Option[HoverLink]
+): Seq[js.Dynamic]
+
+val LabelFontSize: Int      = 16
+val AxisLabelFontSize: Int  = 14
+val TitleFontSize: Int      = 15
+```
+
+`hover` replaces `hoverParam: Option[String] = None`, and has no default. The
+distribution preview passes `None`. `selection` is a Vega selection name, a
+contract with the spec that declares it. `hiddenTest` is a Vega expression.
+The rule layer keeps `hoverOpacityConditions`. The text layer takes
+`hoveredOnlyOpacity`.
+
+`modules/app/src/main/scala/app/chart/LecChartParams.scala`:
+
+```scala
+enum LecAnnotation(val signalName: String, val label: String, val defaultOn: Boolean):
+  // the six existing cases, then
+  case Labels extends LecAnnotation("showLabels", "Labels", true)
+```
+
+`modules/app/src/main/scala/app/chart/ColorAssigner.scala`:
+
+```scala
+def shade(palette: Vector[HexColor], curve: CurveKey): HexColor
+
+/** @param checked    Every curve the card holds a checked box for
+  * @param queryNodes The nodes the query colours
+  * @param runBoxes   The nodes whose Inherent box a run checked
+  * @param overrides  Picked colours, applied over the automatic ones */
+def assign(
+  checked:       Set[CurveKey],
+  queryNodes:    Set[NodeId],
+  runBoxes:      Set[NodeId],
+  overrides:     Map[CurveKey, HexColor],
+  greenPalette:  Vector[HexColor] = PaletteData.Green,
+  aquaPalette:   Vector[HexColor] = PaletteData.Aqua,
+  purplePalette: Vector[HexColor] = PaletteData.Purple
+): Map[CurveKey, HexColor]
+
+def pairWithColors(
+  curves:   Map[NodeId, List[(GridColumn, LECNodeCurve)]],
+  visible:  Set[NodeId],
+  colorMap: Map[CurveKey, HexColor]
+): Vector[(LECNodeCurve, GridColumn, HexColor)]
+```
+
+`modules/app/src/main/scala/app/chart/CompareColorAssigner.scala`:
+`OverlaySide.overrides` becomes `Map[CurveKey, HexColor]`.
+
+`modules/app/src/main/scala/app/state/CurveGrid.scala`:
+
+```scala
+/** Every checked box, as the curve it draws. */
+def checkedCurves: Set[CurveKey]
+
+/** The checked boxes of the columns not hidden. */
+def shownCurves: Set[CurveKey]
+```
+
+`modules/app/src/main/scala/app/state/LECChartState.scala`, with the same
+four accessors on `TreeViewState`:
+
+```scala
+private val colorOverrides: Var[Map[CurveKey, HexColor]]
+private val previewOverride: Var[Option[(CurveKey, HexColor)]]
+val explicitColors: Signal[Map[CurveKey, HexColor]]
+val curveColorMap: Signal[Map[CurveKey, HexColor]]   // replaces nodeColorMap
+def setColorOverride(curve: CurveKey, hex: HexColor): Unit
+def clearColorOverride(curve: CurveKey): Unit
+def setPreview(curve: CurveKey, hex: HexColor): Unit
+```
+
+`removeColumn` also drops that column's entries of `colorOverrides`.
+
+`modules/app/src/main/scala/app/state/ChartHoverBridge.scala`:
+
+```scala
+val hoveredCurves: Var[Set[CurveKey]] = Var(Set.empty)   // replaces hoveredCurveId
+def pushToView(view: js.Dynamic, curves: Set[CurveKey]): Unit
+object ChartHoverBridge:
+  def parseHoverSignal(value: js.Dynamic): Set[CurveKey]
+  def buildSelectionStore(curves: Set[CurveKey]): js.Array[js.Any]
+```
+
+`modules/app/src/main/scala/app/views/AnalyzeView.scala`:
+`SlotOverlayInput.explicitColors` and the colour map of `slotPanelInputs`
+become `Map[CurveKey, HexColor]`.
+
+`modules/app/src/main/scala/app/components/CurveSampleToggle.scala`, new:
+
+```scala
+/** A node row's cell control: a button showing a short line with `column`'s
+  * marker in `colour` while `on`, and an empty outline otherwise. A click
+  * reports the state wanted. Owns no state. */
+object CurveSampleToggle:
+  def apply(
+    column:   GridColumn,
+    on:       Signal[Boolean],
+    colour:   Signal[Option[HexColor]],
+    disabled: Signal[Boolean],
+    tooltip:  Signal[String],
+    onSet:    Boolean => Unit
+  ): HtmlElement
+```
+
+The marker is `GridColumn.glyph(column)`, the text the column header already
+shows. The line is drawn by the stylesheet. The click samples `on` in the
+graph and reports its opposite. `tooltip` is a sentence of `NoticeMessages`,
+and no type holds a sentence.
+
+`modules/app/src/main/scala/app/views/TreeDetailView.scala`:
+
+```scala
+// in apply, and in NodeView
+val pickerOpenFor: Var[Option[CurveKey]]
+
+/** The control of a node row's cell. */
+private def curveControl(
+  curve:   CurveKey,
+  on:      Signal[Boolean],
+  colour:  Signal[Option[HexColor]],
+  tooltip: Signal[String],
+  view:    NodeView
+): HtmlElement
+
+private def decorateRow(row: HtmlElement, curveNode: NodeId, view: NodeView): HtmlElement
+private def renderSwatchTrigger(curve: CurveKey, pickerOpenFor: Var[Option[CurveKey]], colour: HexColor): HtmlElement
+private def renderPickerPopover(curve: CurveKey, state: TreeViewState, pickerOpenFor: Var[Option[CurveKey]], colour: HexColor): HtmlElement
+```
+
+`borderStyleFor`, `CurveBorder`, `HoveredCurveBorder` and `NoBorder` go.
+`checkCell` keeps its signature. It builds the cell from `curveControl`, the
+swatch trigger and the picker popover, and marks the cell while its curve is
+hovered.
+
+#### How the cell's control is swapped
+
+Three places hold the line sample, and nothing else reads it:
+
+- `CurveSampleToggle.scala`, the whole file.
+- The stylesheet block in `modules/app/styles/app.css` between the comments
+  `Curve sample toggle` and `end of curve sample toggle`.
+- The body of `TreeDetailView.curveControl`, which is one call of
+  `CurveSampleToggle`.
+
+To put a native checkbox with a marker beside it in its place: rewrite the
+body of `curveControl` to return the checkbox and the marker, make the marker
+the picker's trigger and remove the `renderSwatchTrigger` call from
+`checkCell`, then delete the file and the stylesheet block. The parameters of
+`curveControl` are what both controls need, so its callers do not change.
+
+#### Family search
+
+- `CurveKey`: keep. No existing member pairs a node with a column. The
+  nearest are the tuple `(GridColumn, LECNodeCurve)`, which holds a curve's
+  points, and `seriesIdOf`, which renders the pair as text.
+- `curveKeyOf`: keep. It is the inverse of `seriesIdOf`, with the same owner
+  and the same separator, and a law test pins the pair. It replaces the
+  `NodeId.fromString` call in `parseHoverSignal`, which reads an Inherent
+  series id only.
+- `GridColumn.position`: keep. `GridColumn.all` holds the order and no member
+  gives a column's place in it.
+- `checkedCurves` and `shownCurves`: keep. `checkedNodes` gives the nodes
+  without their columns, and `requested` adds each column's selection.
+- `LecAnnotation.Labels`: generalise. The enum already gives each case a
+  signal, a default and a box in the control panel, and `ChartParams` holds
+  the set. Its description becomes "a show or hide box of the LEC chart".
+- `HoverLink` and `hoveredOnlyOpacity`: keep. `hoverOpacityConditions` shows
+  everything while nothing is hovered, which the text must not.
+- `CurveSampleToggle`: keep. `FormInputs` holds labelled form inputs, and no
+  component draws a toggle button.
+- `curveColorMap` replaces `nodeColorMap`, and `hoveredCurves` replaces
+  `hoveredCurveId`. Each is the same member with a wider key.
+
+#### ADR alignment
+
+- **ADR-019** (frontend component architecture): compliant.
+  `CurveSampleToggle` is an `object` method that owns no `Var`, takes signals
+  and reports through a callback (§1, §2, §5). The colour map, the hovered
+  cell mark and the picker's open state are derived signals (§4).
+- **ADR-037** (constants and closed sets): compliant. The Labels box is a
+  case of the existing enum (§1). The three sizes are named constants that
+  state their origin (§3). `hover` is an `Option` with no default (§4).
+- **ADR-001** and **ADR-018** (refined and nominal types): compliant.
+  `CurveKey` holds a `NodeId` and a `GridColumn`, and no signature takes a
+  node id as text.
+- **ADR-033** (exception boundaries): compliant. `parseHoverSignal` keeps its
+  one `JsBoundary.orElse`.
+- **ADR-011** (imports): compliant.
+
+#### Terminology impact
+
+None. `docs/user/TERMINOLOGY.md` has no entry on a curve's colour, the card's
+cells or the chart's text.
+
+#### Open decisions
+
+None. Four choices in this part are the plan's own and each is reversed by a
+small edit: the shade rule (rule 2), a row's name emphasising all of its
+node's curves (rule 5), the left border going (rule 6), and the vertical
+lines keeping their rule (rule 7).
+
+#### Verification
+
+Tests in `modules/app/src/test/scala/`:
+
+- `app/chart/CurveKeySpec.scala`, new: `curveKeyOf(seriesIdOf(c)) == Some(c)`
+  for every column; an Overlay series id and text that is no id give `None`.
+- `app/chart/ColorAssignerSpec.scala`, new: the four steps of rule 1's table;
+  a node checked under all eight columns takes eight distinct shades of one
+  palette; an Inherent curve's shade is its node's; a picked colour wins; a
+  picked colour of a curve with no checked box colours nothing.
+- `app/chart/VegaSpecSharedSpec.scala`, new: `hoveredOnlyOpacity` gives 0 as
+  its last value, and its hidden test reads the Labels signal.
+- `app/chart/LecChartParamsSpec.scala`: the defaults gain `Labels`. The
+  assertion changes because the set gained a member.
+- `app/chart/CompareColorAssignerSpec.scala`: overrides and shades by curve.
+- `app/state/CurveGridSpec.scala`: `checkedCurves` and `shownCurves`.
+- `app/state/LECChartStateSpec.scala`: the existing colour test, keyed by
+  curve with the same palettes expected; a Residual box on a node whose box
+  the run checked is purple while its Inherent curve stays green; removing a
+  column forgets its picked colours.
+- `app/state/ChartHoverBridgeSpec.scala`: the store of several curves, and
+  its round trip through `parseHoverSignal`.
+
+Commands, each of which must pass:
+
+```bash
+sbt 'commonJVM/test; server/test'
+sbt app/test
+sbt "serverIt/test"
+```
+
+The leaked-state cleanup of the `register-dev` skill runs before
+`serverIt/test`. BATS suites C and A run when the part has landed. The
+browser checks are in "Part F" of the section below.
+
 ---
 
 ## Browser checks
 
-These are the checks in the browser that Parts B, B2 and C name, in one
+These are the checks in the browser that Parts B, B2, C and F name, in one
 order. The user carries them out. The plan closes when every one passes.
 
 ### The data
@@ -2594,8 +2954,8 @@ tree:
    2. Check `MFA and awareness training` on A's Mitigations line. Nothing is
       drawn.
    3. Check `Cyber` under Inherent. `Cyber` is drawn with circles.
-   4. Check `Cyber` under A. `Cyber` is drawn twice in one colour, with circles
-      and with squares.
+   4. Check `Cyber` under A. `Cyber` is drawn twice, in two shades of one
+      palette, with circles and with squares.
    5. Click A's title. Only the circles stay.
    6. Click A's title again, so A is shown again.
 7. **At most eight columns** (MTR-D-9). Add columns until F exists. The `+`
@@ -2717,6 +3077,31 @@ tree:
 32. Set the baseline to `scratch` and click an earlier stop. In **Design**,
     delete the scenario `scratch`. Back in **Analyze**, the baseline is on
     `main` at the latest stop, and its tree picker can be used.
+
+### Part F — colours, the cell and the chart's text
+
+33. Set the baseline to `with-controls` on the walkthrough's tree and click
+    **Run**. Each matched leaf's Inherent cell shows a line with a circle, in
+    a shade of green. Every other cell shows an empty outline.
+34. **A colour for each curve** (MTR-D-26). Click the Residual cell of one
+    matched leaf. Its Residual cell shows a line with a triangle in purple.
+    Its Inherent cell and its Inherent curve stay green.
+35. Move the pointer over that Residual cell. A swatch appears in the cell.
+    Click it and pick a colour. The Residual curve and its cell take the
+    colour. The Inherent curve keeps its own.
+36. **Hover** (rule 5). With the pointer over the Residual cell, only the
+    Residual curve is emphasised. With the pointer over the leaf's name, both
+    of its curves are. With the pointer over a curve in the chart, its cell is
+    marked.
+37. **The keyboard.** Tab to a cell and press Space. The curve is drawn or
+    removed. The focused cell shows a focus ring.
+38. Turn Mirror on for a comparison card. Its cells are disabled, and their
+    hover text says the boxes mirror the baseline.
+39. **The chart's text** (MTR-D-28). With no curve hovered, the chart shows
+    its vertical lines and no text. With the pointer over a curve or a cell,
+    that curve's labels and its no-loss text are shown, and can be read.
+    Uncheck **Labels** in the chart's control panel. No text is shown under
+    the pointer either. Check it again.
 
 ### Teardown
 

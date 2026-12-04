@@ -6,7 +6,7 @@ import zio.NonEmptyChunk
 import scala.scalajs.js
 
 import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel}
-import app.chart.{LECSpecBuilder, ColorAssigner, CompareColorAssigner, GridColumn, PaletteData, PinnedAxes}
+import app.chart.{LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, PaletteData, PinnedAxes}
 import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CardSeed, CompareLayout, CompareState, CompareSlot, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, ScenarioName}
@@ -74,15 +74,15 @@ object AnalyzeView:
 
   /** One comparand slot's Overlay-chart inputs, combined per emission: the
     * curves its card draws, the nodes its card holds a checked box for, its chosen
-    * target, its palette family, its legend origin ("branch · tree"), and its
-    * explicit per-node colour picks. */
+    * target, its palette family, its legend origin ("branch · tree"), and the
+    * colours picked for its curves. */
   private final case class SlotOverlayInput(
     curves:         LoadState[DrawnCurves],
     visible:        Set[NodeId],
     target:         CompareTarget,
     palette:        Vector[HexColor],
     origin:         Option[String],
-    explicitColors: Map[NodeId, HexColor]
+    explicitColors: Map[CurveKey, HexColor]
   )
 
   /** @param compareSlots One bundle per comparand pool slot (cap:
@@ -114,7 +114,7 @@ object AnalyzeView:
 
     /** The baseline slot's colour family (default Aqua). Slot-keyed, not
       * branch: colours the baseline's overlay curves, its side-by-side panel
-      * and card swatch, matching the single chart's own `nodeColorMap` (whose
+      * and card swatch, matching the single chart's own `curveColorMap` (whose
       * `TreeViewState` is built on this same `baselinePalette` in `Main`). */
     val activePalette: Signal[Vector[HexColor]] =
       compareState.baselinePalette.signal
@@ -233,12 +233,12 @@ object AnalyzeView:
         }
 
     /** Per-slot Side-by-side inputs — as `slotOverlayInputs` plus the slot's
-      * own node colour map, since each panel keeps its normal single-branch
-      * node colours. */
-    val slotPanelInputs: Signal[Vector[(LoadState[DrawnCurves], Set[NodeId], Map[NodeId, HexColor], Option[String])]] =
+      * own curve colour map, since each panel keeps its normal single-branch
+      * curve colours. */
+    val slotPanelInputs: Signal[Vector[(LoadState[DrawnCurves], Set[NodeId], Map[CurveKey, HexColor], Option[String])]] =
       Signal.combineSeq(compareSlots.map { slot =>
         slot.treeViewState.chartState.drawnCurves
-          .combineWith(slot.treeViewState.chartState.visibleCurves, slot.treeViewState.nodeColorMap,
+          .combineWith(slot.treeViewState.chartState.visibleCurves, slot.treeViewState.curveColorMap,
             slot.treeViewState.chartOrigin)
       }).map(_.toVector)
 
@@ -252,7 +252,7 @@ object AnalyzeView:
       compareState.baselineHidden.signal
         .combineWith(
           treeViewState.chartState.drawnCurves
-            .combineWith(visibleNodeIds, treeViewState.nodeColorMap, treeViewState.chartOrigin),
+            .combineWith(visibleNodeIds, treeViewState.curveColorMap, treeViewState.chartOrigin),
           compareState.rowTargets
             .combineWith(compareState.hiddenFlags, slotPanelInputs)
         )

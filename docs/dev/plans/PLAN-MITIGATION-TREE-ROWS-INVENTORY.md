@@ -96,3 +96,14 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/server/src/main/scala/com/risquanter/register/telemetry/DiagnosticText.scala
 - modules/server/src/test/scala/com/risquanter/register/telemetry/DiagnosticTextSpec.scala
 - modules/common/src/test/scala/com/risquanter/register/domain/errors/ErrorLocationSpec.scala
+- modules/app/src/main/scala/app/chart/VegaSpecShared.scala
+- modules/app/src/main/scala/app/chart/LecChartParams.scala
+- modules/app/src/main/scala/app/chart/DistributionSpecBuilder.scala
+- modules/app/src/main/scala/app/state/ChartHoverBridge.scala
+- modules/app/src/main/scala/app/views/LECChartView.scala
+- modules/app/src/main/scala/app/components/CurveSampleToggle.scala
+- modules/app/src/test/scala/app/chart/CurveKeySpec.scala
+- modules/app/src/test/scala/app/chart/ColorAssignerSpec.scala
+- modules/app/src/test/scala/app/chart/VegaSpecSharedSpec.scala
+- modules/app/src/test/scala/app/chart/LecChartParamsSpec.scala
+- modules/app/src/test/scala/app/state/ChartHoverBridgeSpec.scala

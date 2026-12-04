@@ -20,7 +20,7 @@ object LecChartParamsSpec extends ZIOSpecDefault:
 
     test("LecAnnotation.defaults is exactly the defaultOn cases") {
       assertTrue(
-        LecAnnotation.defaults == Set(LecAnnotation.P95, LecAnnotation.AAL, LecAnnotation.NoLoss),
+        LecAnnotation.defaults == Set(LecAnnotation.P95, LecAnnotation.AAL, LecAnnotation.NoLoss, LecAnnotation.Labels),
         LecAnnotation.values.filter(_.defaultOn).toSet == LecAnnotation.defaults
       )
     },

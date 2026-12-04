@@ -8,41 +8,6 @@ import com.risquanter.register.domain.data.LECNodeCurve.QuantileLevel
 import com.risquanter.register.domain.data.iron.{NodeId, Probability}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 
-/** Client-side Vega-Lite v6 specification builder for LEC curves.
-  *
-  * Produces a `js.Dynamic` spec ready for `vegaEmbed`.
-  *
-  * Spec features:
-  *   - Hover selection param (`"hover"`) for pointer-based curve highlight
-  *   - Invisible point layer for voronoi-based nearest-point detection
-  *   - Opacity condition: hovered curve = 1.0, others = 0.2
-  *   - Data values shape: `{curveId, risk, loss, exceedance}`
-  *   - Colour encoding: `scale.domain` (curveIds) + `scale.range` (hex colours)
-  *   - Per-curve annotations, each coloured to match that curve's own line,
-  *     each with its own show/hide toggle and a value in its label, stacked
-  *     as two lines ("P95" over "$131M") so adjacent rules' labels overlap
-  *     less:
-  *     - Tail quantile lines (dashed), each independently toggleable:
-  *       P90 (`showP90`), P95 (`showP95`), P99 (`showP99`), P99.5 (`showP995`);
-  *       only P95 starts checked, the others are opt-in
-  *     - AAL — Average Annual Loss (solid, to read as "central value" rather
-  *       than a threshold): (`showAAL`)
-  *     - Probability of no loss: plain text, fixed at a pixel position (not
-  *       a chart line — this number is the *size of the drop* from the
-  *       curve's trivial 100% at x=0 to its occurrence-probability plateau
-  *       for x>0, not a y-coordinate the curve ever occupies, so there's no
-  *       line to anchor it to): (`showNoLossProbability`)
-  *   - X-axis domain starts at 0 (not the smallest actual loss) — a
-  *     risk's true likely outcome (often "no loss") must stay representable
-  *   - Axes: B/M formatting on X, percentage on Y
-  *   - Dark theme config ([[VegaSpecShared.darkConfig]] — transparent
-  *     background, light-on-dark text, app's own font stack, ~20% larger
-  *     label/title text than Vega's defaults for readability)
-  *   - Legend with `labelExpr` mapping curveId → the series' legend label
-  *     (node name by default; "node — branch · tree" in Overlay compare)
-  *   - Interpolation toggle param (monotone/basis/linear/step-after)
-  *   - Y-axis adaptive ceiling (capped at 1.0)
-  */
 /** Explicit axis extents for a spec, overriding the per-spec automatic ones.
   * Used by the side-by-side comparison layout: each branch's panel is pinned
   * to the extents of BOTH branches' visible curves, because per-panel
@@ -96,6 +61,12 @@ object GridColumn:
     case Residual   => ResidualGlyph
     case User(user) => user.glyph
 
+  /** The column's place among `all`, from 0. */
+  def position(column: GridColumn): Int = all.indexOf(column)
+
+/** One curve of a card: `node`'s curve under `column`. */
+final case class CurveKey(node: NodeId, column: GridColumn)
+
 /** One chart series: a node's curve, the column whose selection it is under,
   * its assigned colour, the series identity (`seriesId` — the
   * data/colour-scale/legend key), and the legend text — `label` (the node
@@ -131,6 +102,41 @@ object PinnedAxes:
       PinnedAxes(lossMax, probabilityMax)
     }
 
+/** Client-side Vega-Lite v6 specification builder for LEC curves.
+  *
+  * Produces a `js.Dynamic` spec ready for `vegaEmbed`.
+  *
+  * Spec features:
+  *   - Hover selection param (`"hover"`) for pointer-based curve highlight
+  *   - Invisible point layer for voronoi-based nearest-point detection
+  *   - Opacity condition: hovered curve = 1.0, others = 0.2
+  *   - Data values shape: `{curveId, risk, loss, exceedance}`
+  *   - Colour encoding: `scale.domain` (curveIds) + `scale.range` (hex colours)
+  *   - Per-curve annotations, each coloured to match that curve's own line,
+  *     each with its own show/hide toggle and a value in its label, stacked
+  *     as two lines ("P95" over "$131M"). Their text is drawn only for the
+  *     hovered curve, and only while the Labels toggle (`showLabels`) is on:
+  *     - Tail quantile lines (dashed), each independently toggleable:
+  *       P90 (`showP90`), P95 (`showP95`), P99 (`showP99`), P99.5 (`showP995`);
+  *       only P95 starts checked, the others are opt-in
+  *     - AAL — Average Annual Loss (solid, to read as "central value" rather
+  *       than a threshold): (`showAAL`)
+  *     - Probability of no loss: plain text, fixed at a pixel position (not
+  *       a chart line — this number is the *size of the drop* from the
+  *       curve's trivial 100% at x=0 to its occurrence-probability plateau
+  *       for x>0, not a y-coordinate the curve ever occupies, so there's no
+  *       line to anchor it to): (`showNoLossProbability`)
+  *   - X-axis domain starts at 0 (not the smallest actual loss) — a
+  *     risk's true likely outcome (often "no loss") must stay representable
+  *   - Axes: B/M formatting on X, percentage on Y
+  *   - Dark theme config ([[VegaSpecShared.darkConfig]] — transparent
+  *     background, light-on-dark text, app's own font stack, text sizes from
+  *     `VegaSpecShared`)
+  *   - Legend with `labelExpr` mapping curveId → the series' legend label
+  *     (node name by default; "node — branch · tree" in Overlay compare)
+  *   - Interpolation toggle param (monotone/basis/linear/step-after)
+  *   - Y-axis adaptive ceiling (capped at 1.0)
+  */
 object LECSpecBuilder:
 
   /** One marker every this many loss ticks, chosen by this project: ten
@@ -140,7 +146,7 @@ object LECSpecBuilder:
   /** What separates a node id from a column's label in a series id, so a
     * node's curves under several columns are several series. Chosen by this
     * project: the character is in no node id. */
-  private val SeriesSeparator = "~"
+  private val SeriesSeparator: Char = '~'
 
   /** The title of the marker legend. */
   private val ShapeLegendTitle = "Selection"
@@ -149,17 +155,39 @@ object LECSpecBuilder:
     * on a 1.5-pixel line without hiding it. */
   private val MarkerSize: Int = 45
 
-  /** The series id of `node`'s curve under `column`. The Inherent column's is
-    * the bare node id. The result is a Vega data key, which is text.
+  /** A curve's line width in pixels while no other curve is hovered. Chosen
+    * by this project. */
+  private val LineStrokeWidth: Double = 1.5
+
+  /** The widest a legend label is drawn, in pixels, before Vega cuts it with
+    * "…". Chosen by this project. */
+  private val LegendLabelLimit: Int = 220
+
+  /** The series id of `curve`. The Inherent column's is the bare node id. The
+    * result is a Vega data key, which is text.
     *
     * {{{
-    * seriesIdOf(node, GridColumn.Inherent)             // 01HX…
-    * seriesIdOf(node, GridColumn.User(UserColumn.A))   // 01HX…~A
+    * seriesIdOf(CurveKey(node, GridColumn.Inherent))             // 01HX…
+    * seriesIdOf(CurveKey(node, GridColumn.User(UserColumn.A)))   // 01HX…~A
     * }}}
     */
-  def seriesIdOf(node: NodeId, column: GridColumn): String = column match
-    case GridColumn.Inherent                        => node.value
-    case GridColumn.Residual | GridColumn.User(_)   => s"${node.value}$SeriesSeparator${GridColumn.label(column)}"
+  def seriesIdOf(curve: CurveKey): String = curve.column match
+    case GridColumn.Inherent                      => curve.node.value
+    case GridColumn.Residual | GridColumn.User(_) => s"${curve.node.value}$SeriesSeparator${GridColumn.label(curve.column)}"
+
+  /** The curve a series id names. None for text `seriesIdOf` does not give,
+    * which includes an Overlay series id. `curveKeyOf(seriesIdOf(c)) == Some(c)`.
+    *
+    * {{{
+    * curveKeyOf("01HX…~A")      // Some(CurveKey(01HX…, User(A)))
+    * curveKeyOf("01HX…~A@s1")   // None
+    * }}}
+    */
+  def curveKeyOf(seriesId: String): Option[CurveKey] =
+    for
+      node   <- NodeId.fromString(seriesId.takeWhile(_ != SeriesSeparator)).toOption
+      column <- GridColumn.all.find(column => seriesIdOf(CurveKey(node, column)) == seriesId)
+    yield CurveKey(node, column)
 
   /** The legend text of `curve` under `column`: the node's name, followed by
     * the column's label in brackets for every column but Inherent, so a node's
@@ -209,7 +237,7 @@ object LECSpecBuilder:
   ): js.Dynamic =
     buildFromSeries(
       curves.map { case (nc, column, color) =>
-        ChartSeries(nc, column, color, seriesIdOf(nc.id, column), labelOf(nc, column), origin)
+        ChartSeries(nc, column, color, seriesIdOf(CurveKey(nc.id, column)), labelOf(nc, column), origin)
       },
       width, height, pinned, responsive, zoomable)
 
@@ -357,14 +385,13 @@ object LECSpecBuilder:
           "labelExpr"  -> legendLabelExpr,
           // "…" cap for extreme names — the untruncated names stay readable
           // on the slot cards.
-          "labelLimit" -> 220
+          "labelLimit" -> LegendLabelLimit
         )
       )
 
     // Marker layer: every `MarkerStride`-th tick of each series drawn as a
-    // point whose shape names the series' column. Colour stays the node's, so
-    // a node's curves under several columns share a colour and differ in
-    // marker. The shape scale lists the columns drawn, in display order.
+    // point whose shape names the series' column, in the series' own colour.
+    // The shape scale lists the columns drawn, in display order.
     def makeMarkerValues(): js.Array[js.Any] =
       val arr = js.Array[js.Any]()
       ordered.foreach { s =>
@@ -445,14 +472,14 @@ object LECSpecBuilder:
             js.Dynamic.literal("param" -> HoverParamName, "empty" -> false, "value" -> 1.0),
             js.Dynamic.literal("test" -> VegaSpecShared.hoverStoreEmptyTest(HoverParamName), "value" -> 1.0)
           ),
-          "value" -> 0.2
+          "value" -> VegaSpecShared.DimmedOpacity
         ),
         "strokeWidth" -> js.Dynamic.literal(
           "condition" -> js.Array(
-            js.Dynamic.literal("param" -> HoverParamName, "empty" -> false, "value" -> 3.0),
-            js.Dynamic.literal("test" -> VegaSpecShared.hoverStoreEmptyTest(HoverParamName), "value" -> 1.5)
+            js.Dynamic.literal("param" -> HoverParamName, "empty" -> false, "value" -> VegaSpecShared.HoveredStrokeWidth),
+            js.Dynamic.literal("test" -> VegaSpecShared.hoverStoreEmptyTest(HoverParamName), "value" -> LineStrokeWidth)
           ),
-          "value" -> 1.5
+          "value" -> LineStrokeWidth
         )
       )
     )
@@ -508,9 +535,10 @@ object LECSpecBuilder:
     // Assemble layers: annotation rule/label layers + no-loss rows + line
     // layer + marker layer + point layer, so the annotations draw under the
     // lines
+    val hover = VegaSpecShared.HoverLink(HoverParamName, LecAnnotation.Labels)
     val allLayers = js.Array[js.Any]()
-    VegaSpecShared.verticalRuleLayers(annotationData, hoverParam = Some(HoverParamName)).foreach(allLayers.push(_))
-    noLossLayer(noLossRows).foreach(allLayers.push(_))
+    VegaSpecShared.verticalRuleLayers(annotationData, hover = Some(hover)).foreach(allLayers.push(_))
+    noLossLayer(noLossRows, hover).foreach(allLayers.push(_))
     allLayers.push(lineLayer)
     allLayers.push(markerLayer)
     allLayers.push(pointLayer)
@@ -569,21 +597,25 @@ object LECSpecBuilder:
   private def formatProbability(p: Double): String =
     s"${NumberFormat.percentValue(p, 0)}%"
 
+  /** The pixel offset of the no-loss text from the plot area's top-left
+    * corner. Chosen by this project. */
+  private val NoLossOffset: Int = 6
+
   /** "Probability of no loss" as plain text, fixed at a pixel position
-    * within the plot area — ONE layer stacking one row per curve (rows carry
-    * the label, colour, and pixel `y` as data; mark-property exprs read
-    * them). Pixel-positioned, not a line: this number doesn't correspond to
+    * within the plot area — ONE layer holding one row per curve, each drawn
+    * at the same place, because only the hovered curve's row is shown.
+    * Pixel-positioned, not a line: this number doesn't correspond to
     * any y-coordinate the curve's own P(Loss >= x) scale actually reaches —
     * the curve is trivially 100% at x=0 exactly, then jumps straight down to
     * the occurrence probability for any x>0, so the number is the *size of
     * the drop*, not a *level* a reference line could sit at. Neither channel
     * uses a data scale, so the rows can't collide with either domain.
     */
-  private def noLossLayer(rows: Vector[(String, HexColor, String)], fontSize: Int = 13): Option[js.Dynamic] =
+  private def noLossLayer(rows: Vector[(String, HexColor, String)], hover: VegaSpecShared.HoverLink): Option[js.Dynamic] =
     Option.when(rows.nonEmpty) {
       val values = js.Array[js.Any]()
-      rows.zipWithIndex.foreach { case ((label, color, seriesId), idx) =>
-        values.push(js.Dynamic.literal("label" -> label, "color" -> (color.value: String), "curveId" -> seriesId, "row" -> idx))
+      rows.foreach { (label, color, seriesId) =>
+        values.push(js.Dynamic.literal("label" -> label, "color" -> (color.value: String), "curveId" -> seriesId))
       }
       js.Dynamic.literal(
         "data" -> js.Dynamic.literal("values" -> values),
@@ -591,16 +623,15 @@ object LECSpecBuilder:
           "type"     -> "text",
           "align"    -> "left",
           "baseline" -> "top",
-          "fontSize" -> fontSize,
-          "x"        -> 6,
-          "y"        -> js.Dynamic.literal("expr" -> s"6 + datum.row * ${fontSize + 3}"),
+          "fontSize" -> VegaSpecShared.LabelFontSize,
+          "x"        -> NoLossOffset,
+          "y"        -> NoLossOffset,
           "color"    -> js.Dynamic.literal("expr" -> "datum.color")
         ),
         "encoding" -> js.Dynamic.literal(
           "text" -> js.Dynamic.literal("field" -> "label"),
-          // Shared hover-follow conditions; hidden when the NoLoss toggle is off.
-          "opacity" -> VegaSpecShared.hoverOpacityConditions(
-            s"!${LecAnnotation.NoLoss.signalName}", HoverParamName)
+          // Shown for the hovered curve only; hidden when the NoLoss toggle is off.
+          "opacity" -> VegaSpecShared.hoveredOnlyOpacity(s"!${LecAnnotation.NoLoss.signalName}", hover)
         )
       )
     }

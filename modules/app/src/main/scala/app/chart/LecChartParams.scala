@@ -21,10 +21,12 @@ object Interpolation:
   def fromSignal(s: String): Interpolation =
     values.find(_.signalValue == s).getOrElse(default)
 
-/** A per-curve LEC annotation with its own show/hide toggle. `signalName` is
-  * the Vega signal the spec's opacity `expr` reads; `defaultOn` is its initial
-  * state. The set of cases is the single source of truth for the toggle signal
-  * declarations in `LECSpecBuilder` and the checkboxes in `LecChartControls`. */
+/** A show or hide box of the LEC chart. `signalName` is the Vega signal the
+  * spec's opacity `expr` reads; `defaultOn` is its initial state. The set of
+  * cases is the single source of truth for the toggle signal declarations in
+  * `LECSpecBuilder` and the checkboxes in `LecChartControls`. The first six
+  * show a kind of annotation. `Labels` shows the annotations' text, for the
+  * hovered curve only. */
 enum LecAnnotation(val signalName: String, val label: String, val defaultOn: Boolean):
   case P90    extends LecAnnotation("showP90", "P90", false)
   case P95    extends LecAnnotation("showP95", "P95", true)
@@ -32,6 +34,7 @@ enum LecAnnotation(val signalName: String, val label: String, val defaultOn: Boo
   case P995   extends LecAnnotation("showP995", "P99.5", false)
   case AAL    extends LecAnnotation("showAAL", "AAL", true)
   case NoLoss extends LecAnnotation("showNoLossProbability", "No-loss probability", true)
+  case Labels extends LecAnnotation("showLabels", "Labels", true)
 
 object LecAnnotation:
   /** The annotations shown by default (the `defaultOn` cases). */

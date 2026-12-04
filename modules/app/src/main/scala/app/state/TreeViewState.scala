@@ -4,6 +4,7 @@ import com.raquo.laminar.api.L.*
 
 import scala.scalajs.js
 
+import app.chart.CurveKey
 import app.core.ZJS.*
 import app.core.RequestFailure
 import com.risquanter.register.domain.data.{MitigationSelection, RiskTree}
@@ -45,8 +46,8 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries,
   *                           `LECChartState` and read by the card for the tint
   *                           of its boxes. A signal so the family follows this
   *                           slot's own palette (`CompareSlotState.palette` /
-  *                           `CompareState.baselinePalette`) — the tree
-  *                           highlights match the slot's curve family.
+  *                           `CompareState.baselinePalette`) — the grid's
+  *                           cells match the slot's curve family.
   * @param branchDisplay      Renders a `BranchChoice` as its display name for
   *                           `chartOrigin` (legend origin lines). Injected as a
   *                           function so this state layer doesn't import the
@@ -291,17 +292,17 @@ final class TreeViewState(
   // changes its state).
   /** Each requested selection's curves as answered (read-only). Vega-Lite spec built client-side. */
   def curveCache: Signal[LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]] = chartState.curveCache.signal
-  /** Node → hex colour map for chart curves and tree highlights (read-only). */
-  def nodeColorMap: Signal[Map[NodeId, HexColor]] = chartState.nodeColorMap
+  /** Curve → hex colour map for the chart and the grid's cells (read-only). */
+  def curveColorMap: Signal[Map[CurveKey, HexColor]] = chartState.curveColorMap
   /** Vega-Lite spec lifecycle for the LEC chart (read-only). */
   def specSignal: Signal[LoadState[js.Dynamic]] = chartState.specSignal
 
-  /** Commit a manual colour override for a node's chart curve. */
-  def setColorOverride(nodeId: NodeId, hex: HexColor): Unit = chartState.setColorOverride(nodeId, hex)
-  /** Remove the manual colour override for a node (revert to auto). */
-  def clearColorOverride(nodeId: NodeId): Unit = chartState.clearColorOverride(nodeId)
-  /** Temporarily preview a colour for a node (live swatch hover). */
-  def setPreview(nodeId: NodeId, hex: HexColor): Unit = chartState.setPreview(nodeId, hex)
+  /** Commit a picked colour for one curve. */
+  def setColorOverride(curve: CurveKey, hex: HexColor): Unit = chartState.setColorOverride(curve, hex)
+  /** Remove the colour picked for a curve (revert to auto). */
+  def clearColorOverride(curve: CurveKey): Unit = chartState.clearColorOverride(curve)
+  /** Temporarily preview a colour for a curve (live swatch hover). */
+  def setPreview(curve: CurveKey, hex: HexColor): Unit = chartState.setPreview(curve, hex)
   /** Clear the transient preview (swatch hover ended or picker closed). */
   def clearPreview(): Unit = chartState.clearPreview()
 

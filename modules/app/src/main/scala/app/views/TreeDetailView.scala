@@ -2,9 +2,9 @@ package app.views
 
 import com.raquo.laminar.api.L.*
 
-import app.chart.{GridColumn, PaletteData}
+import app.chart.{CurveKey, GridColumn, PaletteData}
 import app.state.{TreeViewState, LoadState, ChartHoverBridge, CoverageBadge, LECChartState, MitigationReadout, MitigationToggle, SelectionEdit}
-import app.components.{Icons, ColorSwatchPicker, FailureNotice, FormInputs, MitigationPanel, TreeNodeRow}
+import app.components.{Icons, ColorSwatchPicker, CurveSampleToggle, FailureNotice, FormInputs, MitigationPanel, TreeNodeRow}
 import com.risquanter.register.domain.data.{Mitigation, MitigationSpec, RiskTree, RiskNode, RiskLeaf, RiskPortfolio}
 import com.risquanter.register.domain.data.iron.{MitigationId, NodeId}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
@@ -28,10 +28,12 @@ import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureRe
   *       - MFA                      [x]      [x]        A applies MFA at Cyber
   * }}}
   *
-  * A node row's left border is inline-style-driven from `nodeColorMap`: a
-  * node with a curve has a solid 3px left border in the curve's hex colour,
-  * and any other node has none. A node the card's last query run matched
-  * carries a mark on its Inherent cell, whether or not its box is checked.
+  * A node row's cell shows its curve in the curve's colour from
+  * `curveColorMap`, with the column's marker, and opens that curve's colour
+  * picker. Hovering a cell emphasises its curve in the chart, and hovering a
+  * row's name every curve its node has drawn. A node the card's last query
+  * run matched carries a mark on its Inherent cell, whether or not its box is
+  * checked.
   *
   * Receives shared `TreeViewState` (ADR-019 Pattern 2 consumer), and changes
   * the grid only through its `chartState`. Owns local UI state: the open
@@ -92,17 +94,6 @@ object TreeDetailView:
   /** `KeyboardEvent.key` of the Escape key, fixed by the UI Events specification. */
   private val EscapeKey: String = "Escape"
 
-  /** A row's left-border width where its node has a curve, and its width
-    * while that curve is hovered. Chosen by this project. */
-  private val CurveBorder: String        = "3px"
-  private val HoveredCurveBorder: String = "5px"
-
-  /** The inline style of a row with no border. */
-  private val NoBorder: String = ""
-
-  /** The CSS colour of a swatch trigger whose node has no colour yet. */
-  private val NoSwatchColour: String = "transparent"
-
   private val ChangedGlyph: String   = "✎"
   private val ChangedTooltip: String = "Changed vs. compared branch"
   private val CoverageGlyph: String  = "◆"
@@ -137,28 +128,16 @@ object TreeDetailView:
     case _: RiskPortfolio => true
     case _: RiskLeaf      => false
 
-  /** The left border of a node row: solid in the curve colour, wider while
-    * hovered; none for a node with no curve. */
-  private def borderStyleFor(colour: Option[HexColor], isHovered: Boolean): String =
-    colour match
-      case Some(hex) =>
-        val width = if isHovered then HoveredCurveBorder else CurveBorder
-        s"border-left: $width solid ${hex.value}; padding-left: calc(var(--sp-1) - $width);"
-      case None => NoBorder
-
-  /** A grid row's name content: the border from `border`, and hovering
-    * highlights the curves of `curveNode`. */
-  private def decorateRow(
-    row:       HtmlElement,
-    border:    Signal[String],
-    curveNode: NodeId,
-    view:      NodeView
-  ): HtmlElement =
+  /** A grid row's name content: hovering it emphasises every curve
+    * `curveNode` has drawn, read from the grid as it is when the pointer
+    * enters. */
+  private def decorateRow(row: HtmlElement, curveNode: NodeId, view: NodeView): HtmlElement =
     row.amend(
       cls := "tree-detail-inline",
-      styleAttr <-- border,
-      onMouseEnter --> { _ => view.hoverBridge.hoveredCurveId.set(Some(curveNode)) },
-      onMouseLeave --> { _ => view.hoverBridge.hoveredCurveId.set(None) },
+      onMouseEnter.compose(_.sample(view.state.chartState.grid)) --> { grid =>
+        view.hoverBridge.hoveredCurves.set(grid.shownCurves.filter(_.node == curveNode))
+      },
+      onMouseLeave --> { _ => view.hoverBridge.hoveredCurves.set(Set.empty) },
       position.relative
     )
 
@@ -178,8 +157,8 @@ object TreeDetailView:
     structure: Signal[LoadState[TreeStructureResponse]],
     staleAction: MitigationPanel.StaleBadgeAction
   ): HtmlElement =
-    // Local state: which node's picker popover is open (if any)
-    val pickerOpenFor: Var[Option[NodeId]] = Var(None)
+    // Local state: which curve's picker popover is open (if any)
+    val pickerOpenFor: Var[Option[CurveKey]] = Var(None)
     // Pulsed true when a checked box is refused because the limit of checked nodes
     // is reached; auto-hides shortly after so the notice is transient.
     val capNoticeVisible: Var[Boolean] = Var(false)
@@ -247,7 +226,7 @@ object TreeDetailView:
     state:             TreeViewState,
     queryMatchedNodes: Signal[Set[NodeId]],
     hoverBridge:       ChartHoverBridge,
-    pickerOpenFor:     Var[Option[NodeId]],
+    pickerOpenFor:     Var[Option[CurveKey]],
     changedNodeIds:    Signal[Set[NodeId]],
     selectionLocked:   Signal[Boolean],
     response:          TreeStructureResponse,
@@ -412,7 +391,7 @@ object TreeDetailView:
     ancestors:   List[NodeId],
     sectionOpen: Signal[Boolean]
   ): List[HtmlElement] =
-    val NodeView(state, _, hoverBridge, pickerOpenFor, changedNodeIds, _, response, _, _, _) = view
+    val NodeView(state, _, _, _, changedNodeIds, _, response, _, _, _) = view
     val nodeId      = node.id
     val childNodes  = childrenOf.getOrElse(Some(nodeId), Seq.empty)
     val hasChildren = isPortfolio(node) && childNodes.nonEmpty
@@ -427,15 +406,7 @@ object TreeDetailView:
         .map((open, expanded) => open && ancestors.forall(expanded.contains))
         .distinct
 
-    val borderStyle: Signal[String] =
-      state.nodeColorMap
-        .combineWith(hoverBridge.hoveredCurveId.signal)
-        .map { (colorMap, hoveredId) => borderStyleFor(colorMap.get(nodeId), hoveredId.contains(nodeId)) }
-
-    val isCharted: Signal[Boolean]             = state.nodeColorMap.map(_.contains(nodeId))
-    val currentColor: Signal[Option[HexColor]] = state.nodeColorMap.map(_.get(nodeId))
-    val pickerOpen: Signal[Boolean]            = pickerOpenFor.signal.map(_.contains(nodeId))
-    val isChanged: Signal[Boolean]             = changedNodeIds.map(_.contains(nodeId))
+    val isChanged: Signal[Boolean] = changedNodeIds.map(_.contains(nodeId))
 
     val nodeKind = node match
       case _: RiskPortfolio => TreeNodeRow.NodeKind.Portfolio
@@ -466,16 +437,14 @@ object TreeDetailView:
       prefixContent = List(toggleSpan),
       suffixContent = List(
         MitigationReadout.badgeAt(response, nodeId).map(renderCoverageBadge),
-        child.maybe <-- isChanged.map(renderChangedMarker),
-        child.maybe <-- isCharted.combineWith(currentColor).map(renderSwatchTrigger(nodeId, pickerOpenFor, _, _)),
-        child.maybe <-- pickerOpen.combineWith(currentColor).map(renderPickerPopover(nodeId, state, pickerOpenFor, _, _))
+        child.maybe <-- isChanged.map(renderChangedMarker)
       )
     )
 
     val nodeRow = tr(
       cls := "tree-grid-row",
       rowDisplay(shown),
-      td(cls := "tree-grid-name", decorateRow(row, borderStyle, nodeId, view)),
+      td(cls := "tree-grid-name", decorateRow(row, nodeId, view)),
       children <-- view.columns.split(identity)((column, _, _) => checkCell(column, nodeId, view)),
       fillerCell()
     )
@@ -507,7 +476,7 @@ object TreeDetailView:
     tr(
       cls := "tree-grid-row",
       rowDisplay(shown),
-      td(cls := "tree-grid-name", decorateRow(row, Val(NoBorder), node, view)),
+      td(cls := "tree-grid-name", decorateRow(row, node, view)),
       children <-- view.columns.split(identity)((column, _, _) => atNodeCell(column, id, node, scope, view)),
       fillerCell()
     )
@@ -553,14 +522,38 @@ object TreeDetailView:
       title <-- view.selectionLocked.map(boxTooltip(NoTooltip, _))
     )
 
-  /** A node row's cell: the box that draws `node`'s curve under `column`. The
+  /** The control of a node row's cell: it shows whether `curve` is drawn and
+    * in which colour, and a click draws or removes it. The line sample is
+    * `CurveSampleToggle`, and this method is the one place that names it. */
+  private def curveControl(
+    curve:   CurveKey,
+    on:      Signal[Boolean],
+    colour:  Signal[Option[HexColor]],
+    tooltip: Signal[String],
+    view:    NodeView
+  ): HtmlElement =
+    CurveSampleToggle(
+      column   = curve.column,
+      on       = on,
+      colour   = colour,
+      disabled = view.selectionLocked,
+      tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
+      onSet    = view.state.chartState.setChecked(curve.column, curve.node, _)
+    )
+
+  /** A node row's cell: the control that draws `node`'s curve under `column`,
+    * and while that curve is drawn a swatch that opens its colour picker. The
     * Inherent cell of a node the card's last query run matched carries the
-    * mark, and its box is an ordinary one. The Residual cell of a node no
-    * mitigation reaches says that its curve equals the Inherent one. The box
-    * is drawn from the grid, so a check the limit refuses leaves it unchecked. */
+    * mark. The Residual cell of a node no mitigation reaches says that its
+    * curve equals the Inherent one. The control is drawn from the grid, so a
+    * check the limit refuses leaves it off. The pointer over the cell
+    * emphasises its curve, and a cell whose curve is hovered is marked. */
   private def checkCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement =
-    val chart  = view.state.chartState
-    val boxChecked = chart.grid.map(_.isChecked(column, node)).distinct
+    val curve      = CurveKey(node, column)
+    val boxChecked = view.state.chartState.grid.map(_.isChecked(column, node)).distinct
+    val colour: Signal[Option[HexColor]] = view.state.curveColorMap.map(_.get(curve)).distinct
+    val pickerOpen: Signal[Boolean]      = view.pickerOpenFor.signal.map(_.contains(curve)).distinct
+    val hovered: Signal[Boolean]         = view.hoverBridge.hoveredCurves.signal.map(_.contains(curve)).distinct
     val matched: Signal[Boolean] = column match
       case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node)).distinct
       case GridColumn.Residual | GridColumn.User(_) => Val(false)
@@ -570,17 +563,16 @@ object TreeDetailView:
       case GridColumn.User(_)  => Val(NoTooltip)
     gridCell(column, view,
       cls("tree-grid-cell--matched") <-- matched,
+      cls("tree-grid-cell--hovered") <-- hovered,
       title <-- note,
-      input(
-        typ := "checkbox",
-        cls := "tree-grid-box",
-        controlled(
-          checked <-- boxChecked,
-          onInput.mapToChecked --> (on => chart.setChecked(column, node, on))
-        ),
-        disabled <-- view.selectionLocked,
-        title <-- note.combineWith(view.selectionLocked).map(boxTooltip)
-      )
+      onMouseEnter --> { _ => view.hoverBridge.hoveredCurves.set(Set(curve)) },
+      onMouseLeave --> { _ => view.hoverBridge.hoveredCurves.set(Set.empty) },
+      curveControl(curve, boxChecked, colour, note, view),
+      child.maybe <-- colour.map(_.map(renderSwatchTrigger(curve, view.pickerOpenFor, _))),
+      child.maybe <-- pickerOpen.combineWith(colour).map {
+        case (true, Some(current)) => Some(renderPickerPopover(curve, view.state, view.pickerOpenFor, current))
+        case _                     => None
+      }
     )
 
   /** A Mitigations line's cell: empty under Inherent, checked and fixed under
@@ -626,42 +618,38 @@ object TreeDetailView:
   private def renderChangedMarker(changed: Boolean): Option[HtmlElement] =
     Option.when(changed)(span(cls := "node-changed-marker", title := ChangedTooltip, ChangedGlyph))
 
-  /** Render the colour-swatch trigger icon for nodes with a curve. A click
-    * opens this node's picker, or closes it when it is already open. */
+  /** The swatch of a drawn curve, in its colour. A click opens this curve's
+    * picker, or closes it when it is already open. */
   private def renderSwatchTrigger(
-    nodeId: NodeId,
-    pickerOpenFor: Var[Option[NodeId]],
-    charted: Boolean,
-    colorOpt: Option[HexColor]
-  ): Option[HtmlElement] =
-    Option.when(charted)(div(
+    curve:         CurveKey,
+    pickerOpenFor: Var[Option[CurveKey]],
+    colour:        HexColor
+  ): HtmlElement =
+    span(
       cls := "node-swatch-trigger",
-      styleAttr := s"background-color: ${colorOpt.map(_.value).getOrElse(NoSwatchColour)};",
+      styleAttr := s"background-color: ${colour.value};",
       onClick.stopPropagation --> { _ =>
-        pickerOpenFor.update(openFor => Option.unless(openFor.contains(nodeId))(nodeId))
+        pickerOpenFor.update(openFor => Option.unless(openFor.contains(curve))(curve))
       }
-    ))
+    )
 
-  /** Render the colour picker popover when open for this node. */
+  /** The colour picker popover of one curve. */
   private def renderPickerPopover(
-    nodeId: NodeId,
-    state: TreeViewState,
-    pickerOpenFor: Var[Option[NodeId]],
-    open: Boolean,
-    colorOpt: Option[HexColor]
-  ): Option[HtmlElement] =
-    colorOpt.filter(_ => open).map { col =>
-      ColorSwatchPicker(
-        currentColor = col,
-        onSelect = hex => {
-          state.setColorOverride(nodeId, hex)
-          pickerOpenFor.set(None)
-        },
-        onReset = () => {
-          state.clearColorOverride(nodeId)
-          pickerOpenFor.set(None)
-        },
-        onPreview = hex => state.setPreview(nodeId, hex),
-        onPreviewClear = () => state.clearPreview()
-      )
-    }
+    curve:         CurveKey,
+    state:         TreeViewState,
+    pickerOpenFor: Var[Option[CurveKey]],
+    colour:        HexColor
+  ): HtmlElement =
+    ColorSwatchPicker(
+      currentColor = colour,
+      onSelect = hex => {
+        state.setColorOverride(curve, hex)
+        pickerOpenFor.set(None)
+      },
+      onReset = () => {
+        state.clearColorOverride(curve)
+        pickerOpenFor.set(None)
+      },
+      onPreview = hex => state.setPreview(curve, hex),
+      onPreviewClear = () => state.clearPreview()
+    )

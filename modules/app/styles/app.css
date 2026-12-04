@@ -2525,6 +2525,72 @@ button.summary-list-entry:hover {
   outline: 2px dotted var(--foreground-variant);
   outline-offset: 2px;
 }
+/* A node row's cell holds the colour picker popover of its curve. */
+.tree-grid td.tree-grid-cell {
+  position: relative;
+}
+/* A cell whose curve is hovered, in the card or in the chart. */
+.tree-grid .tree-grid-cell--hovered {
+  box-shadow: inset 0 0 0 1px var(--foreground-muted);
+}
+
+/* ── Curve sample toggle ──
+   A node row's cell control: a short line with the column's marker, in the
+   curve's colour (--curve-colour) while the curve is drawn, and an empty
+   outline with the marker faint otherwise. */
+.curve-sample {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--foreground-muted);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.curve-sample-line {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: transparent;
+}
+.curve-sample-marker {
+  position: relative;
+  font-size: 0.75rem;
+  line-height: 1;
+  opacity: 0.35;
+}
+.curve-sample--on {
+  border-color: var(--curve-colour, var(--accent));
+}
+.curve-sample--on .curve-sample-line {
+  background: var(--curve-colour, var(--accent));
+}
+.curve-sample--on .curve-sample-marker {
+  color: var(--curve-colour, var(--accent));
+  opacity: 1;
+}
+.curve-sample:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.curve-sample:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.tree-grid-cell--matched .curve-sample {
+  outline: 2px dotted var(--foreground-variant);
+  outline-offset: 2px;
+}
+/* end of curve sample toggle */
 .mitigation-name-cell {
   display: flex;
   align-items: center;
@@ -2934,6 +3000,8 @@ button.summary-list-entry:hover {
 
 /* ── Colour-swatch trigger icon ── */
 .node-swatch-trigger {
+  display: inline-block;
+  vertical-align: middle;
   width: 14px;
   height: 14px;
   flex-shrink: 0;
@@ -2944,7 +3012,7 @@ button.summary-list-entry:hover {
   transition: opacity 0.12s;
   border: 1px solid var(--border);
 }
-.tree-detail-inline:hover .node-swatch-trigger {
+.tree-grid-cell:hover .node-swatch-trigger {
   opacity: 1;
 }
 

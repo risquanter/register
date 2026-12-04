@@ -18,6 +18,28 @@ import com.risquanter.register.http.responses.{DistributionPreviewPoint, Distrib
   */
 object DistributionSpecBuilder:
 
+  /** The colour of the fitted curve, and the opacity of the density area under
+    * it. Chosen by this project. */
+  private val CurveColor: String    = "#4a8a8e"
+  private val AreaOpacity: Double   = 0.7
+
+  /** A CDF anchor dot's colour and its area in square pixels. Chosen by this
+    * project. */
+  private val AnchorDotColor: String = "#e6a35a"
+  private val AnchorDotSize: Int     = 60
+
+  /** The anchor labels' size in pixels, and their vertical offset from the
+    * rule's top. Chosen by this project: smaller than the LEC chart's labels,
+    * because the preview is smaller. */
+  private val AnchorFontSize: Int = 11
+  private val AnchorTextDy: Int   = -6
+
+  /** The size in pixels of the text shown in place of a chart. Chosen by this
+    * project. */
+  private val EmptyMessageFontSize: Int = 14
+
+  private val EmptyMessage: String = "Enter distribution parameters to see a preview"
+
   def build(
     response: DistributionPreviewResponse,
     viewMode: DistributionViewMode,
@@ -43,8 +65,8 @@ object DistributionSpecBuilder:
     val mainLayer = js.Dynamic.literal(
       "mark" -> js.Dynamic.literal(
         "type"    -> "area",
-        "color"   -> "#4a8a8e",
-        "opacity" -> 0.7
+        "color"   -> CurveColor,
+        "opacity" -> AreaOpacity
       ),
       "encoding" -> js.Dynamic.literal(
         "x" -> xEncoding("Loss"),
@@ -85,7 +107,7 @@ object DistributionSpecBuilder:
       "mark" -> js.Dynamic.literal(
         "type"        -> "line",
         "interpolate" -> "monotone",
-        "color"       -> "#4a8a8e"
+        "color"       -> CurveColor
       ),
       "encoding" -> js.Dynamic.literal(
         "x" -> xEncoding("Loss"),
@@ -119,7 +141,7 @@ object DistributionSpecBuilder:
   private def emptySpec(width: Int, height: Int): js.Dynamic =
     VegaSpecShared.emptyMessageSpec(
       width, height, responsive = false,
-      message = "Enter distribution parameters to see a preview", fontSize = 14
+      message = EmptyMessage, fontSize = EmptyMessageFontSize
     )
 
   // ── Data helpers ──────────────────────────────────────────────
@@ -164,7 +186,7 @@ object DistributionSpecBuilder:
         rules += anchorRule((bounds.max: Long).toDouble, "P95")
     }
     VegaSpecShared
-      .verticalRuleLayers(rules.result(), fontSize = 11, textDx = 4, textDy = -6, baseline = "alphabetic")
+      .verticalRuleLayers(rules.result(), fontSize = AnchorFontSize, textDx = 4, textDy = AnchorTextDy, baseline = "alphabetic", hover = None)
       .foreach(layers.push(_))
     layers
 
@@ -189,8 +211,8 @@ object DistributionSpecBuilder:
       "mark"     -> js.Dynamic.literal(
         "type"   -> "point",
         "filled" -> true,
-        "color"  -> "#e6a35a",
-        "size"   -> 60
+        "color"  -> AnchorDotColor,
+        "size"   -> AnchorDotSize
       ),
       "encoding" -> js.Dynamic.literal(
         "x" -> js.Dynamic.literal("field" -> "x",   "type" -> "quantitative"),

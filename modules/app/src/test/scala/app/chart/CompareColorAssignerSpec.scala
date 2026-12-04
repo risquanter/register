@@ -33,7 +33,7 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
     palette: Vector[HexColor],
     slotLabel: String,
     displayLabel: String = "main · Demo Tree",
-    overrides: Map[NodeId, HexColor] = Map.empty
+    overrides: Map[CurveKey, HexColor] = Map.empty
   ) = CompareColorAssigner.OverlaySide(
     curves.view.mapValues(c => List(GridColumn.Inherent -> c)).toMap,
     visible, palette, slotLabel, displayLabel, overrides)
@@ -151,12 +151,13 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
     test("an explicit colour pick wins over the side's family shade") {
       val picked = PaletteData.Orange.head
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1", overrides = Map(leaf1 -> picked))
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1",
+          overrides = Map(CurveKey(leaf1, GridColumn.Inherent) -> picked))
       ))
       assertTrue(paired.head.colour == picked)
     },
 
-    test("a node's curves under two columns on one side are two series in one colour, the user column's marked") {
+    test("a node's curves under two columns on one side are two series in two shades of the side's palette, the user column's marked") {
       val inherent  = curve(leaf1)
       val mitigated = curve(leaf1).copy(averageAnnualLoss = 1.0)
       val columnA   = GridColumn.User(UserColumn.A)
@@ -168,7 +169,11 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
       assertTrue(
         paired.map(_.seriesId).toSet == Set(s"${leaf1.value}@s1", s"${leaf1.value}~A@s1"),
         paired.map(_.column) == Vector(GridColumn.Inherent, columnA),
-        paired.map(_.colour).distinct.size == 1,
+        paired.map(_.colour) == Vector(
+          ColorAssigner.shade(PaletteData.Purple, CurveKey(leaf1, GridColumn.Inherent)),
+          ColorAssigner.shade(PaletteData.Purple, CurveKey(leaf1, columnA))
+        ),
+        paired.map(_.colour).distinct.size == 2,
         paired.find(_.column == columnA).get.label == s"Leaf ${leaf1.value} (A)"
       )
     },
@@ -176,7 +181,8 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
     test("a non-overridden node on the same side keeps its family shade") {
       val picked = PaletteData.Orange.head
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1, leaf2), PaletteData.Purple, "s1", overrides = Map(leaf1 -> picked))
+        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1, leaf2), PaletteData.Purple, "s1",
+          overrides = Map(CurveKey(leaf1, GridColumn.Inherent) -> picked))
       ))
       val overridden    = paired.find(_.curve.id == leaf1).get.colour
       val nonOverridden = paired.find(_.curve.id == leaf2).get.colour

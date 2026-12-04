@@ -5,10 +5,9 @@ import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.domain.data.LECNodeCurve
 
 /** Pairs curve data for the Analyze Overlay comparison mode — colour is
-  * branch identity (a fixed palette family per branch), with per-node
-  * distinction as a shade within that family, mirroring `ColorAssigner`'s
-  * hash-rotation-by-node mechanism but keyed by branch instead of
-  * query/user/overlap classification.
+  * branch identity (a fixed palette family per branch), with per-curve
+  * distinction as a shade within that family, from `ColorAssigner.shade`,
+  * keyed by branch instead of by who checked the box.
   */
 object CompareColorAssigner:
 
@@ -21,9 +20,9 @@ object CompareColorAssigner:
     *   branch + tree to different commits.
     * @param displayLabel Human legend text for the side ("branch · tree";
     *   the baseline side appends " (active)").
-    * @param overrides The side's explicit per-node colour picks
+    * @param overrides The side's colours picked per curve
     *   (`LECChartState.explicitColors`) — they win over the family shade,
-    *   exactly as `nodeColorMap` makes them win on the single-tree chart
+    *   exactly as `curveColorMap` makes them win on the single-tree chart
     *   and the side-by-side panels.
     */
   final case class OverlaySide(
@@ -32,7 +31,7 @@ object CompareColorAssigner:
     palette:      Vector[HexColor],
     slotLabel:    String,
     displayLabel: String,
-    overrides:    Map[NodeId, HexColor]
+    overrides:    Map[CurveKey, HexColor]
   )
 
   /** For each side's visible nodes present in that side's curve map, emit
@@ -54,11 +53,12 @@ object CompareColorAssigner:
     sides.flatMap { s =>
       s.visible.toVector.sortBy(_.value).flatMap { nid =>
         s.curves.getOrElse(nid, Nil).map { (column, curve) =>
+          val key = CurveKey(nid, column)
           ChartSeries(
             curve,
             column,
-            s.overrides.getOrElse(nid, ColorAssigner.shade(s.palette, nid)),
-            s"${LECSpecBuilder.seriesIdOf(nid, column)}@${s.slotLabel}",
+            s.overrides.getOrElse(key, ColorAssigner.shade(s.palette, key)),
+            s"${LECSpecBuilder.seriesIdOf(key)}@${s.slotLabel}",
             LECSpecBuilder.labelOf(curve, column),
             Some(s.displayLabel)
           )

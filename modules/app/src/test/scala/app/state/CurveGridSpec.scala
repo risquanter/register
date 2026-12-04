@@ -3,7 +3,7 @@ package app.state
 import zio.prelude.Validation
 import zio.test.*
 
-import app.chart.{GridColumn, UserColumn}
+import app.chart.{CurveKey, GridColumn, UserColumn}
 import com.risquanter.register.domain.data.MitigationSelection
 import com.risquanter.register.domain.data.iron.{MitigationId, NodeId}
 
@@ -286,6 +286,20 @@ object CurveGridSpec extends ZIOSpecDefault:
         used.withMatches(List(n3), cap).grid.requested.get(GridColumn.Inherent) ==
           Some((MitigationSelection.Inherent, Set(n3))),
         !used.withMatches(List(n3), cap).grid.requested.contains(columnB)
+      )
+    },
+
+    test("checkedCurves names every checked box with its column, and shownCurves leaves out a hidden column's") {
+      val grid = (for
+        withA <- CurveGrid.empty.addColumn
+        one   <- withA.check(GridColumn.Inherent, n1, cap)
+        two   <- one.check(columnA, n1, cap)
+        three <- two.check(GridColumn.Residual, n2, cap)
+      yield three.toggleHidden(columnA)).get
+      assertTrue(
+        grid.checkedCurves == Set(CurveKey(n1, GridColumn.Inherent), CurveKey(n1, columnA), CurveKey(n2, GridColumn.Residual)),
+        grid.shownCurves == Set(CurveKey(n1, GridColumn.Inherent), CurveKey(n2, GridColumn.Residual)),
+        CurveGrid.empty.checkedCurves.isEmpty
       )
     }
   )

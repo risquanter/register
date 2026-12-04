@@ -10,6 +10,25 @@ import com.risquanter.register.domain.data.iron.HexColor.HexColor
   */
 object VegaSpecShared:
 
+  /** Text sizes in pixels, chosen by this project by eye for a chart that
+    * fills a large screen: the text drawn on the chart, the axis and legend
+    * labels, and the axis, legend and chart titles. */
+  val LabelFontSize: Int     = 16
+  val AxisLabelFontSize: Int = 14
+  val TitleFontSize: Int     = 15
+
+  /** The opacity of a curve, or of its rule, while another curve is hovered.
+    * Chosen by this project. */
+  val DimmedOpacity: Double = 0.2
+
+  /** The width in pixels of a hovered curve's line and of its rules. Chosen by
+    * this project: on dark shades the opacity change alone is hard to see. */
+  val HoveredStrokeWidth: Double = 3.0
+
+  /** A rule's width in pixels while its curve is not hovered. Chosen by this
+    * project. */
+  private val RuleStrokeWidth: Double = 1.0
+
   /** App dark-theme Vega config — font stack, label/title colours and sizes.
     * Single source of truth for all chart surfaces. */
   def darkConfig: js.Dynamic =
@@ -21,9 +40,8 @@ object VegaSpecShared:
         "disable"       -> false,
         "labelColor"    -> "#e6e8e8",
         "titleColor"    -> "#e6e8e8",
-        // ~20% larger than Vega-Lite's own defaults (~10/11), for readability
-        "labelFontSize" -> 12,
-        "titleFontSize" -> 13
+        "labelFontSize" -> AxisLabelFontSize,
+        "titleFontSize" -> TitleFontSize
       ),
       "axis" -> js.Dynamic.literal(
         "grid"          -> true,
@@ -33,11 +51,16 @@ object VegaSpecShared:
         "titleColor"    -> "#e6e8e8",
         "domainColor"   -> "#4a5a5e",
         "tickColor"     -> "#4a5a5e",
-        "labelFontSize" -> 12,
-        "titleFontSize" -> 13
+        "labelFontSize" -> AxisLabelFontSize,
+        "titleFontSize" -> TitleFontSize
       ),
-      "title" -> js.Dynamic.literal("color" -> "#e6e8e8", "fontSize" -> 13)
+      "title" -> js.Dynamic.literal("color" -> "#e6e8e8", "fontSize" -> TitleFontSize)
     )
+
+  /** How a spec's annotations follow its hover selection: the selection's
+    * name, and the toggle whose signal shows their text. The host spec
+    * declares both. */
+  final case class HoverLink(selection: String, labels: LecAnnotation)
 
   /** X-axis B/M `labelExpr` shared by all loss axes, so annotation labels and
     * axes never disagree across chart surfaces. */
@@ -112,7 +135,26 @@ object VegaSpecShared:
         js.Dynamic.literal("param" -> hoverParam, "empty" -> false, "value" -> 1),
         js.Dynamic.literal("test" -> hoverStoreEmptyTest(hoverParam), "value" -> 1)
       ),
-      "value" -> 0.2
+      "value" -> DimmedOpacity
+    )
+
+  /** The opacity of text drawn for the hovered series only: none where
+    * `hiddenTest` holds or the labels toggle is off, full for the hovered
+    * series, none otherwise. So nothing hovered draws no text.
+    *
+    * {{{
+    * hoveredOnlyOpacity("!showAAL", HoverLink("hover", LecAnnotation.Labels))
+    * // conditions: !showAAL -> 0, !showLabels -> 0, hovered -> 1; otherwise 0
+    * }}}
+    */
+  def hoveredOnlyOpacity(hiddenTest: String, link: HoverLink): js.Dynamic =
+    js.Dynamic.literal(
+      "condition" -> js.Array[js.Any](
+        js.Dynamic.literal("test" -> hiddenTest, "value" -> 0),
+        js.Dynamic.literal("test" -> s"!${link.labels.signalName}", "value" -> 0),
+        js.Dynamic.literal("param" -> link.selection, "empty" -> false, "value" -> 1)
+      ),
+      "value" -> 0
     )
 
   /** TWO layers — one rule layer + one text layer — covering ALL given data.
@@ -121,20 +163,22 @@ object VegaSpecShared:
     * two per annotation. Text styling params default to the LEC chart's
     * values; the distribution preview passes its own.
     *
-    * @param hoverParam `Some(p)`: annotations follow the hover selection `p`
-    *   the same way the curves do — the hovered series' annotations stay at
-    *   full opacity, other series' dim to 0.2, no hover = all full. Requires
-    *   the spec to declare selection `p` over a `curveId` field (the LEC
-    *   chart's `"hover"`). `None`: toggle-only visibility — mandatory for a
-    *   spec without that selection (the distribution preview), whose missing
-    *   `<p>_store` dataset would otherwise fail expression evaluation. */
+    * @param hover `Some(link)`: the rules follow the hover selection the same
+    *   way the curves do — the hovered series' rules stay at full opacity,
+    *   other series' dim, no hover = all full — and the text is drawn for the
+    *   hovered series only, while the labels toggle is on. Requires the spec
+    *   to declare the selection over a `curveId` field (the LEC chart's
+    *   `"hover"`) and the toggle's signal. `None`: toggle-only visibility —
+    *   mandatory for a spec without that selection (the distribution preview),
+    *   whose missing `<p>_store` dataset would otherwise fail expression
+    *   evaluation. */
   def verticalRuleLayers(
       data: Vector[VerticalRuleDatum],
-      fontSize: Int = 13,
+      fontSize: Int = LabelFontSize,
       textDx: Int = 4,
       textDy: Int = 4,
       baseline: String = "top",
-      hoverParam: Option[String] = None
+      hover: Option[HoverLink]
   ): Seq[js.Dynamic] =
     if data.isEmpty then Seq.empty
     else
@@ -172,22 +216,23 @@ object VegaSpecShared:
 
       // The two visibility modes, decided once, decorations produced
       // together: toggle-only puts one opacity expr on the MARKS; hover-aware
-      // puts the shared condition list plus the thickness boost (1px → 3px,
-      // the curve line's own hover width — on dark shades the opacity delta
-      // alone is hard to see) on the ENCODINGS.
-      val (markOpacity, encodingOpacity, hoveredRuleWidth)
-          : (Option[js.Dynamic], Option[js.Dynamic], Option[js.Dynamic]) =
-        hoverParam match
+      // puts the shared condition list and the thickness boost on the rule
+      // ENCODING, and the hovered-only condition list on the text ENCODING.
+      val (markOpacity, ruleOpacity, textOpacity, hoveredRuleWidth)
+          : (Option[js.Dynamic], Option[js.Dynamic], Option[js.Dynamic], Option[js.Dynamic]) =
+        hover match
           case None =>
-            (toggleOpacityExpr(toggleKeys).map(e => js.Dynamic.literal("expr" -> e)), None, None)
-          case Some(p) =>
+            (toggleOpacityExpr(toggleKeys).map(e => js.Dynamic.literal("expr" -> e)), None, None, None)
+          case Some(link) =>
+            val hiddenTest = toggleHiddenExpr(toggleKeys)
             (None,
-             Some(hoverOpacityConditions(toggleHiddenExpr(toggleKeys), p)),
+             Some(hoverOpacityConditions(hiddenTest, link.selection)),
+             Some(hoveredOnlyOpacity(hiddenTest, link)),
              Some(js.Dynamic.literal(
                "condition" -> js.Array[js.Any](
-                 js.Dynamic.literal("param" -> p, "empty" -> false, "value" -> 3.0)
+                 js.Dynamic.literal("param" -> link.selection, "empty" -> false, "value" -> HoveredStrokeWidth)
                ),
-               "value" -> 1.0
+               "value" -> RuleStrokeWidth
              )))
 
       val ruleMark = js.Dynamic.literal(
@@ -215,10 +260,8 @@ object VegaSpecShared:
         "x"    -> xEnc,
         "text" -> js.Dynamic.literal("field" -> "label")
       )
-      encodingOpacity.foreach { o =>
-        ruleEncoding.updateDynamic("opacity")(o)
-        textEncoding.updateDynamic("opacity")(o)
-      }
+      ruleOpacity.foreach(ruleEncoding.updateDynamic("opacity")(_))
+      textOpacity.foreach(textEncoding.updateDynamic("opacity")(_))
       hoveredRuleWidth.foreach(ruleEncoding.updateDynamic("strokeWidth")(_))
 
       Seq(

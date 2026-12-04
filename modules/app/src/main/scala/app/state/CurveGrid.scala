@@ -2,7 +2,7 @@ package app.state
 
 import zio.prelude.Validation
 
-import app.chart.{GridColumn, UserColumn}
+import app.chart.{CurveKey, GridColumn, UserColumn}
 import com.risquanter.register.domain.data.MitigationSelection
 import com.risquanter.register.domain.data.iron.NodeId
 import com.risquanter.register.domain.errors.ValidationError
@@ -59,6 +59,13 @@ final case class CurveGrid private (
   /** Every node with a checked box in at least one column. The limit counts
     * these. */
   def checkedNodes: Set[NodeId] = checked.values.flatten.toSet
+
+  /** Every checked box, as the curve it draws. */
+  def checkedCurves: Set[CurveKey] =
+    checked.iterator.flatMap((column, nodes) => nodes.iterator.map(CurveKey(_, column))).toSet
+
+  /** The checked boxes of the columns not hidden. */
+  def shownCurves: Set[CurveKey] = checkedCurves.filterNot(curve => hidden.contains(curve.column))
 
   /** The grid with the first unused letter added, applying nothing. `None`
     * when all six are held. */

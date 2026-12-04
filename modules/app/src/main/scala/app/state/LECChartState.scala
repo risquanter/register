@@ -5,7 +5,7 @@ import com.raquo.laminar.api.L.*
 import scala.scalajs.js
 import zio.prelude.Validation
 
-import app.chart.{ColorAssigner, GridColumn, LECSpecBuilder, UserColumn}
+import app.chart.{ColorAssigner, CurveKey, GridColumn, LECSpecBuilder, UserColumn}
 import app.core.ZJS.*
 import app.core.{LocalProblem, RequestFailure, ViewFailure}
 import com.risquanter.register.domain.data.{RiskTree, LECNodeCurve, MitigationSelection}
@@ -84,23 +84,23 @@ final class LECChartState(
     */
   val curveCache: Var[LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]] = Var(LoadState.Idle)
 
-  /** Manual colour overrides per node (mutated via `setColorOverride`/`clearColorOverride`). */
-  private val colorOverrides: Var[Map[NodeId, HexColor]] = Var(Map.empty)
+  /** Colours picked per curve (mutated via `setColorOverride`/`clearColorOverride`). */
+  private val colorOverrides: Var[Map[CurveKey, HexColor]] = Var(Map.empty)
 
   /** Transient preview override for live swatch hover.
-    * When `Some`, this temporarily replaces the colour for one node
-    * in `nodeColorMap` without committing to `colorOverrides`.
+    * When `Some`, this temporarily replaces the colour for one curve
+    * in `curveColorMap` without committing to `colorOverrides`.
     * Mutated via `setPreview`/`clearPreview`.
     */
-  private val previewOverride: Var[Option[(NodeId, HexColor)]] = Var(None)
+  private val previewOverride: Var[Option[(CurveKey, HexColor)]] = Var(None)
 
   // ── Derived signals ───────────────────────────────────────────
 
-  /** The user's explicit per-node colour choices — committed overrides plus
-    * any live picker preview. Branch-family independent; the Overlay compare
-    * pairing gives these precedence over the side's family shade, exactly as
-    * `nodeColorMap` does for the single-tree chart and tree highlights. */
-  val explicitColors: Signal[Map[NodeId, HexColor]] =
+  /** The user's colour choices per curve — committed overrides plus any live
+    * picker preview. Branch-family independent; the Overlay compare pairing
+    * gives these precedence over the side's family shade, exactly as
+    * `curveColorMap` does for the single-tree chart and the grid's cells. */
+  val explicitColors: Signal[Map[CurveKey, HexColor]] =
     colorOverrides.signal.combineWith(previewOverride.signal).map {
       case (overrides, Some((nid, hex))) => overrides.updated(nid, hex)
       case (overrides, None)             => overrides
@@ -110,7 +110,7 @@ final class LECChartState(
   private val checkedNodes: Signal[Set[NodeId]] = grid.map(_.checkedNodes).distinct
 
   /** The nodes whose curves are rendered in the chart: the checked nodes. */
-  // .distinct at the producer (on checkedNodes and on nodeColorMap below), not
+  // .distinct at the producer (on checkedNodes and on curveColorMap below), not
   // at each consumer: Var.set emits even when the value is unchanged, and every
   // consumer of these signals rebuilds something expensive (the Vega spec in
   // specSignal, AnalyzeView's combined overlay spec, per-row tree
@@ -129,20 +129,20 @@ final class LECChartState(
       .map(LECChartState.deriveDropped)
       .distinct
 
-  /** Node → hex colour mapping for chart curves and tree highlights. A node
-    * whose box the run checked takes a shade of the query palette, a node the
-    * user checked that the last run matched a shade of the overlap palette,
-    * and any other node the user checked a shade of the card's palette.
+  /** Curve → hex colour mapping for the chart and the grid's cells, one entry
+    * per checked box. The Inherent box a run checked takes a shade of the
+    * query palette, any other box of a node the query colours a shade of the
+    * overlap palette, and any other box a shade of the card's palette.
     */
-  val nodeColorMap: Signal[Map[NodeId, HexColor]] =
+  val curveColorMap: Signal[Map[CurveKey, HexColor]] =
     satisfyingNodeIds.signal
       .combineWith(grid, colorOverrides.signal, previewOverride.signal, userPalette)
       .map { (matches, grid, overrides, preview, palette) =>
         val base = ColorAssigner.assign(
-          LECChartState.queryColoured(matches, grid), grid.handOnly.checkedNodes, overrides, aquaPalette = palette)
+          grid.checkedCurves, LECChartState.queryColoured(matches, grid), grid.checkedByRun, overrides, aquaPalette = palette)
         preview match
-          case Some((nid, hex)) if base.contains(nid) => base.updated(nid, hex)
-          case _                                      => base
+          case Some((curve, hex)) if base.contains(curve) => base.updated(curve, hex)
+          case _                                          => base
       }
       .distinct
 
@@ -262,7 +262,7 @@ final class LECChartState(
     // close-picker-on-any-click → clearPreview chain) tore the chart down on
     // every plain tree click.
     drawnCurves
-      .combineWith(visibleCurves, nodeColorMap, origin)
+      .combineWith(visibleCurves, curveColorMap, origin)
       .map { (drawnState, visible, colorMap, o) =>
         // Short-circuit to Idle when no node is visible.
         // Without this guard, unchecking the last node's box causes a transient
@@ -320,8 +320,11 @@ final class LECChartState(
   def addColumn(): Unit =
     change(grid => grid.addColumn.getOrElse(grid))
 
+  /** Remove a user column, its checked boxes and the colours picked for its
+    * curves. */
   def removeColumn(column: UserColumn): Unit =
     change(_.removeColumn(column))
+    colorOverrides.update(_.filterNot((curve, _) => curve.column == GridColumn.User(column)))
 
   /** Apply `edit` to a user column's selection. An edit its constructor
     * refuses leaves the grid as it is. */
@@ -376,19 +379,19 @@ final class LECChartState(
 
   // ── Actions ───────────────────────────────────────────────────
 
-  /** Commit a manual colour override for a single node. */
-  def setColorOverride(nodeId: NodeId, hex: HexColor): Unit =
-    colorOverrides.update(_ + (nodeId -> hex))
+  /** Commit a picked colour for one curve. */
+  def setColorOverride(curve: CurveKey, hex: HexColor): Unit =
+    colorOverrides.update(_ + (curve -> hex))
     previewOverride.set(None)
 
-  /** Remove the manual colour override for a node (revert to auto). */
-  def clearColorOverride(nodeId: NodeId): Unit =
-    colorOverrides.update(_ - nodeId)
+  /** Remove the colour picked for a curve (revert to auto). */
+  def clearColorOverride(curve: CurveKey): Unit =
+    colorOverrides.update(_ - curve)
     previewOverride.set(None)
 
-  /** Temporarily preview a colour for a node (live swatch hover). */
-  def setPreview(nodeId: NodeId, hex: HexColor): Unit =
-    previewOverride.set(Some((nodeId, hex)))
+  /** Temporarily preview a colour for a curve (live swatch hover). */
+  def setPreview(curve: CurveKey, hex: HexColor): Unit =
+    previewOverride.set(Some((curve, hex)))
 
   /** Clear the transient preview (swatch hover ended or picker closed).
     * Skips the write when there is nothing to clear — callers fire this on

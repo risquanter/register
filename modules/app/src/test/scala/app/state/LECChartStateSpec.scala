@@ -7,7 +7,7 @@ import com.raquo.airstream.ownership.ManualOwner
 
 import io.github.iltotore.iron.*
 
-import app.chart.{ColorAssigner, GridColumn, PaletteData, UserColumn}
+import app.chart.{ColorAssigner, CurveKey, GridColumn, PaletteData, UserColumn}
 import app.core.LocalProblem
 import com.risquanter.register.domain.data.{
   LECNodeCurve, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
@@ -21,7 +21,7 @@ import com.risquanter.register.http.requests.LECCurvesMultiRequest
 import com.risquanter.register.http.responses.{CurveValuationResponse, LECCurvesResponse, LECNodeSeries}
 
 /** Tests for `LECChartState`: its edits of the card's grid, the boxes a query
-  * run checks and Pin curves holding them, the colours of the checked nodes,
+  * run checks and Pin curves holding them, the colours of the checked boxes,
   * the curve request a grid builds, the form an answer is held in, and the
   * curves drawn from it. */
 object LECChartStateSpec extends ZIOSpecDefault:
@@ -31,6 +31,8 @@ object LECChartStateSpec extends ZIOSpecDefault:
   private val n1 = node(1)
   private val n2 = node(2)
   private val n3 = node(3)
+
+  private def inherentOf(n: NodeId): CurveKey = CurveKey(n, GridColumn.Inherent)
 
   private val noLoss: Probability = 0.5
 
@@ -244,8 +246,8 @@ object LECChartStateSpec extends ZIOSpecDefault:
     test("a box the run checked is coloured from the query palette, a user's box on a matched node from the overlap palette, any other user's box from the card's") {
       val owner = new ManualOwner
       val state = newState
-      var colours = Map.empty[NodeId, HexColor]
-      state.nodeColorMap.foreach(colours = _)(using owner)
+      var colours = Map.empty[CurveKey, HexColor]
+      state.curveColorMap.foreach(colours = _)(using owner)
       state.setChecked(GridColumn.Inherent, n1, on = true)
       state.setChecked(GridColumn.Inherent, n3, on = true)
       state.satisfyingNodeIds.set(Set(n1, n2))
@@ -259,23 +261,62 @@ object LECChartStateSpec extends ZIOSpecDefault:
       owner.killSubscriptions()
       assertTrue(
         afterRun == Map(
-          n1 -> ColorAssigner.shade(PaletteData.Purple, n1),
-          n2 -> ColorAssigner.shade(PaletteData.Green, n2),
-          n3 -> ColorAssigner.shade(PaletteData.Aqua, n3)
+          inherentOf(n1) -> ColorAssigner.shade(PaletteData.Purple, inherentOf(n1)),
+          inherentOf(n2) -> ColorAssigner.shade(PaletteData.Green, inherentOf(n2)),
+          inherentOf(n3) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n3))
         ),
         afterPinnedRun == Map(
-          n1 -> ColorAssigner.shade(PaletteData.Aqua, n1),
-          n2 -> ColorAssigner.shade(PaletteData.Green, n2),
-          n3 -> ColorAssigner.shade(PaletteData.Purple, n3)
+          inherentOf(n1) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n1)),
+          inherentOf(n2) -> ColorAssigner.shade(PaletteData.Green, inherentOf(n2)),
+          inherentOf(n3) -> ColorAssigner.shade(PaletteData.Purple, inherentOf(n3))
         )
+      )
+    },
+
+    test("a Residual box on a node whose box the run checked is purple, and its Inherent curve stays green") {
+      val owner = new ManualOwner
+      val state = newState
+      var colours = Map.empty[CurveKey, HexColor]
+      state.curveColorMap.foreach(colours = _)(using owner)
+      state.satisfyingNodeIds.set(Set(n1))
+      state.applyMatches(List(n1), state.grid.now(), state.curvesPinned.now())
+      state.setChecked(GridColumn.Residual, n1, on = true)
+      owner.killSubscriptions()
+      val residual = CurveKey(n1, GridColumn.Residual)
+      assertTrue(colours == Map(
+        inherentOf(n1) -> ColorAssigner.shade(PaletteData.Green, inherentOf(n1)),
+        residual       -> ColorAssigner.shade(PaletteData.Purple, residual)
+      ))
+    },
+
+    test("a picked colour colours its one curve, and removing its column forgets it") {
+      val owner  = new ManualOwner
+      val state  = newState
+      var colours = Map.empty[CurveKey, HexColor]
+      state.curveColorMap.foreach(colours = _)(using owner)
+      val picked = PaletteData.Orange.head
+      val underA = CurveKey(n1, columnA)
+      state.addColumn()
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      state.setChecked(columnA, n1, on = true)
+      state.setColorOverride(underA, picked)
+      val afterPick = colours
+      state.removeColumn(UserColumn.A)
+      state.addColumn()
+      state.setChecked(columnA, n1, on = true)
+      owner.killSubscriptions()
+      assertTrue(
+        afterPick(underA) == picked,
+        afterPick(inherentOf(n1)) == ColorAssigner.shade(PaletteData.Aqua, inherentOf(n1)),
+        colours(underA) == ColorAssigner.shade(PaletteData.Aqua, underA)
       )
     },
 
     test("a matched node with no checked box has no colour and no curve asked for") {
       val owner = new ManualOwner
       val state = newState
-      var colours = Map.empty[NodeId, HexColor]
-      state.nodeColorMap.foreach(colours = _)(using owner)
+      var colours = Map.empty[CurveKey, HexColor]
+      state.curveColorMap.foreach(colours = _)(using owner)
       state.satisfyingNodeIds.set(Set(n1))
       owner.killSubscriptions()
       assertTrue(colours.isEmpty, state.grid.now().requested.isEmpty)

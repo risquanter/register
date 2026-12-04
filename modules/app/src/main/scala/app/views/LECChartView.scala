@@ -1,6 +1,6 @@
 package app.views
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 import com.raquo.airstream.web.DomEventStream
 import org.scalajs.dom
 
@@ -15,7 +15,7 @@ import app.state.{LoadState, ChartHoverBridge, ChartParamStore}
   *
   * Pure derived view — owns no state (ADR-019 Pattern 4).
   * Receives the chart spec lifecycle as a `Signal[LoadState[js.Dynamic]]`
-  * and a `ChartHoverBridge` for bidirectional hover (§3B).
+  * and a `ChartHoverBridge` for bidirectional hover.
   *
   * Lifecycle:
   *   - On `Loaded(spec)`: call `vegaEmbed` with the dynamic spec, store `EmbedResult`,
@@ -24,6 +24,15 @@ import app.state.{LoadState, ChartHoverBridge, ChartParamStore}
   *     call `finalize()` to release canvas/timer resources
   */
 object LECChartView:
+
+  private val ChartTitle: String      = "LEC Chart"
+  private val FullscreenTitle: String = "Fullscreen"
+  private val ExitFullscreen: String  = "Exit fullscreen"
+  private val IdleHint: String        = "Select a node to view its Loss Exceedance Curve"
+  private val LoadingChart: String    = "Loading chart…"
+
+  /** The failure shown when Vega cannot draw the spec. */
+  private def renderFailed(reason: String): String = s"Vega render failed: $reason"
 
   /** @param paramStore Holds the user's interpolation/annotation choices as
     *                    app-side state (the source of truth). This view applies
@@ -70,11 +79,11 @@ object LECChartView:
         --> { _ => isFullscreen.set(dom.document.fullscreenElement != null) },
       div(
         cls := "lec-chart-header",
-        h3("LEC Chart"),
+        h3(ChartTitle),
         button(
           cls := "chart-fullscreen-btn",
           tpe := "button",
-          title <-- isFullscreen.signal.map(fs => if fs then "Exit fullscreen" else "Fullscreen"),
+          title <-- isFullscreen.signal.map(fs => if fs then ExitFullscreen else FullscreenTitle),
           child <-- isFullscreen.signal.map(fs =>
             if fs then Icons.minimize("chart-icon") else Icons.maximize("chart-icon")
           ),
@@ -95,10 +104,10 @@ object LECChartView:
           latestParams = params
           currentResult.foreach(result => params.applyTo(result.view))
         },
-        // Laminar → Vega hover push (§3B.3)
-        hoverBridge.hoveredCurveId.signal.changes --> { maybeId =>
+        // Laminar → Vega hover push
+        hoverBridge.hoveredCurves.signal.changes --> { curves =>
           currentResult.foreach { result =>
-            hoverBridge.pushToView(result.view, maybeId)
+            hoverBridge.pushToView(result.view, curves)
           }
         },
         // renderError$ is deduplicated: the clearing subscription below writes
@@ -138,13 +147,13 @@ object LECChartView:
     div(
       cls := "lec-chart-message",
       span(cls := "lec-chart-icon", "📊"),
-      p("Select a node to view its Loss Exceedance Curve")
+      p(IdleHint)
     )
 
   private def renderLoading: HtmlElement =
     div(
       cls := "lec-chart-message",
-      p(cls := "lec-chart-loading", "Loading chart…")
+      p(cls := "lec-chart-loading", LoadingChart)
     )
 
   /** A failure, in the app's failure box, inside the chart area's frame. */
@@ -185,7 +194,7 @@ object LECChartView:
             val dyn = err.asInstanceOf[js.Dynamic]
             val msg = dyn.selectDynamic("message")
             val errorStr = if js.isUndefined(msg) then s"$err" else msg.toString
-            onError(s"Vega render failed: $errorStr")
+            onError(renderFailed(errorStr))
             ()
           }
         ()
