@@ -122,7 +122,7 @@ id is the `refId` of an asset, a data store or an actor. An arrow's label
 begins with the `refId` of a flow. Who can reach a process without a drawn flow
 is read from §2.
 
-**System version:** 0.28.5
+**System version:** 0.28.6
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -288,7 +288,7 @@ deployment." T5 has a control that a test proves.
 | T10: Nothing bounds the simulations in flight | Read from the code. `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md` connects the configured value |
 | T11: Irmin serves any caller with no credential | Suite A reads Irmin on `http://localhost:9080/graphql` with no credential, which shows the read path as built. A write from outside register-server has not been exercised |
 | T12: PostgreSQL accepts a password that is public | The takeover is read from the code, which resolves a key by `key_hash` alone, and has not been run. Checked against `postgres:17-alpine`: `pg_hba.conf` ends in `host all all all scram-sha-256` |
-| T13: The collector accepts telemetry from any caller | Read from `otel-collector-config.yaml`. The threat exists only while the `observability` profile runs. What the metrics on port 8889 hold has not been read (assumption AS5) |
+| T13: The collector accepts telemetry from any caller | Read from `otel-collector-config.yaml`. The threat exists only while the `observability` profile runs. Port 8889 serves operation, authorization and simulation counts, labelled by node identifier and failure kind, and no query text, workspace key or workspace identifier (APPLICATION-TM, T13) |
 | T14: Query text leaves register-server in span attributes | Checked at version 0.28.4 with the `observability` profile up: after the queries of `examples/demo-simple-curl.sh`, `docker logs otel-collector` held one summary line for a batch of 27 spans and none of `query.text`, `tree_id`, `node_id` or a node name. ADR-035 §5 rules on refusals only, and no decision record classifies query text in telemetry |
 | T15: The SPA document carries no Content-Security-Policy | The STRIDE pass found no path that injects script. The entry records the missing second line of defence |
 | T16: An open event stream outlives its workspace key | Read from `SSEController`. The SPA opens no event stream, so only an API client reaches this today. What an event carries is not verified beyond the stream's existence |

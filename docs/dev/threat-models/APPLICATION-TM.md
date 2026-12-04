@@ -73,8 +73,10 @@ Each threat is one YAML block under its own heading, and the heading repeats
 #   status          - map from every deployment id to one of:
 #                       mitigated-tested   - a control exists and a test proves it
 #                       mitigated-untested - a control exists and no test proves it
-#                       accepted           - left open on purpose; `adr` of a
-#                                            mitigation names the record saying so
+#                       accepted           - left open on purpose. The entry's
+#                                            `decision` gives the reason, and
+#                                            `adr` of a mitigation names a record
+#                                            where one says so
 #                       open               - no control exists
 #                       not-applicable     - the deployment has no element the
 #                                            threat needs
@@ -1040,17 +1042,40 @@ triage:
     While the observability profile runs: any element of B1, and anything that
     reaches host ports 4317, 4318, 8888 and 8889, with no credential.
   in_the_way: >
-    Nothing. What port 8889 serves is still unchecked. The check is given
-    below the entry.
-decision: null
+    Nothing. Anyone who reaches port 8889 reads how often each node was
+    simulated, by node identifier, and how often requests fail. They read no
+    query text, no workspace key and no workspace identifier.
+decision: >
+  reduce in compose by the first mitigation: compose stops publishing 4317 and
+  4318, and publishes 8888 and 8889 on 127.0.0.1 only. What remains is
+  accepted in compose: an element of B1 can still send to the receivers, and
+  the collector has no memory limiter and no resource limit. The reason is that
+  the observability profile is a local development aid, and port 8889 serves
+  counts and resource names. Receiver credentials would need a header on
+  register-server's exporter and a configuration secret for it, and no plan
+  gives mutual TLS between register-server and the collector. A collector in
+  the cluster is register-infra's, recorded in its docs/TODO.md.
 related_code:
   - otel-collector-config.yaml
   - docker-compose.yml
+  - modules/server/src/main/scala/com/risquanter/register/services/RiskTreeServiceLive.scala
+  - modules/server/src/main/scala/com/risquanter/register/auth/AuthorizationServiceSpiceDB.scala
+  - modules/server/src/main/scala/com/risquanter/register/services/cache/CachedResultResolverLive.scala
 todo: null
 ```
 
-The threat exists only while the `observability` profile runs. What the metrics
-on port 8889 hold has not been read. The check is
+The threat exists only while the `observability` profile runs. What port 8889
+serves is read from the code that records the metrics.
+`RiskTreeServiceLive.scala` labels its operation counts with `operation`,
+`success`, and on a failure `error_type`, `error_code` and `error_field`.
+`AuthorizationServiceSpiceDB.scala` labels its check counts and latencies with
+`result`, `permission` and `resource_type`. `CachedResultResolverLive.scala`
+labels its simulation duration and trial counts with `node_name`, whose value
+is the node's identifier. So anyone who reaches the port reads how often each
+node was simulated, by node identifier, and how often requests fail. They read
+no query text, no workspace key and no workspace identifier. A node identifier
+is a resource name ([TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.4). The
+running output, including the resource attributes the SDK adds, is confirmed by
 `curl http://localhost:8889/metrics` with the profile up.
 
 ### T14: Query text leaves register-server in span attributes
@@ -1099,7 +1124,10 @@ triage:
     The debug exporter at verbosity normal keeps the attributes out of the
     container logs. Nothing in register-server keeps query text out of a span,
     and DF10 carries it without TLS.
-decision: null
+decision: >
+  reduce by the second mitigation: QueryServiceLive no longer sets query.text.
+  Tree and node identifiers stay in spans, because they are resource names,
+  which a log may hold.
 related_code:
   - modules/server/src/main/scala/com/risquanter/register/services/QueryServiceLive.scala
   - modules/server/src/main/scala/com/risquanter/register/services/RiskTreeServiceLive.scala
