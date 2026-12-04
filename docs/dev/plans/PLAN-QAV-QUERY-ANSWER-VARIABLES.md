@@ -2,21 +2,28 @@
 
 Plan code `QAV`. Decisions in this document are labelled `QAV-D-<n>`.
 
-**Status.** Written 2026-11-09 at version 0.17.2 as a record of the current
-understanding. It is not implementation-grade: no signature in it is final, no
-decision is ruled, and there is no inventory document. It authorizes nothing.
-It is elevated to an implementation-grade plan when the user asks for the
-feature, and the user then creates `docs/dev/plans/PLAN-QAV-QUERY-ANSWER-VARIABLES-INVENTORY.md`.
+**Status.** Written 2026-11-09 at version 0.17.2, and reduced on 2026-12-04 to
+the register's side. It is not implementation-grade: no signature in it is
+final, no decision is ruled, and there is no inventory document. It authorizes
+nothing. It is elevated to an implementation-grade plan when the user asks for
+the feature, and the user then creates
+`docs/dev/plans/PLAN-QAV-QUERY-ANSWER-VARIABLES-INVENTORY.md`.
 
 **Origin.** `PLAN-UES-UNIFIED-ERROR-SHAPE.md`, decision `UES-D-17`, ruled
-2026-11-09. That plan makes a query naming an answer variable a typed 422 and
-records here what serving such a query would take.
+2026-11-09. That plan made a query naming an answer variable a typed 422 and
+recorded here what serving such a query would take.
+
+**Engine plan.** In the repository `vague-quantifier-logic`,
+`docs/PLAN-answer-set-enumeration.md`, plan code `ASE`. It holds what the
+engine does with an answer variable today, and the design of an entry point
+that returns the answer set. This document does not repeat it.
 
 ## 1. What this plan is for
 
-Register's query pane evaluates Boolean queries over one tree: a sentence that
-is satisfied or not. The query language also has answer variables, which ask
-which values make the sentence true. ADR-028's appendix promises that use:
+Risquanter Register's query pane evaluates Boolean queries over one tree: a
+sentence that is satisfied or not. The query language also has answer
+variables, which ask which values make the sentence true. ADR-028's appendix
+promises that use:
 
 > ### Sub-portfolio analysis (unary — returns node IDs)
 > ```
@@ -25,148 +32,83 @@ which values make the sentence true. ADR-028's appendix promises that use:
 > "Which portfolios have at least ⅔ of their leaf descendants with P95
 > above 5M?" Answer variable `y` projects matching portfolio IDs.
 
-Nothing in register or in the engine produces that answer set. This plan is
-where the feature is designed when it is wanted.
+Nothing in the register or in the engine produces that answer set. This plan is
+where the register's side of the feature is designed when it is wanted.
 
-## 2. The current understanding
+## 2. The requirement
 
-### 2.1 The query language
+A user writes a query ending in `(y)`. The register answers with the values of
+`y` for which the quantified sentence is satisfied. For the example above the
+answer is a list of portfolios.
 
-A vague-quantifier query has the form `Q[op]^{k/n} x (R(x, y), φ(x, y))(y)`.
-`Q[op]^{k/n}` is the quantifier, such as "at least two thirds". `x` is the range
-variable: the formula `R` picks the set of `x` values the proportion is counted
-over, and `φ` is the condition counted. `(y)` is the optional list of answer
-variables. A query with no answer variables is a Boolean query. A query with one
-is a unary query. The engine's own document
-(`/home/danago/projects/vague-quantifier-logic/docs/VagueQuantifiers.md`) states
-the semantics "Given a knowledge base KB and answer tuple c", so an answer tuple
-is an input to evaluation, one value per answer variable.
+Three properties are required:
 
-### 2.2 What the engine does with an answer variable
+- the answer holds exactly the satisfying values, and a Boolean query's answer
+  is unchanged;
+- no simulation is run that the tree's cached results already cover. Results
+  are keyed by content hash (ADR-014), so going through the values of `y`
+  re-evaluates the formula and simulates nothing further;
+- the work is bounded. The candidates of `y` are the nodes of its sort in the
+  tree, and ADR-017 bounds the tree.
 
-The engine is the first-party library `vql-engine`, read from its sibling
-checkout `/home/danago/projects/vague-quantifier-logic/core/src/main/scala/vql/`.
+## 3. What the register does today
 
-The parser reads the suffix. `VagueQueryParser.parseAnswerVars` returns the
-variable names, or `Nil` when there is no `(…)` suffix, and `ParsedQuery` keeps
-them as `answerVars: List[String]`.
-
-The constructor enforces two rules on the variables. `ParsedQuery.mk` throws
-`QueryException(QueryError.ValidationError(…))` when `x` does not occur free in
-the range formula, and when a free range variable other than `x` is not an
-answer variable ("Range variables … must be subset of answer variables …").
-`VagueQueryParser.parse` catches the exception and returns the error as a
-`Left`.
-
-Evaluation takes the answer tuple as input and refuses when a value is missing.
-`TypedSemantics.evaluate(query, model, answerTuple: Map[String, Value] = Map.empty, …)`
-first runs `validateAnswerTuple`:
-
-```scala
-// vql/typed/TypedSemantics.scala
-query.answerVars.foldLeft[Either[QueryError, Env]](Right(answerTuple)) { (acc, boundVar) =>
-  acc.flatMap { env =>
-    env.get(boundVar.name) match
-      case None =>
-        Left(QueryError.ValidationError(
-          message = s"Missing answer tuple value for '${boundVar.name}'",
-          field = "answer_tuple", …))
-      case Some(v) if v.sort == boundVar.sort => Right(env)
-      case Some(v) => Left(…)
-```
-
-So the engine checks one tuple. It does not enumerate candidate tuples. Its
-result type confirms this:
-
-```scala
-// vql/result/EvaluationOutput.scala
-case class EvaluationOutput[D](
-  result: VagueQueryResult,
-  rangeElements: Set[D],
-  satisfyingElements: Set[D])
-```
-
-`rangeElements` and `satisfyingElements` are sets of `x` values. No field holds
-answer tuples. `VagueSemantics` offers `bindTyped`, `evaluateTyped` and
-`satisfyingSet`, and none enumerates answer values.
-
-The engine's README says "Queries with answer variables return answer sets".
-Its code does not. That mismatch belongs to the `vague-quantifier-logic`
-repository and is noted here once.
-
-### 2.3 What register does today
-
-`QueryServiceLive` evaluates with an empty tuple:
+`QueryRequest.resolve`
+(`modules/common/src/main/scala/com/risquanter/register/http/requests/QueryRequest.scala`)
+refuses a query whose `parsed.answerVars` is not empty, with
+`QueryProblem.AnswerVariablesNotSupported`, a 422. `QueryServiceLive` evaluates
+every other query with an empty tuple:
 
 ```scala
 // modules/server/src/main/scala/com/risquanter/register/services/QueryServiceLive.scala
-output <- ZIO.fromEither(
-            VagueSemantics.evaluateTyped(
-              query = parsed,
-              folModel = folModel,
-              answerTuple = Map.empty,
-              …
+VagueSemantics.evaluateTyped(
+  query = parsed,
+  folModel = folModel,
+  answerTuple = Map.empty,
+  samplingParams = SamplingParams.exact,
+  hdrConfig = HDRConfig.default
+)
 ```
 
-A query with `(y)` therefore parses, binds, and is refused by
-`validateAnswerTuple`. Before `PLAN-UES-UNIFIED-ERROR-SHAPE.md` that refusal is
-classified as an engine fault and answered 500. After its Phase 5.3,
-`QueryRequest.resolve` returns `Either[QueryProblem, ParsedQuery]` and answers
-`QueryProblem.AnswerVariablesNotSupported(variables: List[String])`, a 422,
-whenever `parsed.answerVars` is non-empty. This plan replaces that refusal with
-an answer.
+The engine evaluates one tuple per call and returns no answer set. The engine
+plan, §2.2, has the detail.
 
-### 2.4 What the knowledge base offers
+## 4. How the engine feature would be used
 
-`RiskTreeKnowledgeBase` is built per query from one tree
-(`QueryServiceLive.scala`, `RiskTreeKnowledgeBase(schema, resultsBySelection, resolved.appliedScopes)`).
-Its sorts are node sorts, and its predicates include tree structure such as
-`leaf_descendant_of(x, y)`. The candidate values of an answer variable of a node
-sort are the nodes of that sort in the tree, so the domain to enumerate is
-finite and already materialised in the knowledge base. Simulation results are
-keyed by content hash and cached (ADR-014), so enumerating `y` re-evaluates the
-formula and runs no further simulation.
+If the engine gains the entry point of `ASE-D-1`, `QueryServiceLive` calls it
+once for a query with an answer variable, in place of `evaluateTyped`, and maps
+the returned values to node identifiers. The register bumps its `vql-engine`
+pin to the release that carries it.
 
-## 3. What would have to be built
+If it does not, the register calls `evaluateTyped` once per candidate node with
+`answerTuple = Map(y -> node)` and collects the satisfying ones. `QAV-D-1`
+chooses between the two.
 
-This section is a sketch. Every signature is a placeholder to be written out
-when the plan is elevated.
+## 5. What the register builds either way
 
-1. **Enumeration.** For a unary query, evaluate the Boolean query once per
-   candidate value of `y` and collect the candidates whose evaluation is
-   satisfied. Where this runs is `QAV-D-1`.
-2. **A response that carries the answers.** Today's response carries one
-   result, the range size and the satisfying count. A unary query's answer is
-   a list of node identifiers, one per satisfying `y`. Whether the existing
-   response gains an optional part or a second response shape is `QAV-D-2`.
-   ADR-038 decides where that shape is declared.
-3. **Arity.** The engine's document names Boolean and unary queries only.
-   Whether register serves one answer variable or any number is `QAV-D-3`.
-4. **The request boundary.** `QueryRequest.resolve` stops refusing a non-empty
+1. **The request boundary.** `QueryRequest.resolve` stops refusing a non-empty
    `answerVars`, and `QueryProblem.AnswerVariablesNotSupported` is removed from
    the wire with its `ErrorMessages` arm.
-5. **Bounds.** The work is the tree's node count times one evaluation. ADR-017
-   bounds the tree, so the enumeration is bounded by it. Whether a tighter
-   bound is needed is part of `QAV-D-1`'s cost estimate.
-6. **The pane.** The analyze pane renders the answer list, under ADR-019.
-7. **ADR-028.** The appendix sentence added by `PLAN-UES-UNIFIED-ERROR-SHAPE.md`
-   saying the service does not yet serve answer variables is removed.
+2. **A response that carries the answers.** Today's response lists the matched
+   nodes of the quantified variable. The answer to a unary query is a list of
+   values of `y`. Its shape is `QAV-D-2`, and ADR-038 decides where it is
+   declared.
+3. **The pane.** The analyze pane renders the answer list, under ADR-019.
+4. **ADR-028.** The appendix sentence saying the service does not yet serve
+   answer variables is removed.
 
-## 4. Open decisions
+## 6. Open decisions
 
 None is ruled.
 
-### QAV-D-1 — where the enumeration runs — OPEN
+### QAV-D-1 — where the candidates are gone through — OPEN
 
-- **A) In register.** `QueryServiceLive` loops over the candidate nodes of `y`'s
-  sort, calls `evaluateTyped` with `answerTuple = Map("y" -> node)` each time,
-  and collects the satisfying nodes. No engine release is needed. The loop is
-  register's code to bound and test.
-- **B) In the engine.** `vql-engine` gains an entry point that takes a query and
-  a candidate domain per answer variable and returns the satisfying tuples,
-  matching its README. Register calls it once. This needs a `vql-engine`
-  release and the supply-chain cooldown of ADR-020 before register can adopt
-  it.
+- **A) In the register.** `QueryServiceLive` loops over the candidate nodes.
+  No engine release is needed. The loop is the register's code to bound and
+  test.
+- **B) In the engine.** The engine plan `ASE` is elevated and released, and the
+  register calls its entry point once. First-party artifacts are exempt from
+  the cooldown of ADR-020 §10.
 
 ### QAV-D-2 — the response shape — OPEN
 
@@ -181,29 +123,36 @@ None is ruled.
   ADR-028 example.
 - **B)** Any number, with the answer as tuples.
 
-## 5. Prerequisites
+Under `QAV-D-1` B this follows the engine's `ASE-D-1`.
+
+## 7. Prerequisites
 
 - `PLAN-UES-UNIFIED-ERROR-SHAPE.md` Phase 5 landed, so `QueryRequest.resolve`
   and `QueryProblem.AnswerVariablesNotSupported` exist in the form this plan
   changes.
-- For `QAV-D-1` Option B: a `vql-engine` release carrying the enumeration.
+- For `QAV-D-1` Option B: a `vql-engine` release carrying the engine plan.
 
-## 6. ADR alignment
+## 8. Related notes
+
+`docs/scratch/QUERY-ANSWER-KINDS.md` lists three further kinds of answer the
+language does not give, and asks for each whether it is folded into this plan
+or gets its own.
+
+## 9. ADR alignment
 
 Read when the plan is elevated. The records known to bear on it: ADR-028 and
-its appendix (where evaluation runs, the promised example), ADR-029 (query text
-is user input reaching a parser; no new parser is added), ADR-017 (tree size
-bounds the enumeration), ADR-038 (the response shape and where it is declared),
-ADR-019 (how the pane renders the answer), ADR-014 (no simulation is re-run by
-the enumeration), ADR-020 (if `QAV-D-1` chooses the engine).
+its appendix, ADR-029 (query text is user input reaching a parser; no new
+parser is added), ADR-017 (tree size bounds the work), ADR-038 (the response
+shape), ADR-040 (the analysis read contract), ADR-019 (the pane), ADR-014 (no
+simulation is re-run), ADR-020 (if `QAV-D-1` chooses the engine).
 
-## 7. Terminology impact
+## 10. Terminology impact
 
-`docs/user/TERMINOLOGY.md` has no entry for the query language, a range
-variable or an answer variable. No entry is made stale. Whether the glossary
-gains entries is decided when the plan is elevated.
+`docs/user/TERMINOLOGY.md` has no entry for a range variable or an answer
+variable. No entry is made stale. Whether the glossary gains entries is decided
+when the plan is elevated.
 
-## 8. File inventory
+## 11. File inventory
 
 Not yet written. The files the sketch touches:
 `modules/common/src/main/scala/com/risquanter/register/http/requests/QueryRequest.scala`,
@@ -215,9 +164,9 @@ query response, per `QAV-D-2`),
 under `modules/app/src/main/scala/app/`, and
 `docs/dev/decision-records/ADR-028-appendix-technical-design.md`.
 
-## 9. Verification plan
+## 12. Verification plan
 
 Not yet written. It will pin: a unary query answers the satisfying node
 identifiers and nothing else; a Boolean query's response is unchanged; a query
 with more answer variables than `QAV-D-3` allows is refused with a typed 422;
-the enumeration runs no simulation on a tree whose results are cached.
+answering runs no simulation on a tree whose results are cached.

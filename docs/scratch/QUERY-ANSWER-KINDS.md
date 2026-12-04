@@ -173,10 +173,11 @@ picking the set of controls is a case of 2.1.
 
 ## 5. Where each gap is planned
 
-One plan exists for this ground:
-`docs/dev/plans/PLAN-QAV-QUERY-ANSWER-VARIABLES.md`. It covers 2.2 only. It
-rests on the engine's statement, in `docs/VagueQuantifiers.md` of the
-`vague-quantifier-logic` repository, that a unary query "returns satisfying
+One pair of plans exists for this ground, and it covers 2.2 only.
+`docs/dev/plans/PLAN-QAV-QUERY-ANSWER-VARIABLES.md` holds the register's side.
+`docs/PLAN-answer-set-enumeration.md` in the `vague-quantifier-logic`
+repository holds the engine's side. The pair rests on the engine's statement,
+in its `docs/VagueQuantifiers.md`, that a unary query "returns satisfying
 tuples", and on the finding that the engine evaluates one tuple and returns no
 set.
 
