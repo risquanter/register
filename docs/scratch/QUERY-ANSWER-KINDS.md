@@ -125,8 +125,15 @@ names "An infix relation atom such as `x < y`". So
 `p95(x, "inherent") - p95(x, m)` may already parse, as an application of a
 function named `-`. What is then missing is in the register: a function of
 that name in the knowledge base's catalog, with its types, and a dispatcher
-entry that computes it. Whether the catalog admits a function named by a
-symbol is not checked.
+entry that computes it.
+
+The engine's name types allow such a function. `lexer/TokenText.scala` says of
+`admitsFunction`: "Whether `name` is a word, a decimal, or one of `+`, `-`,
+`*`, `/`, `^`, `::`." The catalog keys a function by `SymbolName`, which
+requires only a non-empty string (`vql/id/Identifiers.scala`). The same file
+of token texts lists the predicate operators, among them equality, less-than
+and less-or-equal, so two figures may already be comparable with `<`. Neither
+was run against the register's catalog.
 
 **To investigate.**
 

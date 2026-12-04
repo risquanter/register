@@ -3090,6 +3090,12 @@ record is vql-engine's `docs/ADR-026.md`, and the plan is its
   `Map[LiteralText, TypeId]`, and `BoundTerm.ConstRef.name` and
   `DeclarationSite.Constant.name` are `LiteralText`. The dispatcher still
   receives the name as a `String`.
+- `ParseRefusal.TrailingTokens` is `(first, rest, omitted: Int)` and
+  `parser.ParseError.Trailing` is `(first, rest, omitted, position)`. The
+  engine keeps the first leftover token, at most `ParseError.TrailingKept`
+  more, which is 7, and the count of the rest.
+- `LiteralParser[Double]` refuses a numeral beyond the range of `Double`,
+  which read as an infinity.
 
 **What register changes.**
 
@@ -3122,6 +3128,12 @@ record is vql-engine's `docs/ADR-026.md`, and the plan is its
   its first argument. The patterns at `BinderIntegrationSpec.scala:130` and
   `RiskTreeKnowledgeBaseSpec.scala:785,797` read the text as their first
   argument, and read it as the second.
+- `modules/common/.../http/errors/QueryProblem.scala` line 299: the arm
+  `ParseRefusal.TrailingTokens(first, rest)` reads three fields. The engine
+  now cuts at the same 7 that `TrailingTokensKept`, line 268, names, so
+  `trailing`, lines 469–475, maps the three fields across and its own cut has
+  nothing left to cut. `ParseProblemSpec.scala` lines 49–99 and
+  `TargetingPredicateSpec.scala` lines 97 and 103 change with it.
 - Saved queries and targeting predicates that write a number between quotes,
   such as `"5000000"` at a loss position, no longer bind. Check the stored
   data before the bump.
