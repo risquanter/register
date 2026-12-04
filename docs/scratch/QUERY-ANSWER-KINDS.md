@@ -118,8 +118,20 @@ gt_loss(minus(p95(x, "inherent"), p95(x, m)), 1000000)
 `minus` is an invented name. Today a query can compare one figure with a
 constant.
 
+**What exists already.** The engine's term grammar has infix arithmetic. Its
+`docs/PLAN-printer-round-trip.md` §1 quotes the six levels of `TermParser`:
+`::`, `+`, `-`, `*`, `/` and `^`. Its `docs/PLAN-parse-depth-bound.md` §4.2
+names "An infix relation atom such as `x < y`". So
+`p95(x, "inherent") - p95(x, m)` may already parse, as an application of a
+function named `-`. What is then missing is in the register: a function of
+that name in the knowledge base's catalog, with its types, and a dispatcher
+entry that computes it. Whether the catalog admits a function named by a
+symbol is not checked.
+
 **To investigate.**
 
+- Whether the infix forms above parse and bind against the register's
+  catalog, so that no grammar change is needed.
 - Which operations. A difference and a ratio cover "improves by at least" and
   "cuts by half".
 - The types. A difference of two losses is a loss only when it is not
@@ -170,6 +182,15 @@ serves it in two steps: a formula picks the set, and the valuation computes the
 figure. Its last paragraph notes that a function `rosi(x, m)` in the catalog
 would make selecting by return a query. That function is a case of 2.3, and
 picking the set of controls is a case of 2.1.
+
+A fifth limit sits beside these four. A figure's second argument names one
+selection: `inherent`, `residual`, or one mitigation. No term names a chosen
+set of several mitigations, as in "the loss of `x` under `a` and `b`
+together". Three prompt files in the engine's `docs/` folder ask for
+feasibility studies on this ground: `PROMPT-SET-VALUED-ARGUMENT-TERM.md`,
+`PROMPT-SORT-POLYMORPHIC-IDENTITY-AND-LIST-SELECTION.md` and
+`PROMPT-EFFECTFUL-EVALUATION-DISPATCH.md`. Each was written at engine version
+0.17.0. Whether any was carried out is not established here.
 
 ## 5. Where each gap is planned
 
