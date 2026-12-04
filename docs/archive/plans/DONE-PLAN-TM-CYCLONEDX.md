@@ -763,7 +763,7 @@ None.
 
 ## 9. File inventory
 
-The inventory document is `docs/dev/plans/PLAN-TM-CYCLONEDX-INVENTORY.md`. It
+The inventory document is `docs/archive/plans/DONE-PLAN-TM-CYCLONEDX-INVENTORY.md`. It
 lists more files than this reduced plan writes. The files this plan writes are
 the three of §3.2 and the schema copy, which it already lists, and
 `docs/dev/threat-models/tools/TmCheck.scala`, which is proposed in
