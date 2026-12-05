@@ -810,9 +810,9 @@ Under each node a mitigation is scoped at, the card adds one row per mitigation,
 
 ### Put curves on the chart
 
-A box in a node's row draws that node's curve under the column's selection. Check `Enterprise` and `Cyber` under **Inherent**.
+A box in a node's row draws that node's curve under the column's selection. Click the cells of `Enterprise` and `Cyber` under **Inherent**. Each cell then shows a short line in its curve's colour, with the column's marker. A cell with no curve shows an empty outline.
 
-A node keeps one colour in every column. The column is told by the marker shape on the curve, which the column's title shows: a circle for **Inherent**, an upward triangle for **Residual**. In the legend, a curve outside the **Inherent** column has the column's name after the node's, as in `Enterprise (Residual)`.
+A curve is one node under one column, and each curve has its own colour. A node drawn in two columns has two curves in two shades. The column is also told by the marker shape on the curve, which the column's title shows: a circle for **Inherent**, an upward triangle for **Residual**. In the legend, a curve outside the **Inherent** column has the column's name after the node's, as in `Enterprise (Residual)`.
 
 A card draws curves for at most 13 nodes. A node checked in several columns counts once.
 
@@ -820,7 +820,7 @@ A card draws curves for at most 13 nodes. A node checked in several columns coun
 
 ### Compare selections side by side
 
-Check `Enterprise` under **Residual**. A second `Enterprise` curve appears in the same colour, with triangle markers. It lies below the inherent curve. A lower curve means a smaller chance of each loss.
+Check `Enterprise` under **Residual**. A second `Enterprise` curve appears in another shade, with triangle markers. It lies below the inherent curve. A lower curve means a smaller chance of each loss.
 
 Now ask what one mitigation is worth by itself. Click `+` to add column `A`. In the **Mitigations** section, check `MFA and awareness training` under `A`. Nothing is drawn yet, because a mitigation's box changes the column's selection and draws nothing. Check `Enterprise` under `A`. A third `Enterprise` curve appears, with square markers, between the other two.
 
@@ -829,6 +829,14 @@ Add column `B`, check `Cyber insurance` under it in the **Mitigations** section,
 Click a column's title to hide its curves, and click it again to show them. The `×` beside a title removes a column of your own, with its checked boxes.
 
 **Check:** the three `Enterprise` curves are in the order inherent, `A`, residual from the top. Step 8 printed the same comparison as numbers.
+
+### Pick a curve's colour and read its figures
+
+Move the pointer over the `Enterprise` cell under `A`. A swatch appears in the cell. Click it and pick a colour. The `Enterprise (A)` curve and its cell take that colour, and the other two `Enterprise` curves keep theirs. A picked colour belongs to that one curve, and removing column `A` forgets it.
+
+The chart writes a curve's figures only while the pointer is over that curve, or over its cell: the percentile labels, the average annual loss and the chance of no loss. The pointer over a node's name emphasises every curve of that node. The **Labels** box in the chart's control panel turns this text off and on.
+
+**Check:** with the pointer over the `Enterprise (A)` curve, the chart shows that curve's figures and no other curve's.
 
 ### Apply a mitigation at one node only
 
