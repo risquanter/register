@@ -37,7 +37,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = Set(leaf1, leaf2),
         activeRoot         = Some(root),
         compareTreeNodeIds = Set(leaf2, leaf3, root),
-        compareRoot        = Some(croot)
+        compareRoot        = Some(croot),
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(rootToSelect.isEmpty, seeds == List(leaf2))
     },
@@ -47,7 +48,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = Set.empty,
         activeRoot         = Some(root),
         compareTreeNodeIds = Set(root, leaf2),
-        compareRoot        = Some(croot)
+        compareRoot        = Some(croot),
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(rootToSelect.contains(root), seeds == List(root))
     },
@@ -57,7 +59,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = Set.empty,
         activeRoot         = Some(root),
         compareTreeNodeIds = Set(leaf2, leaf3),
-        compareRoot        = None
+        compareRoot        = None,
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(rootToSelect.contains(root), seeds.isEmpty)
     },
@@ -67,7 +70,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = Set.empty,
         activeRoot         = Some(root),
         compareTreeNodeIds = Set(leaf2, leaf3, croot),
-        compareRoot        = Some(croot)
+        compareRoot        = Some(croot),
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(rootToSelect.contains(root), seeds == List(croot))
     },
@@ -77,7 +81,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = Set(leaf1),
         activeRoot         = Some(root),
         compareTreeNodeIds = Set(leaf2, leaf3, croot),
-        compareRoot        = Some(croot)
+        compareRoot        = Some(croot),
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(rootToSelect.isEmpty, seeds.isEmpty)
     },
@@ -87,7 +92,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = Set(root),
         activeRoot         = Some(root),
         compareTreeNodeIds = Set(leaf2, croot),
-        compareRoot        = Some(croot)
+        compareRoot        = Some(croot),
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(rootToSelect.isEmpty, seeds == List(croot))
     },
@@ -97,7 +103,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = Set(root, leaf2),
         activeRoot         = Some(root),
         compareTreeNodeIds = Set(root, leaf2),
-        compareRoot        = Some(croot)
+        compareRoot        = Some(croot),
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(rootToSelect.isEmpty, seeds == List(leaf2, root))
     },
@@ -107,7 +114,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = Set.empty,
         activeRoot         = None,
         compareTreeNodeIds = Set(leaf1, leaf2),
-        compareRoot        = None
+        compareRoot        = None,
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(rootToSelect.isEmpty, seeds.isEmpty)
     },
@@ -118,7 +126,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = many,
         activeRoot         = Some(root),
         compareTreeNodeIds = many,
-        compareRoot        = None
+        compareRoot        = None,
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(
         rootToSelect.isEmpty,
@@ -135,7 +144,8 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
         baseline           = baseline.checkedNodes,
         activeRoot         = Some(root),
         compareTreeNodeIds = Set(leaf1, leaf2, leaf3, root),
-        compareRoot        = Some(croot)
+        compareRoot        = Some(croot),
+        cap                = LECChartState.MaxCheckedNodes
       )
       assertTrue(baseline.checkedByRun == Set(leaf1), rootToSelect.isEmpty, seeds == List(leaf1, leaf2))
     },

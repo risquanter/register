@@ -52,7 +52,7 @@ object TreeViewStateSpec extends ZIOSpecDefault:
     val sent    = Var(List.empty[Sent])
     val state   = new TreeViewState(
       keySignal          = keyVar.signal,
-      treeListState      = new TreeListState(keyVar.signal, Val(LoadState.Idle)),
+      treeListState      = new TreeListState(keyVar.signal, Val(LoadState.Idle), () => None),
       activeBranchSignal = branch.signal,
       atSignal           = at.signal,
       treeChoices        = choices.events,

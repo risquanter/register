@@ -34,7 +34,7 @@ import com.risquanter.register.http.responses.{ScenarioSummaryResponse, TreeSumm
 final class TreeListState(
   keySignal: StrictSignal[Option[WorkspaceKeySecret]],
   scenarios: StrictSignal[LoadState[List[ScenarioSummaryResponse]]],
-  userIdAccessor: () => Option[UserId.Authenticated] = () => None
+  userIdAccessor: () => Option[UserId.Authenticated]
 ) extends WorkspaceLifecycleEndpoints:
 
   private val byBranchVar: Var[Map[BranchChoice, LoadState[List[TreeSummaryResponse]]]] =

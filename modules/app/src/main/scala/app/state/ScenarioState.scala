@@ -36,7 +36,7 @@ import com.risquanter.register.http.responses.{ScenarioResponse, ScenarioSummary
 final class ScenarioState(
   keySignal: StrictSignal[Option[WorkspaceKeySecret]],
   listState: ScenarioListState,
-  userIdAccessor: () => Option[UserId.Authenticated] = () => None
+  userIdAccessor: () => Option[UserId.Authenticated]
 ) extends ScenarioEndpoints:
 
   /** This view's branch context — one internal spelling, no bare Option. */
@@ -56,20 +56,26 @@ final class ScenarioState(
   def switchTo(choice: BranchChoice): Unit =
     activeBranch.set(choice)
 
+  /** Each emission says which scenarios no longer exist. This view falls back
+    * to main when its own branch is one of them. The active branch is sampled
+    * with the emission, so no observer reads it outside the graph. */
+  private val scenariosGone = new EventBus[ScenarioName.ScenarioName => Boolean]
+
+  scenariosGone.events.withCurrentValueOf(activeBranch.signal).foreach {
+    case (gone, BranchChoice.Scenario(current)) if gone(current) => activeBranch.set(BranchChoice.Main)
+    case _                                                       => ()
+  }(using unsafeWindowOwner)
+
   // Falls back to main if this view's active branch disappears from the
   // shared list — whether deleted through this view or any other. Reacts
   // only to `listState.scenarios`, the external signal that actually
   // invalidates the value, never to `activeBranch`'s own changes — so this
-  // can't race a caller's own `switchTo` (ADR-019 Pattern 6 and the
-  // "Self-Correcting Reactive Var" code smell it documents). `Loaded` only:
+  // can't race a caller's own `switchTo` (ADR-019 Pattern 6). `Loaded` only:
   // Idle/Loading/Failed aren't confirmation the branch is actually gone.
   listState.scenarios.changes.foreach {
     case LoadState.Loaded(list) =>
       val names = list.map(_.name).toSet
-      activeBranch.now() match
-        case BranchChoice.Scenario(current) if !names.contains(current) =>
-          activeBranch.set(BranchChoice.Main)
-        case _ => ()
+      scenariosGone.emit(name => !names.contains(name))
     case _ => ()
   }(using unsafeWindowOwner)
 
@@ -83,6 +89,7 @@ final class ScenarioState(
     forkOf: Option[ScenarioName.ScenarioName],
     submitState: Var[SubmitState[ScenarioResponse]]
   ): Unit =
+    // The key as it is at the user's submit, which is the workspace they acted in.
     keySignal.now() match
       case None =>
         submitState.set(SubmitState.Failed(LocalProblem.NoActiveWorkspace))
@@ -121,6 +128,7 @@ final class ScenarioState(
     * scenario's row in the menu renders.
     */
   def delete(name: ScenarioName.ScenarioName): Unit =
+    // The key as it is at the user's click, which is the workspace they acted in.
     keySignal.now() match
       case None => ()
       case Some(key) =>
@@ -131,9 +139,7 @@ final class ScenarioState(
               case Some(s) =>
                 deleteScenarioEndpoint((userIdAccessor(), key, name, s.head))
                   .tap(_ => ZIO.succeed {
-                    activeBranch.now() match
-                      case BranchChoice.Scenario(`name`) => activeBranch.set(BranchChoice.Main)
-                      case _                             => ()
+                    scenariosGone.emit(_ == name)
                     listState.refresh()
                   })
               // Already gone, deleted elsewhere: refresh so the stale row goes too.

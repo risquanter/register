@@ -16,7 +16,7 @@ import com.risquanter.register.http.responses.{ChangedNodesResponse, ChangedNode
   */
 final class ChangedNodesState(
   keySignal: StrictSignal[Option[WorkspaceKeySecret]],
-  userIdAccessor: () => Option[UserId.Authenticated] = () => None
+  userIdAccessor: () => Option[UserId.Authenticated]
 ) extends WorkspaceTreeEndpoints:
 
   // Not written directly by `loadDiff`/`reset`: driven from the EventBus-fed

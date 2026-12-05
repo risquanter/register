@@ -11,6 +11,7 @@ import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState,
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, ScenarioName}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
+import com.risquanter.register.http.endpoints.WorkspaceTreeEndpoints
 
 /** Analyze view — tree inspection, query pane, and LEC chart (ADR-028).
   *
@@ -329,8 +330,12 @@ object AnalyzeView:
             child <-- compareState.baselineAt.signal.map(_.isEmpty).distinct.map { atHead =>
               TreeDetailView(
                 treeViewState, queryState.satisfyingNodeIds, hoverBridge,
+                // The baseline is what every comparand is diffed against, so
+                // it marks no node as changed.
+                changedNodeIds = Signal.fromValue(Set.empty),
                 // Rewinding the baseline does NOT lock the grid — the pin is
                 // a read dimension; a checked box still draws through history.
+                selectionLocked = Val(false),
                 pinnedAt = compareState.baselineAt.signal
                   .combineWith(baselineHistoryState.commits)
                   .map { (at, commits) => at.flatMap(h => commits.find(_.commitHash == h)) },
@@ -509,7 +514,7 @@ object AnalyzeView:
           .combineWith(slot.state.placeSignal)
           .changes.debounce(LECChartState.FetchDebounceMillis) --> { (activeTid, place) =>
             comparandHistory(activeTid, place) match
-              case Some((treeId, branch)) => slot.historyState.loadHistory(treeId, branch)
+              case Some((treeId, branch)) => slot.historyState.loadHistory(treeId, branch, WorkspaceTreeEndpoints.DefaultHistoryLimit)
               case None                   => slot.historyState.reset()
           }
       },
@@ -517,7 +522,7 @@ object AnalyzeView:
       treeViewState.selectedTreeId.signal
         .combineWith(scenarioState.activeBranch.signal)
         .changes.debounce(LECChartState.FetchDebounceMillis) --> {
-          case (Some(tid), branch) => baselineHistoryState.loadHistory(tid, branch)
+          case (Some(tid), branch) => baselineHistoryState.loadHistory(tid, branch, WorkspaceTreeEndpoints.DefaultHistoryLimit)
           case _                   => baselineHistoryState.reset()
         },
       // Per slot: reset the slot's target when the scenario it names is
@@ -898,7 +903,7 @@ object AnalyzeView:
         slotFailure(
           baselineHistoryState.history.signal,
           treeViewState.selectedTreeId.signal.combineWith(scenarioState.activeBranch.signal).map { (tid, branch) =>
-            tid.map(t => () => baselineHistoryState.loadHistory(t, branch))
+            tid.map(t => () => baselineHistoryState.loadHistory(t, branch, WorkspaceTreeEndpoints.DefaultHistoryLimit))
           }
         )
       ),
@@ -949,7 +954,8 @@ object AnalyzeView:
         slotFailure(
           slot.historyState.history.signal,
           activeTreeId.combineWith(slot.state.placeSignal).map { (tid, place) =>
-            comparandHistory(tid, place).map((treeId, branch) => () => slot.historyState.loadHistory(treeId, branch))
+            comparandHistory(tid, place).map((treeId, branch) =>
+              () => slot.historyState.loadHistory(treeId, branch, WorkspaceTreeEndpoints.DefaultHistoryLimit))
           }
         ),
         // The changed-node markers of this slot's tree come from the diff.
@@ -1086,7 +1092,7 @@ object AnalyzeView:
     activeRoot: Option[NodeId],
     compareTreeNodeIds: Set[NodeId],
     compareRoot: Option[NodeId],
-    cap: Int = LECChartState.MaxCheckedNodes
+    cap: Int
   ): (Option[NodeId], List[NodeId]) =
     NonEmptyChunk.fromIterableOption(baseline -- activeRoot) match
       case Some(_) => (None, baseline.toList.filter(compareTreeNodeIds.contains).sortBy(_.value).take(cap))
@@ -1159,7 +1165,8 @@ object AnalyzeView:
       case (CompareTarget.Target(_), CardSeed.FromBaseline, false, LoadState.Loaded(activeTree)) =>
         slot.state.pendingSeed.set(CardSeed.NotOwed)
         val (rootToSelect, seeds) =
-          computeSeed(in.baselineGrid.checkedNodes, Some(activeTree.rootId), compareIds, Some(compareTree.rootId))
+          computeSeed(in.baselineGrid.checkedNodes, Some(activeTree.rootId), compareIds, Some(compareTree.rootId),
+            LECChartState.MaxCheckedNodes)
         rootToSelect.foreach(root => treeViewState.chartState.checkAll(GridColumn.Inherent, List(root), in.baselineGrid))
         slotChart.checkAll(GridColumn.Inherent, seeds, in.slotGrid)
       // The tab's tree is not loaded: the card stays owed, and that load seeds it.

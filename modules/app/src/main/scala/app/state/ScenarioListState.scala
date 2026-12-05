@@ -27,7 +27,7 @@ import com.risquanter.register.http.responses.ScenarioSummaryResponse
   */
 final class ScenarioListState(
   keySignal: StrictSignal[Option[WorkspaceKeySecret]],
-  userIdAccessor: () => Option[UserId.Authenticated] = () => None
+  userIdAccessor: () => Option[UserId.Authenticated]
 ) extends ScenarioEndpoints:
 
   private val scenariosVar: Var[LoadState[List[ScenarioSummaryResponse]]] = Var(LoadState.Idle)

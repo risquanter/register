@@ -149,11 +149,11 @@ object TreeDetailView:
 
   def apply(
     state: TreeViewState,
-    queryMatchedNodes: Signal[Set[NodeId]] = Signal.fromValue(Set.empty),
-    hoverBridge: ChartHoverBridge = new ChartHoverBridge(),
-    changedNodeIds: Signal[Set[NodeId]] = Signal.fromValue(Set.empty),
-    selectionLocked: Signal[Boolean] = Val(false),
-    pinnedAt: Signal[Option[TreeHistoryEntry]] = Val(None),
+    queryMatchedNodes: Signal[Set[NodeId]],
+    hoverBridge: ChartHoverBridge,
+    changedNodeIds: Signal[Set[NodeId]],
+    selectionLocked: Signal[Boolean],
+    pinnedAt: Signal[Option[TreeHistoryEntry]],
     structure: Signal[LoadState[TreeStructureResponse]],
     staleAction: MitigationPanel.StaleBadgeAction
   ): HtmlElement =

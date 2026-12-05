@@ -107,3 +107,6 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/test/scala/app/chart/VegaSpecSharedSpec.scala
 - modules/app/src/test/scala/app/chart/LecChartParamsSpec.scala
 - modules/app/src/test/scala/app/state/ChartHoverBridgeSpec.scala
+- modules/app/src/main/scala/app/state/ScenarioState.scala
+- modules/app/src/main/scala/app/state/ScenarioMergeState.scala
+- modules/app/src/main/scala/app/state/DistributionChartState.scala

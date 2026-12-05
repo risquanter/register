@@ -17,7 +17,7 @@ import com.risquanter.register.http.responses.{TreeHistoryResponse, TreeHistoryE
   */
 final class TreeHistoryState(
   keySignal: StrictSignal[Option[WorkspaceKeySecret]],
-  userIdAccessor: () => Option[UserId.Authenticated] = () => None
+  userIdAccessor: () => Option[UserId.Authenticated]
 ) extends WorkspaceTreeEndpoints:
 
   // Not written directly by `loadHistory`/`reset`: driven from the EventBus-fed
@@ -42,7 +42,7 @@ final class TreeHistoryState(
   }(using unsafeWindowOwner)
 
   /** Fetch `treeId`'s commit history on `branch` (oldest-first, most recent `n`). */
-  def loadHistory(treeId: TreeId, branch: BranchChoice, n: PositiveInt = WorkspaceTreeEndpoints.DefaultHistoryLimit): Unit =
+  def loadHistory(treeId: TreeId, branch: BranchChoice, n: PositiveInt): Unit =
     historyAsks.emit(Some(key => () =>
       getTreeHistoryEndpoint((userIdAccessor(), key, treeId, branch, n)).toOutcomeEventStream
     ))

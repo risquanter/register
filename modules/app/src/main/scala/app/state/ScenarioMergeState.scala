@@ -1,7 +1,7 @@
 package app.state
 
 import zio.ZIO
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 
 import app.core.ViewFailure
 import app.core.ZJS.*
@@ -32,7 +32,7 @@ enum MergeSubmitState:
   */
 final class ScenarioMergeState(
   keySignal: StrictSignal[Option[WorkspaceKeySecret]],
-  userIdAccessor: () => Option[UserId.Authenticated] = () => None
+  userIdAccessor: () => Option[UserId.Authenticated]
 ) extends ScenarioEndpoints:
 
   /** The scenario the modal is open for; `None` = modal closed. */
@@ -54,6 +54,7 @@ final class ScenarioMergeState(
 
   /** (Re-)fetch the conflict preview for the open target. */
   def refreshPreview(): Unit =
+    // The target and key as they are at the user's open or refresh click.
     (target.now(), keySignal.now()) match
       case (Some(name), Some(key)) =>
         previewScenarioMergeEndpoint((userIdAccessor(), key, name)).loadInto(preview)
@@ -63,6 +64,7 @@ final class ScenarioMergeState(
     * owning view closes the modal and switches its context to main there.
     */
   def merge(onMerged: () => Unit): Unit =
+    // The target and key as they are at the user's Merge click.
     (target.now(), keySignal.now()) match
       case (Some(name), Some(key)) =>
         submit.set(MergeSubmitState.Submitting)

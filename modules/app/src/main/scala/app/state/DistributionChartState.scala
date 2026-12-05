@@ -34,11 +34,11 @@ enum DistributionViewMode:
 final class DistributionChartState(
   val draftSignal:    StrictSignal[Option[DistributionShape]],
   val keySignal:      StrictSignal[Option[WorkspaceKeySecret]],
-  val userIdAccessor: () => Option[UserId.Authenticated] = () => None
+  val userIdAccessor: () => Option[UserId.Authenticated]
 ) extends DistributionPreviewEndpoints:
 
-  /** Whether the live preview is enabled. Defaults to false; auto-reset to false
-    * when the workspace key becomes None (wired in [[app.views.DesignView]]).
+  /** Whether the live preview is enabled. Starts enabled, and the leaf form's
+    * checkbox toggles it.
     */
   val previewEnabledVar: Var[Boolean] = Var(true)
 
