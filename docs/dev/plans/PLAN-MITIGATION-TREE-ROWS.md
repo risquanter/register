@@ -2542,9 +2542,11 @@ shape.
 - **MTR-D-26 — a colour belongs to a curve.** A curve is one node under one
   column. Each curve has its own colour and its own colour picker. This
   replaces "Colour stays the node's" in Part B and rule 6 of Part C.
-- **MTR-D-27 — a node row's cell is a line sample.** While its curve is drawn,
-  the cell shows a short line with the column's marker, in the curve's colour.
-  Otherwise it shows an empty outline with the marker faint. A click draws or
+- **MTR-D-27 — a node row's cell is a line sample.** While its box is
+  checked, the cell shows a short line with the column's marker, in the
+  curve's colour. It does so also while its column is hidden, so the cell
+  shows which curves return when the column is shown again (ruled
+  2026-12-05). Otherwise it shows an empty outline with the marker faint. A click draws or
   removes the curve. The control is written so that a native checkbox with a
   marker beside it can replace it: it is one file, one stylesheet block and one
   method of the view. The section "How the cell's control is swapped" names
@@ -2579,7 +2581,7 @@ shape.
 3. **A picked colour is held for one curve.** It wins over the automatic
    colour, in a card's own chart and in the Overlay chart. Removing a column
    forgets the colours picked for its curves.
-4. **The picker opens from the cell.** A cell whose curve is drawn shows a
+4. **The picker opens from the cell.** A cell whose box is checked shows a
    swatch while the pointer is over the cell. A click on the swatch opens the
    picker for that curve.
 5. **Hover names curves.** The pointer over a drawn cell emphasises that
