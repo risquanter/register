@@ -20,12 +20,12 @@ object DistributionSpecBuilder:
 
   /** The colour of the fitted curve, and the opacity of the density area under
     * it. Chosen by this project. */
-  private val CurveColor: String    = "#4a8a8e"
+  private val CurveColor: HexColor  = PaletteData.hex("#4a8a8e")
   private val AreaOpacity: Double   = 0.7
 
   /** A CDF anchor dot's colour and its area in square pixels. Chosen by this
     * project. */
-  private val AnchorDotColor: String = "#e6a35a"
+  private val AnchorDotColor: HexColor = PaletteData.hex("#e6a35a")
   private val AnchorDotSize: Int     = 60
 
   /** The anchor labels' size in pixels, and their vertical offset from the
@@ -34,18 +34,34 @@ object DistributionSpecBuilder:
   private val AnchorFontSize: Int = 11
   private val AnchorTextDy: Int   = -6
 
+  /** The Vega text baseline of an anchor label, so the label sits above its
+    * offset point. */
+  private val AnchorBaseline: String = "alphabetic"
+
+  /** The labels of a lognormal's two bounds, which the fit reads as the 5th
+    * and the 95th percentile. */
+  private val LowerBoundLabel: String = "P05"
+  private val UpperBoundLabel: String = "P95"
+
   /** The size in pixels of the text shown in place of a chart. Chosen by this
     * project. */
   private val EmptyMessageFontSize: Int = 14
 
   private val EmptyMessage: String = "Enter distribution parameters to see a preview"
 
+  /** The height in pixels of a preview given no height. Chosen by this
+    * project. */
+  private val DefaultHeight: Int = 300
+
+  /** The title of the density view's value axis. */
+  private val DensityAxisTitle: String = "Density"
+
   def build(
     response: DistributionPreviewResponse,
     viewMode: DistributionViewMode,
     draft:    Option[DistributionShape],
-    width:    Int = 950,
-    height:   Int = 300
+    width:    Int = VegaSpecShared.DefaultChartWidth,
+    height:   Int = DefaultHeight
   ): js.Dynamic =
     if response.points.isEmpty then emptySpec(width, height)
     else viewMode match
@@ -65,15 +81,15 @@ object DistributionSpecBuilder:
     val mainLayer = js.Dynamic.literal(
       "mark" -> js.Dynamic.literal(
         "type"    -> "area",
-        "color"   -> CurveColor,
+        "color"   -> (CurveColor.value: String),
         "opacity" -> AreaOpacity
       ),
       "encoding" -> js.Dynamic.literal(
-        "x" -> xEncoding("Loss"),
+        "x" -> xEncoding(VegaSpecShared.LossAxisTitle),
         "y" -> js.Dynamic.literal(
           "field" -> "pdf",
           "type"  -> "quantitative",
-          "title" -> "Density"
+          "title" -> DensityAxisTitle
         )
       )
     )
@@ -85,7 +101,7 @@ object DistributionSpecBuilder:
     for i <- 0 until annotationLayers.length do allLayers.push(annotationLayers(i))
 
     js.Dynamic.literal(
-      "$schema"    -> "https://vega.github.io/schema/vega-lite/v6.json",
+      "$schema"    -> VegaSpecShared.SchemaUrl,
       "width"      -> width,
       "height"     -> height,
       "background" -> "transparent",
@@ -107,15 +123,15 @@ object DistributionSpecBuilder:
       "mark" -> js.Dynamic.literal(
         "type"        -> "line",
         "interpolate" -> "monotone",
-        "color"       -> CurveColor
+        "color"       -> (CurveColor.value: String)
       ),
       "encoding" -> js.Dynamic.literal(
-        "x" -> xEncoding("Loss"),
+        "x" -> xEncoding(VegaSpecShared.LossAxisTitle),
         "y" -> js.Dynamic.literal(
           "field"  -> "cdf",
           "type"   -> "quantitative",
-          "title"  -> "Probability",
-          "axis"   -> js.Dynamic.literal("format" -> ".1~%"),
+          "title"  -> VegaSpecShared.ProbabilityAxisTitle,
+          "axis"   -> js.Dynamic.literal("format" -> VegaSpecShared.ProbabilityAxisFormat),
           "scale"  -> js.Dynamic.literal("domain" -> js.Array(0.0, 1.0))
         )
       )
@@ -128,7 +144,7 @@ object DistributionSpecBuilder:
     for i <- 0 until annotationLayers.length do allLayers.push(annotationLayers(i))
 
     js.Dynamic.literal(
-      "$schema"    -> "https://vega.github.io/schema/vega-lite/v6.json",
+      "$schema"    -> VegaSpecShared.SchemaUrl,
       "width"      -> width,
       "height"     -> height,
       "background" -> "transparent",
@@ -182,11 +198,11 @@ object DistributionSpecBuilder:
 
       // Lognormal: rules at the two bounds — same in both views
       case DistributionShape.Lognormal(bounds) =>
-        rules += anchorRule((bounds.min: Long).toDouble, "P05")
-        rules += anchorRule((bounds.max: Long).toDouble, "P95")
+        rules += anchorRule((bounds.min: Long).toDouble, LowerBoundLabel)
+        rules += anchorRule((bounds.max: Long).toDouble, UpperBoundLabel)
     }
     VegaSpecShared
-      .verticalRuleLayers(rules.result(), fontSize = AnchorFontSize, textDx = 4, textDy = AnchorTextDy, baseline = "alphabetic", hover = None)
+      .verticalRuleLayers(rules.result(), fontSize = AnchorFontSize, textDy = AnchorTextDy, baseline = AnchorBaseline, hover = None)
       .foreach(layers.push(_))
     layers
 
@@ -211,7 +227,7 @@ object DistributionSpecBuilder:
       "mark"     -> js.Dynamic.literal(
         "type"   -> "point",
         "filled" -> true,
-        "color"  -> AnchorDotColor,
+        "color"  -> (AnchorDotColor.value: String),
         "size"   -> AnchorDotSize
       ),
       "encoding" -> js.Dynamic.literal(

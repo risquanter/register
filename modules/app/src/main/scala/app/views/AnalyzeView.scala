@@ -68,6 +68,32 @@ object AnalyzeView:
   /** The hover text of a control with nothing to say. */
   private val NoTooltip: String = ""
 
+  /** The view's headings, labels and button texts. */
+  private val LoadTreesTitle: String      = "Load Trees"
+  private val CompareTreeLabel: String    = "+ Compare tree"
+  private val QueryTitle: String          = "Query"
+  private val QueryFieldLabel: String     = "Query Expression"
+  private val QueryPlaceholder: String    = "Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, \"inherent\"), 5000000))"
+  private val InstantValidateLabel: String = " Instant validation"
+  private val EvaluatingLabel: String     = "Evaluating…"
+  private val RunLabel: String            = "Run"
+  private val CopyGlyph: String           = "⧉"
+  private val RemoveGlyph: String         = "−"
+  private val SameTreeOption: String      = "same tree as active"
+  private val NoBranchOption: String      = "— compare against —"
+
+  /** The `<select>` value meaning nothing is chosen, a contract with the
+    * pickers' own empty option. */
+  private val NothingChosen: String = ""
+
+  /** The Overlay chart's series-id suffix and legend mark of the baseline, and
+    * the series-id suffix of the comparison card in pool slot `poolIdx`. */
+  private val BaselineSlotLabel: String  = "active"
+  private val BaselineLegendMark: String = " (active)"
+  /** The legend text of a side whose branch is not chosen. */
+  private val NoBranchName: String       = ""
+  private def comparandSlotLabel(poolIdx: Int): String = s"s${poolIdx + 1}"
+
   /** The CSS `display` of the baseline's branch picker with its hover box,
     * shown and hidden. */
   private val ShownPicker: String  = "flex"
@@ -123,8 +149,8 @@ object AnalyzeView:
     // Hover bridges — one per chart surface. The active branch's chart and
     // tree card share `hoverBridge`; each slot's card and its side-by-side
     // panel share that slot's own bridge, so hovering a row highlights only
-    // its own card, and in side-by-side each panel's chart↔tree hover works
-    // with plain node-id curve ids.
+    // its own card, and in side-by-side each panel's chart↔card hover works
+    // with the curves' own series ids.
     val hoverBridge = new ChartHoverBridge()
     val slotHoverBridges = compareSlots.map(_ => new ChartHoverBridge())
 
@@ -211,8 +237,8 @@ object AnalyzeView:
                 if baselineHidden then LoadState.Idle else singleSpec
               case (CompareLayout.Overlay, false) =>
                 val baselineSide =
-                  Option.unless(baselineHidden)(CompareColorAssigner.OverlaySide(curvesOf(thisCurves), thisVisible, thisPalette, "active",
-                    thisOrigin.getOrElse(BranchBar.branchDisplayName(activeBranch)) + " (active)",
+                  Option.unless(baselineHidden)(CompareColorAssigner.OverlaySide(curvesOf(thisCurves), thisVisible, thisPalette, BaselineSlotLabel,
+                    thisOrigin.getOrElse(BranchBar.branchDisplayName(activeBranch)) + BaselineLegendMark,
                     thisExplicitColors))
                 val comparandSides = visibleComparands.map(pi => (pi, slotInputs(pi)))
                 val curvesToCheck =
@@ -221,8 +247,8 @@ object AnalyzeView:
                   case Some(failure) => LoadState.Failed(failure)
                   case None =>
                     val sides = baselineSide.toVector ++ comparandSides.map { (pi, input) =>
-                      val branchName = input.target.toCoordinate.map(c => BranchBar.branchDisplayName(c.branch)).getOrElse("")
-                      CompareColorAssigner.OverlaySide(curvesOf(input.curves), input.visible, input.palette, s"s${pi + 1}",
+                      val branchName = input.target.toCoordinate.map(c => BranchBar.branchDisplayName(c.branch)).getOrElse(NoBranchName)
+                      CompareColorAssigner.OverlaySide(curvesOf(input.curves), input.visible, input.palette, comparandSlotLabel(pi),
                         input.origin.getOrElse(branchName), input.explicitColors)
                     }
                     val paired = CompareColorAssigner.pairForOverlay(sides)
@@ -245,7 +271,7 @@ object AnalyzeView:
 
     /** Side-by-side panel specs — the active branch's panel plus one per
       * slot (Idle for a slot that isn't engaged), each branch's own curves
-      * in its own normal single-branch node colours, every panel pinned to
+      * in its own normal single-branch curve colours, every panel pinned to
       * the shared extents of all engaged panels' visible curves (per-panel
       * autoscaling would silently defeat the comparison). Emitted together
       * so every panel always shares one `PinnedAxes` computation. */
@@ -302,7 +328,7 @@ object AnalyzeView:
       cls := "saved-tree-panel",
       div(
         cls := "load-trees-header",
-        h3(cls := "load-trees-title", "Load Trees"),
+        h3(cls := "load-trees-title", LoadTreesTitle),
         renderSlidingToggle(compareState.cardLayout.signal, CardLayout.values.toSeq, _.label, compareState.cardLayout.set)
       ),
       div(
@@ -393,7 +419,7 @@ object AnalyzeView:
           button(
             cls := "compare-add-btn",
             tpe := "button",
-            "+ Compare tree",
+            CompareTreeLabel,
             onClick --> (_ => compareState.addRow())
           ),
           addTreeBlockedBy(compareState)
@@ -626,14 +652,14 @@ object AnalyzeView:
         cls := "analyze-query-panel",
         div(
           cls := "analyze-query-header",
-          h3("Query")
+          h3(QueryTitle)
         ),
         div(
           cls := "form-field",
-          label(cls := "form-label", "Query Expression"),
+          label(cls := "form-label", QueryFieldLabel),
           textArea(
             cls := "form-input form-textarea query-textarea",
-            placeholder := "Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, \"inherent\"), 5000000))",
+            placeholder := QueryPlaceholder,
             rows := 3,
             controlled(
               value <-- queryState.queryInput.signal,
@@ -664,7 +690,7 @@ object AnalyzeView:
                 onInput.mapToChecked --> queryState.instantValidate
               )
             ),
-            span(" Instant validation")
+            span(InstantValidateLabel)
           )
         ),
         // Inline parse error (client-side validation)
@@ -682,8 +708,8 @@ object AnalyzeView:
             button(
               cls := "btn btn-primary query-run-btn",
               child <-- queryState.isExecuting.map {
-                case true  => span("Evaluating…")
-                case false => span("Run")
+                case true  => span(EvaluatingLabel)
+                case false => span(RunLabel)
               },
               onClick --> (_ => queryState.executeQuery())
             ),
@@ -803,7 +829,7 @@ object AnalyzeView:
         cls := "slot-card-copy",
         tpe := "button",
         title := CopyTooltip,
-        "⧉",
+        CopyGlyph,
         onClick --> (_ => snapshot().foreach(compareState.copyToNextFree))
       ),
       addTreeBlockedBy(compareState)
@@ -980,7 +1006,7 @@ object AnalyzeView:
           cls := "slot-card-remove",
           tpe := "button",
           title := RemoveTooltip,
-          "−",
+          RemoveGlyph,
           onClick --> (_ => compareState.removeRow(poolIdx))
         )
       )
@@ -1192,7 +1218,7 @@ object AnalyzeView:
       def onBranch(branch: BranchChoice): CompareTarget =
         CompareTarget.Target(SlotCoordinate(branch, existingOverride, None))
       raw match
-        case ""                     => CompareTarget.NotChosen
+        case NothingChosen          => CompareTarget.NotChosen
         case BranchBar.mainSentinel => onBranch(BranchChoice.Main)
         case name =>
           ScenarioName.fromString(name).toOption
@@ -1208,8 +1234,8 @@ object AnalyzeView:
       slot.state.target.now() match
         case CompareTarget.Target(coord) =>
           val over = raw match
-            case "" => None
-            case id => TreeId.fromString(id).toOption
+            case NothingChosen => None
+            case id            => TreeId.fromString(id).toOption
           slot.treeViewState.chartState.clearGrid()
           slot.state.target.set(CompareTarget.Target(coord.copy(treeOverride = over)))
         case CompareTarget.NotChosen => ()
@@ -1227,7 +1253,10 @@ object AnalyzeView:
 
     // A tree can only be chosen once a branch is.
     val treeDisabled: Signal[Boolean] =
-      slot.state.target.signal.map(_ == CompareTarget.NotChosen)
+      slot.state.target.signal.map {
+        case CompareTarget.NotChosen => true
+        case CompareTarget.Target(_) => false
+      }
 
     div(
       cls := "slot-select-pair",
@@ -1236,14 +1265,14 @@ object AnalyzeView:
         cls("compare-select--disabled") <-- treeDisabled,
         disabled <-- treeDisabled,
         children <-- treeOptions.map { trees =>
-          (("" -> "same tree as active") :: trees).map { (v, treeLabel) =>
+          ((NothingChosen -> SameTreeOption) :: trees).map { (v, treeLabel) =>
             option(value := v, treeLabel)
           }
         },
         controlled(
           value <-- slot.state.target.signal.map {
-            case CompareTarget.Target(coord) => coord.treeOverride.map(_.value.toString).getOrElse("")
-            case CompareTarget.NotChosen     => ""
+            case CompareTarget.Target(coord) => coord.treeOverride.map(_.value.toString).getOrElse(NothingChosen)
+            case CompareTarget.NotChosen     => NothingChosen
           },
           onInput.mapToValue --> { raw => applyTreeOverride(raw) }
         )
@@ -1251,11 +1280,11 @@ object AnalyzeView:
       select(
         cls := "compare-branch-select",
         onMountCallback(_ => scenarioState.refresh()),
-        option(value := "", "— compare against —"),
+        option(value := NothingChosen, NoBranchOption),
         FormInputs.splitOptions(optionEntries),
         controlled(
           value <-- slot.state.target.signal.map {
-            case CompareTarget.NotChosen     => ""
+            case CompareTarget.NotChosen     => NothingChosen
             case CompareTarget.Target(coord) => BranchBar.branchOptionValue(coord.branch)
           },
           onInput.mapToValue --> { raw => slot.state.target.set(parseBranch(raw)) }

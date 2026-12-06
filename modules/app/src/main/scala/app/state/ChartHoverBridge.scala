@@ -4,17 +4,15 @@ import com.raquo.laminar.api.L.*
 
 import scala.scalajs.js
 
-import app.chart.{CurveKey, LECSpecBuilder}
+import app.chart.{CurveKey, LECSpecBuilder, VegaSpecShared}
 import app.core.JsBoundary
 
-/** Bidirectional hover bridge between the Vega chart and a Laminar card.
+/** Links the hover of a Vega chart and of a Laminar card, in both directions.
   *
-  * Manages the shared `hoveredCurves` state and provides feedback-loop-safe
-  * communication between the Vega signal system and Laminar reactive state.
-  *
-  * The guard field `externallySet` prevents hover echo:
-  *   - Card → Chart: sets `externallySet` before pushing to Vega
-  *   - Chart → Card: the signal listener ignores values matching `externallySet`
+  * `hoveredCurves` is the state both sides share. The card writes it, and
+  * `pushToView` puts its curves into the view's hover store. The pointer over
+  * the chart changes that store, and the listener `attachToView` adds writes
+  * the store's curves to `hoveredCurves`.
   */
 final class ChartHoverBridge:
 
@@ -22,66 +20,79 @@ final class ChartHoverBridge:
     * cell names one curve, a row's name every curve its node has drawn. */
   val hoveredCurves: Var[Set[CurveKey]] = Var(Set.empty)
 
-  /** The curves last pushed to Vega, so their echo is not written back. */
-  private var externallySet: Set[CurveKey] = Set.empty
+  /** The curves the attached view's hover store holds, whichever side put
+    * them there. A write in either direction that would repeat them is
+    * skipped, so neither side answers the other. */
+  private var inView: Set[CurveKey] = Set.empty
 
   private var currentHandler: js.UndefOr[js.Function2[String, js.Dynamic, Unit]] = js.undefined
 
-  /** Attach a signal listener to the Vega view for Chart → Card hover.
-    *
-    * Listens to the `"hover"` signal. On change, parses the selection value
-    * into the curves it names and writes them to `hoveredCurves`, unless they
-    * were pushed by `pushToView`.
-    */
+  /** Listen to the view's hover selection. On a change, the curves its store
+    * names are written to `hoveredCurves`, unless the store holds what this
+    * bridge put there. A view whose spec declares no hover selection, as the
+    * no-data spec does not, is left without a listener. */
   def attachToView(view: js.Dynamic): Unit =
-    val handler: js.Function2[String, js.Dynamic, Unit] = { (_, value) =>
-      val hovered = ChartHoverBridge.parseHoverSignal(value)
-      if hovered != externallySet then
+    inView = Set.empty
+    val handler: js.Function2[String, js.Dynamic, Unit] = { (_, _) =>
+      val hovered = ChartHoverBridge.parseSelectionStore(view.data(ChartHoverBridge.HoverStore))
+      if hovered != inView then
+        inView = hovered
         hoveredCurves.set(hovered)
     }
-    currentHandler = handler
-    view.addSignalListener("hover", handler)
+    currentHandler = JsBoundary.orElse(js.undefined: js.UndefOr[js.Function2[String, js.Dynamic, Unit]]) {
+      view.addSignalListener(LECSpecBuilder.HoverParamName, handler)
+      handler
+    }
 
-  /** Remove the signal listener from the Vega view.
-    *
-    * Called during cleanup before re-embed or unmount.
-    */
+  /** Remove the listener `attachToView` added, where it added one. */
   def detachFromView(view: js.Dynamic): Unit =
     currentHandler.foreach { h =>
-      view.removeSignalListener("hover", h)
+      JsBoundary.orElse(()) { view.removeSignalListener(LECSpecBuilder.HoverParamName, h); () }
       currentHandler = js.undefined
     }
 
-  /** Push a hover state from Laminar to Vega (Card → Chart).
-    *
-    * Builds a selection store and sets it on the Vega view via
-    * `view.signal("hover_store", store).run()`. Sets the guard field before
-    * running to prevent the signal listener from echoing.
-    */
+  /** Put the curves of `curves` that the view draws into its hover store. A
+    * curve the view does not draw is left out, because a store naming a
+    * series the chart lacks dims every curve it has. A view with no hover
+    * store takes nothing. */
   def pushToView(view: js.Dynamic, curves: Set[CurveKey]): Unit =
-    val store = ChartHoverBridge.buildSelectionStore(curves)
-    externallySet = curves
-    view.signal("hover_store", store).run()
+    val drawn = curves.intersect(ChartHoverBridge.curvesDrawnIn(view))
+    if drawn != inView then
+      inView = drawn
+      JsBoundary.orElse(()) {
+        view.data(ChartHoverBridge.HoverStore, ChartHoverBridge.buildSelectionStore(drawn)).run(); ()
+      }
 
 
-/** Named pure functions for Vega JS boundary parsing.
-  *
-  * `parseHoverSignal` and `buildSelectionStore` encapsulate all
-  * `asInstanceOf` casts at the Vega JS boundary and are independently
-  * unit-testable.
-  */
+/** The reads and writes of a Vega view's hover selection. Every cast at the
+  * Vega boundary is in here, guarded by `JsBoundary.orElse` (ADR-033 §4). */
 object ChartHoverBridge:
 
-  /** The curves a Vega selection signal value names: one per entry whose
-    * first value is a series id `LECSpecBuilder.curveKeyOf` reads.
+  /** The data set holding the LEC chart's hover selection. */
+  private val HoverStore: String = VegaSpecShared.hoverStoreName(LECSpecBuilder.HoverParamName)
+
+  /** The curves the view's colour scale holds. None for a view with no colour
+    * scale, as the no-data spec has none, and none for an Overlay series id,
+    * which names no curve of a card.
     *
-    * Returns no curves on unexpected shapes — never throws. Encapsulates
-    * `asInstanceOf` casts at the Vega JS boundary, guarded by
-    * `JsBoundary.orElse` (ADR-033 §4).
+    * {{{
+    * // the scale's domain is ["01HX…", "01HX…~A@s1"]
+    * curvesDrawnIn(view)   // Set(CurveKey(01HX…, Inherent))
+    * }}}
     */
-  def parseHoverSignal(value: js.Dynamic): Set[CurveKey] =
+  def curvesDrawnIn(view: js.Dynamic): Set[CurveKey] =
     JsBoundary.orElse(Set.empty[CurveKey]) {
-      value.asInstanceOf[js.Array[js.Dynamic]].toSet.flatMap { entry =>
+      view.scale("color").domain().asInstanceOf[js.Array[String]].toSet.flatMap { seriesId =>
+        LECSpecBuilder.curveKeyOf(seriesId)
+      }
+    }
+
+  /** The curves a selection store names: one per entry whose first value is
+    * a series id `LECSpecBuilder.curveKeyOf` reads. No curves for any other
+    * shape. `parseSelectionStore(buildSelectionStore(cs)) == cs`. */
+  def parseSelectionStore(store: js.Dynamic): Set[CurveKey] =
+    JsBoundary.orElse(Set.empty[CurveKey]) {
+      store.asInstanceOf[js.Array[js.Dynamic]].toSet.flatMap { entry =>
         entry.values.asInstanceOf[js.Array[String]].headOption.flatMap(LECSpecBuilder.curveKeyOf)
       }
     }
@@ -89,14 +100,14 @@ object ChartHoverBridge:
   /** A Vega selection store naming `curves`, one entry per curve, or an empty
     * store for none.
     *
-    * The entry format matches Vega-Lite point selection internals:
+    * The entry format is Vega-Lite's for a point selection:
     * `{fields: [{field: "curveId", type: "E"}], values: ["<series id>"]}`.
     * Vega tests a datum against every entry and takes their union.
     */
   def buildSelectionStore(curves: Set[CurveKey]): js.Array[js.Any] =
     js.Array(curves.toSeq.map { curve =>
       js.Dynamic.literal(
-        "fields" -> js.Array(js.Dynamic.literal("field" -> "curveId", "type" -> "E")),
+        "fields" -> js.Array(js.Dynamic.literal("field" -> VegaSpecShared.SeriesIdField, "type" -> "E")),
         "values" -> js.Array(LECSpecBuilder.seriesIdOf(curve))
       ): js.Any
     }*)

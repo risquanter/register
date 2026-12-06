@@ -80,6 +80,10 @@ final case class ChartSeries(
 )
 
 object PinnedAxes:
+  /** The probability axis reaches this factor above the largest starting
+    * exceedance, capped at 1.0. Chosen by this project: 10% headroom. */
+  val Headroom: Double = 1.1
+
   /** Shared extents over every given curve — the same headroom rule the
     * unpinned spec applies to its own curves (10% above the largest starting
     * exceedance, capped at 1.0). `None` when no curve has any points.
@@ -97,7 +101,7 @@ object PinnedAxes:
       val lossMax = (points.map(_.loss.toDouble) ++ annotationValues).max
       val probabilityMax = math.min(
         1.0,
-        withData.flatMap(_.curve.headOption).map(_.exceedanceProbability).maxOption.getOrElse(1.0) * 1.1
+        withData.flatMap(_.curve.headOption).map(_.exceedanceProbability).maxOption.getOrElse(1.0) * Headroom
       )
       PinnedAxes(lossMax, probabilityMax)
     }
@@ -148,8 +152,13 @@ object LECSpecBuilder:
     * project: the character is in no node id. */
   private val SeriesSeparator: Char = '~'
 
-  /** The title of the marker legend. */
-  private val ShapeLegendTitle = "Selection"
+  /** The title of the marker legend, and of the colour legend. */
+  private val ShapeLegendTitle  = "Selection"
+  private val ColourLegendTitle = "Risk modelled"
+
+  /** The name of the scale-bound interval selection that pans and zooms the
+    * axes, a contract with the signals Vega derives from it. */
+  private val ZoomParamName = "grid"
 
   /** A marker's area in square pixels, chosen by this project to stay readable
     * on a 1.5-pixel line without hiding it. */
@@ -162,6 +171,10 @@ object LECSpecBuilder:
   /** The widest a legend label is drawn, in pixels, before Vega cuts it with
     * "…". Chosen by this project. */
   private val LegendLabelLimit: Int = 220
+
+  /** The height in pixels of a chart given a fixed size and no height. Chosen
+    * by this project. */
+  private val DefaultHeight: Int = 400
 
   /** The series id of `curve`. The Inherent column's is the bare node id. The
     * result is a Vega data key, which is text.
@@ -229,8 +242,8 @@ object LECSpecBuilder:
   def build(
     curves: Vector[(LECNodeCurve, GridColumn, HexColor)],
     origin: Option[String],
-    width: Int = 950,
-    height: Int = 400,
+    width: Int = VegaSpecShared.DefaultChartWidth,
+    height: Int = DefaultHeight,
     pinned: Option[PinnedAxes],
     responsive: Boolean = false,
     zoomable: Boolean = false
@@ -253,8 +266,8 @@ object LECSpecBuilder:
     */
   def buildFromSeries(
     series: Vector[ChartSeries],
-    width: Int = 950,
-    height: Int = 400,
+    width: Int = VegaSpecShared.DefaultChartWidth,
+    height: Int = DefaultHeight,
     pinned: Option[PinnedAxes],
     responsive: Boolean = false,
     zoomable: Boolean = false
@@ -269,8 +282,9 @@ object LECSpecBuilder:
   // ── Private builders ──────────────────────────────────────────
 
   /** The chart's hover selection name — declared on the point layer, read by
-    * the line and annotation layers' conditions. */
-  private val HoverParamName = "hover"
+    * the line and annotation layers' conditions, and by the hover bridge,
+    * which listens to the signal Vega-Lite gives the selection. */
+  val HoverParamName = "hover"
 
   private def buildSpec(
     series: Vector[ChartSeries],
@@ -284,10 +298,9 @@ object LECSpecBuilder:
     val ordered = series.sortBy(_.seriesId)
 
     // Y-axis ceiling: pinned extent if given, else adaptive (capped at 1.0)
-    val yBuffer = 1.1
     val yCeiling = pinned.map(_.probabilityMax).getOrElse(math.min(
       1.0,
-      ordered.flatMap(_.curve.curve.headOption).map(_.exceedanceProbability).max * yBuffer
+      ordered.flatMap(_.curve.curve.headOption).map(_.exceedanceProbability).max * PinnedAxes.Headroom
     ))
 
     // Legend labelExpr: map seriesId → the caller-supplied legend lines.
@@ -356,7 +369,7 @@ object LECSpecBuilder:
       ordered.foreach { s =>
         s.curve.curve.foreach { pt =>
           arr.push(js.Dynamic.literal(
-            "curveId"    -> s.seriesId,
+            VegaSpecShared.SeriesIdField -> s.seriesId,
             "risk"       -> s.curve.name.value,
             "loss"       -> pt.loss.toDouble,
             "exceedance" -> (pt.exceedanceProbability: Double)
@@ -374,9 +387,9 @@ object LECSpecBuilder:
         range.push(s.colour.value: String) // .value at the Vega edge
       }
       js.Dynamic.literal(
-        "field" -> "curveId",
+        "field" -> VegaSpecShared.SeriesIdField,
         "type"  -> "nominal",
-        "title" -> "Risk modelled",
+        "title" -> ColourLegendTitle,
         "scale" -> js.Dynamic.literal(
           "domain" -> domain,
           "range"  -> range
@@ -397,7 +410,7 @@ object LECSpecBuilder:
       ordered.foreach { s =>
         s.curve.curve.zipWithIndex.collect { case (pt, i) if i % MarkerStride == 0 => pt }.foreach { pt =>
           arr.push(js.Dynamic.literal(
-            "curveId"    -> s.seriesId,
+            VegaSpecShared.SeriesIdField -> s.seriesId,
             "column"     -> GridColumn.label(s.column),
             "loss"       -> pt.loss.toDouble,
             "exceedance" -> (pt.exceedanceProbability: Double)
@@ -444,7 +457,7 @@ object LECSpecBuilder:
         "x" -> js.Dynamic.literal(
           "field" -> "loss",
           "type"  -> "quantitative",
-          "title" -> "Loss",
+          "title" -> VegaSpecShared.LossAxisTitle,
           "axis"  -> js.Dynamic.literal(
             "labelAngle" -> 0,
             "labelExpr"  -> VegaSpecShared.lossAxisLabelExpr
@@ -462,8 +475,8 @@ object LECSpecBuilder:
         "y" -> js.Dynamic.literal(
           "field" -> "exceedance",
           "type"  -> "quantitative",
-          "title" -> "Probability",
-          "axis"  -> js.Dynamic.literal("format" -> ".1~%"),
+          "title" -> VegaSpecShared.ProbabilityAxisTitle,
+          "axis"  -> js.Dynamic.literal("format" -> VegaSpecShared.ProbabilityAxisFormat),
           "scale" -> js.Dynamic.literal("domain" -> js.Array(0.0, yCeiling))
         ),
         "color"   -> makeColorEncoding(),
@@ -499,13 +512,13 @@ object LECSpecBuilder:
           "on"      -> "pointerover",
           "clear"   -> "pointerout",
           "nearest" -> true,
-          "fields"  -> js.Array("curveId")
+          "fields"  -> js.Array(VegaSpecShared.SeriesIdField)
         )
       )
     )
     if zoomable then
       pointParams.push(js.Dynamic.literal(
-        "name"   -> "grid",
+        "name"   -> ZoomParamName,
         "select" -> js.Dynamic.literal("type" -> "interval", "encodings" -> js.Array("x", "y")),
         "bind"   -> "scales"
       ))
@@ -564,7 +577,7 @@ object LECSpecBuilder:
     }
 
     js.Dynamic.literal(
-      "$schema"    -> "https://vega.github.io/schema/vega-lite/v6.json",
+      "$schema"    -> VegaSpecShared.SchemaUrl,
       "width"      -> widthField,
       "height"     -> heightField,
       "background" -> "transparent",
@@ -615,7 +628,7 @@ object LECSpecBuilder:
     Option.when(rows.nonEmpty) {
       val values = js.Array[js.Any]()
       rows.foreach { (label, color, seriesId) =>
-        values.push(js.Dynamic.literal("label" -> label, "color" -> (color.value: String), "curveId" -> seriesId))
+        values.push(js.Dynamic.literal("label" -> label, "color" -> (color.value: String), VegaSpecShared.SeriesIdField -> seriesId))
       }
       js.Dynamic.literal(
         "data" -> js.Dynamic.literal("values" -> values),

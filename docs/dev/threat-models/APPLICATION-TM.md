@@ -289,7 +289,7 @@ each one exists. The solid box inside B2 is the register-server component, and
 its two ports are where the flows end. Who can reach a process without a drawn
 flow is read from §2.6.
 
-**System version:** 0.28.7
+**System version:** 0.28.8
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -1104,7 +1104,7 @@ mitigations:
     implemented_in: modules/server/src/main/scala/com/risquanter/register/http/RequestSpanInterceptor.scala
     test: modules/server/src/test/scala/com/risquanter/register/http/RequestSpanInterceptorSpec.scala
   - control: No customer-written text in a span attribute
-    adr: null
+    adr: ADR-028 appendix §9
     implemented_in: null
     test: null
 status:
@@ -1141,11 +1141,9 @@ version 0.28.4 with the `observability` profile up: after the queries of
 `examples/demo-simple-curl.sh`, `docker logs otel-collector` held one summary
 line for a batch of 27 spans and none of `query.text`, `tree_id`, `node_id` or
 a node name. A query can name a node, as `node_named("IT Risk")` does, so
-`query.text` carries node names a customer wrote. ADR-035 §5 states that a
-query's vocabulary is resource names and that an accepted query's text is
-recorded in its trace span. That section rules on refusals only, and no
-decision record classifies query text in telemetry. Tree and node identifiers
-are resource names, which a log may hold.
+`query.text` carries node names a customer wrote. ADR-028 appendix §9 rules
+that the span carries no query text. Tree and node identifiers are resource
+names, which a log may hold.
 
 ### T15: The SPA document carries no Content-Security-Policy
 

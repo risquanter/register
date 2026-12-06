@@ -6,7 +6,7 @@ import org.scalajs.dom
 
 import scala.scalajs.js
 
-import app.chart.ChartParams
+import app.chart.{ChartParams, CurveKey}
 import app.components.{FailureNotice, Icons}
 import app.facades.{vegaEmbed, EmbedResult}
 import app.state.{LoadState, ChartHoverBridge, ChartParamStore}
@@ -30,6 +30,7 @@ object LECChartView:
   private val ExitFullscreen: String  = "Exit fullscreen"
   private val IdleHint: String        = "Select a node to view its Loss Exceedance Curve"
   private val LoadingChart: String    = "Loading chart…"
+  private val IdleIcon: String        = "📊"
 
   /** The failure shown when Vega cannot draw the spec. */
   private def renderFailed(reason: String): String = s"Vega render failed: $reason"
@@ -64,6 +65,9 @@ object LECChartView:
     // view can be initialised to it (the subscription only re-fires on change).
     // Same component-local edge pattern as `currentResult`.
     var latestParams: ChartParams = ChartParams.default
+    // The hovered curves, kept the same way, so a freshly embedded view is
+    // told what the pointer already rests on.
+    var latestHover: Set[CurveKey] = Set.empty
 
     def disposeChart(): Unit =
       currentResult.foreach { result =>
@@ -104,11 +108,11 @@ object LECChartView:
           latestParams = params
           currentResult.foreach(result => params.applyTo(result.view))
         },
-        // Laminar → Vega hover push
-        hoverBridge.hoveredCurves.signal.changes --> { curves =>
-          currentResult.foreach { result =>
-            hoverBridge.pushToView(result.view, curves)
-          }
+        // Card → chart: the hovered curves go to the current view whenever
+        // they change. A newly embedded view takes `latestHover` in `onResult`.
+        hoverBridge.hoveredCurves.signal --> { curves =>
+          latestHover = curves
+          currentResult.foreach(result => hoverBridge.pushToView(result.view, curves))
         },
         // renderError$ is deduplicated: the clearing subscription below writes
         // None on every spec emission, and an Airstream Var.set emits even
@@ -117,23 +121,22 @@ object LECChartView:
         // un-finalized (its embed resolved after its container was replaced).
         child <-- specSignal.combineWith(renderError$.signal.distinct).map { (state, renderErr) =>
           disposeChart()
-          renderErr match
-            case Some(msg) => renderError(FailureNotice.lines(List(msg), None))
-            case None =>
-              state match
-                case LoadState.Idle           => renderIdle
-                case LoadState.Loading        => renderLoading
-                case LoadState.Failed(f)      => renderError(FailureNotice(f, None))
-                case LoadState.Loaded(spec) =>
-                  renderChart(
-                    spec,
-                    onResult = result => {
-                      currentResult = result
-                      latestParams.applyTo(result.view)
-                      hoverBridge.attachToView(result.view)
-                    },
-                    onError = msg => renderError$.set(Some(msg))
-                  )
+          (renderErr, state) match
+            case (Some(msg), _)              => renderError(FailureNotice.lines(List(msg), None))
+            case (None, LoadState.Idle)      => renderIdle
+            case (None, LoadState.Loading)   => renderLoading
+            case (None, LoadState.Failed(f)) => renderError(FailureNotice(f, None))
+            case (None, LoadState.Loaded(spec)) =>
+              renderChart(
+                spec,
+                onResult = result => {
+                  currentResult = result
+                  latestParams.applyTo(result.view)
+                  hoverBridge.attachToView(result.view)
+                  hoverBridge.pushToView(result.view, latestHover)
+                },
+                onError = msg => renderError$.set(Some(msg))
+              )
         },
         // Clear render error when spec changes (new fetch attempt)
         specSignal.changes --> { _ => renderError$.set(None) },
@@ -146,7 +149,7 @@ object LECChartView:
   private def renderIdle: HtmlElement =
     div(
       cls := "lec-chart-message",
-      span(cls := "lec-chart-icon", "📊"),
+      span(cls := "lec-chart-icon", IdleIcon),
       p(IdleHint)
     )
 

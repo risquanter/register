@@ -29,38 +29,75 @@ object VegaSpecShared:
     * project. */
   private val RuleStrokeWidth: Double = 1.0
 
+  /** The width in pixels of a chart given a fixed size and no width, on every
+    * chart surface. Chosen by this project. */
+  val DefaultChartWidth: Int = 950
+
+  /** The Vega-Lite schema every spec names, fixed by the Vega-Lite version the
+    * app embeds. */
+  val SchemaUrl: String = "https://vega.github.io/schema/vega-lite/v6.json"
+
+  /** The app's own font stack, so Vega text does not fall back to a generic
+    * default that differs from the rest of the UI. */
+  private val FontStack: String = "'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif"
+
+  /** The dark theme's colours, chosen by this project to match the app's
+    * stylesheet: titles and legend text, tick labels (bright enough against the
+    * dark background), grid lines, axis lines and ticks, and the no-data text. */
+  private val TitleColor: HexColor       = PaletteData.hex("#e6e8e8")
+  private val TickLabelColor: HexColor   = PaletteData.hex("#c8ced0")
+  private val GridColor: HexColor        = PaletteData.hex("#1c2225")
+  private val AxisLineColor: HexColor    = PaletteData.hex("#4a5a5e")
+  private val EmptyMessageColor: HexColor = PaletteData.hex("#b0b8b8")
+
+  /** The gap in pixels added to a font size to give the line height of stacked
+    * annotation text. Chosen by this project. */
+  private val LineGap: Int = 3
+
+  /** The default offset in pixels of an annotation's text from its rule.
+    * Chosen by this project. */
+  private val TextOffset: Int = 4
+
+  /** The default size in pixels of the text shown in place of a chart. Chosen
+    * by this project. */
+  private val EmptyMessageFontSize: Int = 11
+
   /** App dark-theme Vega config — font stack, label/title colours and sizes.
-    * Single source of truth for all chart surfaces. */
+    * Single source of truth for all chart surfaces. `.value` at the Vega edge. */
   def darkConfig: js.Dynamic =
     js.Dynamic.literal(
-      // Matches the app's own font stack — Vega text otherwise falls back to
-      // a generic default that doesn't match the rest of the UI.
-      "font"   -> "'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif",
+      "font"   -> FontStack,
       "legend" -> js.Dynamic.literal(
         "disable"       -> false,
-        "labelColor"    -> "#e6e8e8",
-        "titleColor"    -> "#e6e8e8",
+        "labelColor"    -> (TitleColor.value: String),
+        "titleColor"    -> (TitleColor.value: String),
         "labelFontSize" -> AxisLabelFontSize,
         "titleFontSize" -> TitleFontSize
       ),
       "axis" -> js.Dynamic.literal(
         "grid"          -> true,
-        "gridColor"     -> "#1c2225",
-        // Bright enough for tick labels against the dark background.
-        "labelColor"    -> "#c8ced0",
-        "titleColor"    -> "#e6e8e8",
-        "domainColor"   -> "#4a5a5e",
-        "tickColor"     -> "#4a5a5e",
+        "gridColor"     -> (GridColor.value: String),
+        "labelColor"    -> (TickLabelColor.value: String),
+        "titleColor"    -> (TitleColor.value: String),
+        "domainColor"   -> (AxisLineColor.value: String),
+        "tickColor"     -> (AxisLineColor.value: String),
         "labelFontSize" -> AxisLabelFontSize,
         "titleFontSize" -> TitleFontSize
       ),
-      "title" -> js.Dynamic.literal("color" -> "#e6e8e8", "fontSize" -> TitleFontSize)
+      "title" -> js.Dynamic.literal("color" -> (TitleColor.value: String), "fontSize" -> TitleFontSize)
     )
 
   /** How a spec's annotations follow its hover selection: the selection's
     * name, and the toggle whose signal shows their text. The host spec
     * declares both. */
   final case class HoverLink(selection: String, labels: LecAnnotation)
+
+  /** The titles of the loss axis and of the probability axis, and the probability
+    * axis's d3 format (a percentage with one decimal, trailing zeros dropped),
+    * shared by every chart surface. */
+  val LossAxisTitle: String         = "Loss"
+  val ProbabilityAxisTitle: String  = "Probability"
+  val ProbabilityAxisFormat: String = ".1~%"
 
   /** X-axis B/M `labelExpr` shared by all loss axes, so annotation labels and
     * axes never disagree across chart surfaces. */
@@ -119,10 +156,18 @@ object VegaSpecShared:
           .map(k => s"datum.toggle == '$k' ? !$k")
           .mkString("", " : ", " : false")
 
-  /** Expr: the hover selection's store is empty (nothing hovered). Single
-    * source for the `<param>_store` dataset-name convention. */
+  /** The field every chart row names its series by, and the field a hover
+    * selection matches on. The rows, the selection and the selection store's
+    * entries must spell it alike. */
+  val SeriesIdField: String = "curveId"
+
+  /** The data set Vega-Lite keeps a point selection's entries in, a contract
+    * with Vega-Lite: the selection's name followed by `_store`. */
+  def hoverStoreName(hoverParam: String): String = s"${hoverParam}_store"
+
+  /** Expr: the hover selection's store is empty (nothing hovered). */
   def hoverStoreEmptyTest(hoverParam: String): String =
-    s"length(data('${hoverParam}_store')) == 0"
+    s"length(data('${hoverStoreName(hoverParam)}')) == 0"
 
   /** The hover-follow opacity object shared by every hover-linked annotation
     * layer — hidden by its own toggle, full when its series is hovered or
@@ -175,8 +220,8 @@ object VegaSpecShared:
   def verticalRuleLayers(
       data: Vector[VerticalRuleDatum],
       fontSize: Int = LabelFontSize,
-      textDx: Int = 4,
-      textDy: Int = 4,
+      textDx: Int = TextOffset,
+      textDy: Int = TextOffset,
       baseline: String = "top",
       hover: Option[HoverLink]
   ): Seq[js.Dynamic] =
@@ -195,14 +240,14 @@ object VegaSpecShared:
           "color"   -> (d.ruleColor.value: String),
           "dashed"  -> d.dashed,
           "toggle"  -> toggle,
-          "curveId" -> curveId
+          SeriesIdField -> curveId
         ))
         textValues.push(js.Dynamic.literal(
           "x"       -> d.x,
           "label"   -> js.Array(d.labelLines*),
           "color"   -> (d.textColor.value: String),
           "toggle"  -> toggle,
-          "curveId" -> curveId
+          SeriesIdField -> curveId
         ))
       }
       val xEnc = js.Dynamic.literal("field" -> "x", "type" -> "quantitative")
@@ -247,7 +292,7 @@ object VegaSpecShared:
         "dx"         -> textDx,
         "dy"         -> textDy,
         "fontSize"   -> fontSize,
-        "lineHeight" -> (fontSize + 3),
+        "lineHeight" -> (fontSize + LineGap),
         "color"      -> js.Dynamic.literal("expr" -> "datum.color")
       )
       markOpacity.foreach { o =>
@@ -283,15 +328,15 @@ object VegaSpecShared:
       height: Int,
       responsive: Boolean,
       message: String,
-      fontSize: Int = 11
+      fontSize: Int = EmptyMessageFontSize
   ): js.Dynamic =
     js.Dynamic.literal(
-      "$schema"    -> "https://vega.github.io/schema/vega-lite/v6.json",
+      "$schema"    -> SchemaUrl,
       "width"      -> (if responsive then ("container": js.Any) else (width: js.Any)),
       "height"     -> (if responsive then ("container": js.Any) else (height: js.Any)),
       "background" -> "transparent",
       "data"       -> js.Dynamic.literal("values" -> js.Array[js.Any]()),
-      "mark"       -> js.Dynamic.literal("type" -> "text", "color" -> "#b0b8b8", "fontSize" -> fontSize),
+      "mark"       -> js.Dynamic.literal("type" -> "text", "color" -> (EmptyMessageColor.value: String), "fontSize" -> fontSize),
       "encoding"   -> js.Dynamic.literal("text" -> js.Dynamic.literal("value" -> message)),
       "config"     -> darkConfig
     )
