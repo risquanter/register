@@ -7,8 +7,10 @@ import com.raquo.airstream.ownership.ManualOwner
 
 import io.github.iltotore.iron.*
 
+import scala.collection.mutable
+
 import app.chart.{ColorAssigner, CurveKey, GridColumn, PaletteData, UserColumn}
-import app.core.LocalProblem
+import app.core.{LocalProblem, RequestFailure}
 import com.risquanter.register.domain.data.{
   LECNodeCurve, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
   RelativeLikelihood, RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeRestriction, TargetingPredicate
@@ -582,8 +584,89 @@ object LECChartStateSpec extends ZIOSpecDefault:
       val after = state.grid.now()
       owner.killSubscriptions()
       assertTrue(after.isChecked(GridColumn.Inherent, n1), after.isChecked(GridColumn.Inherent, n2))
+    },
+
+    test("the first request moves the cache from Idle to Loading, and a superseded request's answer never lands") {
+      val answers = mutable.ListBuffer.empty[EventBus[Either[RequestFailure, LECCurvesResponse]]]
+      val state   = answeringState(answers)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      val atStart = state.curveCache.now()
+      state.refreshCurves()
+      val afterTheFirst = state.curveCache.now()
+      state.refreshCurves()
+      answers(0).emit(Right(answerOf(inherentAtN1)))
+      val afterTheStaleAnswer = state.curveCache.now()
+      answers(1).emit(Right(answerOf(inherentAtN2)))
+      assertTrue(
+        atStart == LoadState.Idle,
+        afterTheFirst == LoadState.Loading,
+        afterTheStaleAnswer == LoadState.Loading,
+        state.curveCache.now() == LoadState.Loaded(LECChartState.curvesBySelection(answerOf(inherentAtN2)))
+      )
+    },
+
+    test("an outcome equal to the cache is not written, and one that differs from a value written directly is") {
+      val owner = new ManualOwner
+      val state = newState
+      var writes = 0
+      state.curveCache.signal.changes.foreach(_ => writes += 1)(using owner)
+      state.clearCurves()
+      val afterAnEqualOutcome = writes
+      state.curveCache.set(LoadState.Loaded(held))
+      state.clearCurves()
+      val afterTheDirectWrite = (writes, state.curveCache.now())
+      state.clearCurves()
+      owner.killSubscriptions()
+      assertTrue(
+        afterAnEqualOutcome == 0,
+        afterTheDirectWrite == (2, LoadState.Idle),
+        writes == 2
+      )
+    },
+
+    test("a request and a clear made in one transaction land in the order made") {
+      val owner   = new ManualOwner
+      val answers = mutable.ListBuffer.empty[EventBus[Either[RequestFailure, LECCurvesResponse]]]
+      val state   = answeringState(answers)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      val requestThenClear = new EventBus[Unit]
+      val clearThenRequest = new EventBus[Unit]
+      requestThenClear.events.foreach { _ => state.refreshCurves(); state.clearCurves() }(using owner)
+      clearThenRequest.events.foreach { _ => state.clearCurves(); state.refreshCurves() }(using owner)
+      requestThenClear.emit(())
+      val afterTheClear = state.curveCache.now()
+      clearThenRequest.emit(())
+      val afterTheRequest = state.curveCache.now()
+      owner.killSubscriptions()
+      assertTrue(afterTheClear == LoadState.Idle, afterTheRequest == LoadState.Loading)
     }
   )
+
+  /** A state on `treeHoldingM` in workspace `key`. Each send adds the bus its
+    * answer is emitted on to `answers`, in the order sent. */
+  private def answeringState(
+    answers: mutable.ListBuffer[EventBus[Either[RequestFailure, LECCurvesResponse]]]
+  ): LECChartState =
+    new LECChartState(
+      keySignal      = Val(Option(key)),
+      selectedTreeId = Val(Option(treeHoldingM.id)),
+      selectedTree   = Val[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM)),
+      branchSignal   = Val(BranchChoice.Main),
+      atSignal       = Val(Option.empty[CommitHash]),
+      userPalette    = Val(PaletteData.Aqua),
+      origin         = Val(None),
+      sendCurves     = (_, _, _, _, _) => {
+        val answer = new EventBus[Either[RequestFailure, LECCurvesResponse]]
+        answers += answer
+        answer.events
+      }
+    )
+
+  /** An answer holding `curve` for its node under Inherent. */
+  private def answerOf(curve: LECNodeCurve): LECCurvesResponse =
+    LECCurvesResponse(List(
+      CurveValuationResponse(MitigationSelection.Inherent, Map(curve.id -> LECNodeSeries(curve, Nil)))
+    ))
 
   /** A tree holding the mitigation `selectingM` names. */
   private val treeHoldingM: RiskTree =

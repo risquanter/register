@@ -170,5 +170,54 @@ object TreeViewStateSpec extends ZIOSpecDefault:
         rig.state.chartState.grid.now().checkedNodes == Set(tree.rootId),
         rig.state.selectedTree.now() == LoadState.Loaded(tree)
       )
+    },
+
+    test("a read moves the tree and the structure from Idle to Loading, and a reader of the structure finds its tree current") {
+      val rig      = Rig(Some(key))
+      val owner    = new ManualOwner
+      val response = TreeStructureResponse(tree, Nil, Set.empty)
+      var seen     = List.empty[(LoadState[TreeStructureResponse], LoadState[RiskTree])]
+      rig.state.structure.changes
+        .withCurrentValueOf(rig.state.selectedTree)
+        .foreach(pair => seen = seen :+ pair)(using owner)
+      rig.state.selectTree(tree.id)
+      rig.answers.emit(Right(response))
+      owner.killSubscriptions()
+      assertTrue(seen == List(
+        (LoadState.Loading, LoadState.Loading),
+        (LoadState.Loaded(response), LoadState.Loaded(tree))
+      ))
+    },
+
+    test("a read that supersedes a read in flight writes neither the tree nor the structure again") {
+      val rig   = Rig(Some(key))
+      val owner = new ManualOwner
+      var treeWrites      = 0
+      var structureWrites = 0
+      rig.state.selectedTree.changes.foreach(_ => treeWrites += 1)(using owner)
+      rig.state.structure.changes.foreach(_ => structureWrites += 1)(using owner)
+      rig.state.selectTree(tree.id)
+      rig.state.selectTree(other)
+      owner.killSubscriptions()
+      assertTrue(
+        treeWrites == 1,
+        structureWrites == 1,
+        rig.state.selectedTree.now() == LoadState.Loading,
+        rig.sent.now().map(_.tree) == List(tree.id, other)
+      )
+    },
+
+    test("a tree selected and then cleared from outside in one handler ends cleared") {
+      val rig   = Rig(Some(key))
+      val owner = new ManualOwner
+      val click = new EventBus[Unit]
+      click.events.foreach { _ => rig.state.selectTree(tree.id); rig.choices.emit(None) }(using owner)
+      click.emit(())
+      owner.killSubscriptions()
+      assertTrue(
+        rig.state.selectedTreeId.now().isEmpty,
+        rig.state.selectedTree.now() == LoadState.Idle,
+        rig.state.structure.now() == LoadState.Idle
+      )
     }
   )

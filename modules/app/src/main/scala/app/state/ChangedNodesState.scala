@@ -33,15 +33,15 @@ final class ChangedNodesState(
   private val diffAsks =
     new EventBus[Option[WorkspaceKeySecret => () => EventStream[Either[RequestFailure, ChangedNodesResponse]]]]
 
-  // The sole writer reads the Var it wrote, to skip an equal write: callers
+  // The sole writer samples the Var it wrote, to skip an equal write: callers
   // fire on every emission of a combined signal, `Var.set` emits even when the
   // value is unchanged, and an unguarded write would rebuild `AnalyzeView`'s
   // Vega chart for a change that never happened. An ask with no key settles at
   // Idle.
   ZJS.loadStatePipeline(
     diffAsks.events.withCurrentValueOf(keySignal).map((ask, key) => ask.zip(key).map((a, k) => a(k)))
-  ).foreach { v =>
-    if diffResult.now() != v then diffResult.set(v)
+  ).withCurrentValueOf(diffResult.signal).foreach { (v, held) =>
+    if held != v then diffResult.set(v)
   }(using unsafeWindowOwner)
 
   /** Fetch the changed nodes for `treeId` between `activeBranch@activeAt` and

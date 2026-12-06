@@ -202,13 +202,13 @@ final class TreeViewState(
     * A refresh's answer first keeps the card's checked boxes, expanded rows
     * and selected row to the nodes the reloaded tree holds. Then the tree is
     * written, before the structure, so a reader of the structure finds its
-    * tree already current. The sole writer reads each Var it wrote, to skip an
-    * equal write: consumers of `selectedTree` recompute on every set. */
+    * tree already current. The sole writer samples each Var it wrote, to skip
+    * an equal write: consumers of `selectedTree` recompute on every set. */
   loadStatePipeline(
     EventStream.merge(branchChanged, keyAppeared, pinMoved, treeChosen, treeSelected)
       .collect { case Some(trigger) => trigger }
       .mergeWith(clickRequests.events)
-  ).foreach { loaded =>
+  ).withCurrentValueOf(selectedTreeVar.signal, structureVar.signal).foreach { (loaded, heldTree, heldStructure) =>
     loaded match
       case LoadState.Loaded((LoadOrigin.Refresh, response)) =>
         val ids = response.tree.index.nodes.keySet
@@ -218,8 +218,8 @@ final class TreeViewState(
       case _ => ()
     val v    = loaded.map((_, response) => response)
     val tree = v.map(_.tree)
-    if selectedTreeVar.now() != tree then selectedTreeVar.set(tree)
-    if structureVar.now() != v then structureVar.set(v)
+    if heldTree != tree then selectedTreeVar.set(tree)
+    if heldStructure != v then structureVar.set(v)
   }(using unsafeWindowOwner)
 
   // ── What a switch resets ──────────────────────────────────────

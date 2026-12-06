@@ -102,8 +102,8 @@ final class LECChartState(
     * `curveColorMap` does for the single-tree chart and the grid's cells. */
   val explicitColors: Signal[Map[CurveKey, HexColor]] =
     colorOverrides.signal.combineWith(previewOverride.signal).map {
-      case (overrides, Some((nid, hex))) => overrides.updated(nid, hex)
-      case (overrides, None)             => overrides
+      case (overrides, Some((curve, hex))) => overrides.updated(curve, hex)
+      case (overrides, None)               => overrides
     }.distinct
 
   /** The nodes checked in at least one column, distinct. */
@@ -214,7 +214,7 @@ final class LECChartState(
       }
       .collect { case Some(trigger) => trigger }
 
-  // The sole writer reads the cache it wrote, to skip an equal write: Var.set
+  // The sole writer samples the cache it wrote, to skip an equal write: Var.set
   // emits even when the value is unchanged, and an unguarded write would
   // rebuild the chart spec for a no-op.
   requestPipeline[
@@ -228,8 +228,8 @@ final class LECChartState(
       case Right(curves) => LoadState.Loaded(curves)
       case Left(failure) => LoadState.Failed(failure)
     }
-  ).foreach { v =>
-    if curveCache.now() != v then curveCache.set(v)
+  ).withCurrentValueOf(curveCache.signal).foreach { (v, held) =>
+    if held != v then curveCache.set(v)
   }(using unsafeWindowOwner)
 
   /** The mitigations of the tree last loaded. Kept while a reload is in
@@ -393,14 +393,10 @@ final class LECChartState(
   def setPreview(curve: CurveKey, hex: HexColor): Unit =
     previewOverride.set(Some((curve, hex)))
 
-  /** Clear the transient preview (swatch hover ended or picker closed).
-    * Skips the write when there is nothing to clear — callers fire this on
-    * broad events (any click in the tree), and Var.set emits even when the
-    * value is unchanged. */
-  def clearPreview(): Unit =
-    previewOverride.now() match
-      case Some(_) => previewOverride.set(None)
-      case None    => ()
+  /** Clear the transient preview (swatch hover ended or picker closed). Both
+    * readers of the preview end in `.distinct`, so a write over an already
+    * empty preview goes no further. */
+  def clearPreview(): Unit = previewOverride.set(None)
 
   /** Reset chart state for a switch of the tree or the branch: the checked
     * boxes go, Pin curves with them, and the columns stay. Also supersedes an
