@@ -13,7 +13,7 @@ import com.risquanter.register.domain.data.iron.HexColor.HexColor
   * The marker is the text the column header shows, and the line and the
   * outline are drawn by the stylesheet block "Curve sample toggle". A button
   * keeps keyboard toggling and the disabled state, and `aria-pressed` says
-  * whether the curve is drawn.
+  * whether its box is checked.
   *
   * {{{
   * // on = true, colour = #2a9d8f, column = Residual

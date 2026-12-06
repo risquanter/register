@@ -542,7 +542,7 @@ object TreeDetailView:
     )
 
   /** A node row's cell: the control that draws `node`'s curve under `column`,
-    * and while that curve is drawn a swatch that opens its colour picker. The
+    * and while its box is checked a swatch that opens its colour picker. The
     * Inherent cell of a node the card's last query run matched carries the
     * mark. The Residual cell of a node no mitigation reaches says that its
     * curve equals the Inherent one. The control is drawn from the grid, so a
@@ -568,7 +568,12 @@ object TreeDetailView:
       onMouseEnter --> { _ => view.hoverBridge.hoveredCurves.set(Set(curve)) },
       onMouseLeave --> { _ => view.hoverBridge.hoveredCurves.set(Set.empty) },
       curveControl(curve, boxChecked, colour, note, view),
-      child.maybe <-- colour.map(_.map(renderSwatchTrigger(curve, view.pickerOpenFor, _))),
+      // The swatch's place is held while the box is unchecked, so the line
+      // sample stands at one position whether or not a swatch is shown.
+      child <-- colour.map {
+        case Some(hex) => renderSwatchTrigger(curve, view.pickerOpenFor, hex)
+        case None      => span(cls := "node-swatch-trigger node-swatch-trigger--empty")
+      },
       child.maybe <-- pickerOpen.combineWith(colour).map {
         case (true, Some(current)) => Some(renderPickerPopover(curve, view.state, view.pickerOpenFor, current))
         case _                     => None
@@ -618,8 +623,8 @@ object TreeDetailView:
   private def renderChangedMarker(changed: Boolean): Option[HtmlElement] =
     Option.when(changed)(span(cls := "node-changed-marker", title := ChangedTooltip, ChangedGlyph))
 
-  /** The swatch of a drawn curve, in its colour. A click opens this curve's
-    * picker, or closes it when it is already open. */
+  /** The swatch of a curve whose box is checked, in its colour. A click opens
+    * this curve's picker, or closes it when it is already open. */
   private def renderSwatchTrigger(
     curve:         CurveKey,
     pickerOpenFor: Var[Option[CurveKey]],

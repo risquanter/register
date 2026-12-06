@@ -2145,9 +2145,11 @@ The family is `BlockedMessages`, in
 `modules/app/src/main/scala/app/views/BlockedMessages.scala`, whose Analyze
 members include `QueryBlank`. No existing member states this reason.
 
-**Stylesheet.** `.tree-grid-cell--matched .tree-grid-box` draws a 2px dotted
-outline in `var(--foreground-variant)`, the colour of the dotted row border it
-replaces. In the baseline's picker row, a `.blockable` wrapper takes the width
+**Stylesheet.** `.tree-grid-cell--matched` tints the matched Inherent cell
+with `var(--match-surface)`, the theme's yellow 500 at 18% opacity (ruled
+2026-12-05: a tinted cell, in place of a dotted outline that was hard to see).
+The 18% is chosen here, beside the 8% and 10% of the theme's other surface
+tints, so the tint reads from across the card. In the baseline's picker row, a `.blockable` wrapper takes the width
 its `<select>` took, and the `<select>` fills the wrapper.
 
 #### ADR alignment
@@ -2727,7 +2729,7 @@ def setPreview(curve: CurveKey, hex: HexColor): Unit
 val hoveredCurves: Var[Set[CurveKey]] = Var(Set.empty)   // replaces hoveredCurveId
 def pushToView(view: js.Dynamic, curves: Set[CurveKey]): Unit
 object ChartHoverBridge:
-  def parseHoverSignal(value: js.Dynamic): Set[CurveKey]
+  def parseSelectionStore(store: js.Dynamic): Set[CurveKey]   // named for its inverse (ruled 2026-12-06)
   def buildSelectionStore(curves: Set[CurveKey]): js.Array[js.Any]
 ```
 
@@ -2805,7 +2807,7 @@ the picker's trigger and remove the `renderSwatchTrigger` call from
   points, and `seriesIdOf`, which renders the pair as text.
 - `curveKeyOf`: keep. It is the inverse of `seriesIdOf`, with the same owner
   and the same separator, and a law test pins the pair. It replaces the
-  `NodeId.fromString` call in `parseHoverSignal`, which reads an Inherent
+  `NodeId.fromString` call in `parseSelectionStore`, which reads an Inherent
   series id only.
 - `GridColumn.position`: keep. `GridColumn.all` holds the order and no member
   gives a column's place in it.
@@ -2833,8 +2835,8 @@ the picker's trigger and remove the `renderSwatchTrigger` call from
 - **ADR-001** and **ADR-018** (refined and nominal types): compliant.
   `CurveKey` holds a `NodeId` and a `GridColumn`, and no signature takes a
   node id as text.
-- **ADR-033** (exception boundaries): compliant. `parseHoverSignal` keeps its
-  one `JsBoundary.orElse`.
+- **ADR-033** (exception boundaries): compliant. `parseSelectionStore` keeps
+  its one `JsBoundary.orElse`.
 - **ADR-011** (imports): compliant.
 
 #### Terminology impact
@@ -2870,7 +2872,7 @@ Tests in `modules/app/src/test/scala/`:
   the run checked is purple while its Inherent curve stays green; removing a
   column forgets its picked colours.
 - `app/state/ChartHoverBridgeSpec.scala`: the store of several curves, and
-  its round trip through `parseHoverSignal`.
+  its round trip through `parseSelectionStore`.
 
 Commands, each of which must pass:
 

@@ -20,6 +20,7 @@
   --info-surface:              color-mix(in srgb, var(--curve-aqua-400) 10%, transparent);
   --success:                   var(--curve-green-400);
   --success-surface:           color-mix(in srgb, var(--curve-green-400) 8%, transparent);
+  --match-surface:             color-mix(in srgb, var(--curve-yellow-500) 18%, transparent);
 
   /* Curve color palettes (array-like, light -> dark)
      Usage from JS/TS/Scala.js:
@@ -2519,12 +2520,6 @@ button.summary-list-entry:hover {
   margin: 0;
   vertical-align: middle;
 }
-/* The Inherent box of a node the card's last query run matched, checked or
-   not. */
-.tree-grid-cell--matched .tree-grid-box {
-  outline: 2px dotted var(--foreground-variant);
-  outline-offset: 2px;
-}
 /* A node row's cell holds the colour picker popover of its curve. */
 .tree-grid td.tree-grid-cell {
   position: relative;
@@ -2533,10 +2528,15 @@ button.summary-list-entry:hover {
 .tree-grid .tree-grid-cell--hovered {
   box-shadow: inset 0 0 0 1px var(--foreground-muted);
 }
+/* The Inherent cell of a node the card's last query run matched, checked or
+   not. The row and column hover tints are images, so they lie over it. */
+.tree-grid .tree-grid-cell--matched {
+  background-color: var(--match-surface);
+}
 
 /* ── Curve sample toggle ──
    A node row's cell control: a short line with the column's marker, in the
-   curve's colour (--curve-colour) while the curve is drawn, and an empty
+   curve's colour (--curve-colour) while its box is checked, and an empty
    outline with the marker faint otherwise. */
 .curve-sample {
   position: relative;
@@ -2586,10 +2586,6 @@ button.summary-list-entry:hover {
   cursor: not-allowed;
   opacity: 0.5;
 }
-.tree-grid-cell--matched .curve-sample {
-  outline: 2px dotted var(--foreground-variant);
-  outline-offset: 2px;
-}
 /* end of curve sample toggle */
 .mitigation-name-cell {
   display: flex;
@@ -2633,7 +2629,7 @@ button.summary-list-entry:hover {
   gap: var(--sp-1);
   padding: var(--sp-0-5) var(--sp-1);
   border-radius: var(--radius-sm);
-  transition: background-color 0.1s, border-width 80ms ease, padding-left 80ms ease;
+  transition: background-color 0.1s;
 }
 
 .tree-node-row:hover {
@@ -3014,6 +3010,10 @@ button.summary-list-entry:hover {
 }
 .tree-grid-cell:hover .node-swatch-trigger {
   opacity: 1;
+}
+/* The place a swatch takes, held in a cell whose box is unchecked. */
+.node-swatch-trigger--empty {
+  visibility: hidden;
 }
 
 /* ── Swatch-picker popovers (per-node colour grid, slot palette row) ── */
