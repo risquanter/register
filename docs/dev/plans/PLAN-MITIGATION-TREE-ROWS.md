@@ -2,13 +2,13 @@
 
 **Status:** The tree rows and Parts A to E are implemented, and
 `commonJVM/test`, `server/test`, `app/test` and `serverIt/test` are green for
-them, and for Part F. BATS suites C and A and the browser checks are the
+them, and for Parts F and G. BATS suites C and A and the browser checks are the
 user's. The plan closes when every check in the
 section "Browser checks" passes.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which the user writes.
 
-The plan has eight parts. The first sections cover the rows of a tree card and
+The plan has nine parts. The first sections cover the rows of a tree card and
 the order of its selects, in the `app` module (Scala.js frontend) alone. Part
 A changes the body and the answer of both analysis endpoints, in the `common`,
 `server` and `app` modules. Part B makes the card's body a grid, in the `app`
@@ -17,8 +17,9 @@ comparison, in the `app` module. Part C lets a query run set a card's checked
 boxes, in all three modules. Part D makes a card's requests sample their
 inputs, in the `app` module. Part E removes duplicates a review found. Part F
 gives each curve its own colour, makes a node row's cell a line sample, and
-draws the chart's text for the hovered curve, in the `app` module. The
-remaining parts are implemented in the order B2, C, D, E, F, each with all
+draws the chart's text for the hovered curve, in the `app` module. Part G
+gives every curve its card's colour, highlights a query's matches on demand
+and makes the settings switches, in the `app` module. The remaining parts are implemented in the order B2, C, D, E, F, each with all
 test tiers green and its own commit before the next starts.
 
 ---
@@ -1643,10 +1644,9 @@ against them. Each is reversible.
    does not reach that card. MTR-D-23 states when a card is seeded.
 4. **A copy carries the source's grid, including which boxes its run checked,
    kept to the copy's tree.** Its Mirror is off, as today.
-5. **Colours keep their meaning.** A box the run checked draws in the query
-   palette (green). A box the user checked on a node the run matched draws in
-   the overlap palette (purple). Any other box the user checked draws in the
-   user palette (aqua). The rule is read for each box (MTR-D-26, in Part F).
+5. **A curve's colour is its card's** (MTR-D-29, in Part G). Who checked a
+   box does not affect a colour. This rule stated three palettes, by who
+   checked the box, until Part G replaced it.
 6. **A node row has no left border** (rule 6 of Part F). The Inherent cell's
    mark shows a match, and each cell shows its curve's colour.
 7. **Turning Mirror off keeps the card's boxes, as today, and clears its
@@ -1678,12 +1678,14 @@ matches `Fraud` (figure 900 000) and `Cyber` (figure 400 000). Query B matches
 
 | Step | Checked under Inherent | Marked | Drawn |
 |---|---|---|---|
-| run A | `Fraud`, `Cyber` by the run | `Fraud`, `Cyber` | both, green |
+| run A | `Fraud`, `Cyber` by the run | `Fraud`, `Cyber` | both |
 | uncheck `Cyber` | `Fraud` by the run | `Fraud`, `Cyber` | `Fraud` |
-| check `Outage` | `Fraud` by the run, `Outage` by the user | `Fraud`, `Cyber` | `Fraud` green, `Outage` aqua |
-| run B | `Outage` by the user | `Outage` | `Outage`, purple |
-| check Pin curves, run A | unchanged | `Fraud`, `Cyber` | `Outage`, aqua |
-| uncheck Pin curves, run B | `Outage` by the user | `Outage` | `Outage`, purple |
+| check `Outage` | `Fraud` by the run, `Outage` by the user | `Fraud`, `Cyber` | `Fraud`, `Outage` |
+| run B | `Outage` by the user | `Outage` | `Outage` |
+| check Pin curves, run A | unchanged | `Fraud`, `Cyber` | `Outage` |
+| uncheck Pin curves, run B | `Outage` by the user | `Outage` | `Outage` |
+
+Every curve drawn is a shade of the card's palette (MTR-D-29).
 
 #### Exact signatures
 
@@ -2561,19 +2563,10 @@ shape.
 
 #### The rules
 
-1. **A curve's automatic colour** is rule 5 of Part C, read for each box. The
-   Inherent box of a node whose box the run checked takes the query palette
-   (green). Any other box of a node the query colours takes the overlap
-   palette (purple). Every other box takes the card's palette. "A node the
-   query colours" is `LECChartState.queryColoured`: a match holding a checked
-   box, or a node whose box a run checked.
-
-   | Step | `Fraud` under Inherent | `Fraud` under Residual |
-   |---|---|---|
-   | The run matches `Fraud` and checks its Inherent box | green | no curve |
-   | The user checks `Fraud` under Residual | green | purple |
-   | The user unchecks `Fraud` under Inherent | no curve | purple |
-   | The user checks `Fraud` under Inherent again | purple | purple, another shade |
+1. **A curve's automatic colour** is a shade of its card's palette (MTR-D-29,
+   rule 1 of Part G). This rule gave a curve one of three palettes, by who
+   checked its box and whether the query matched its node, until Part G
+   replaced it.
 
 2. **The shade within a palette** is the node's shade moved on by the column's
    position among the eight columns. A palette has eight shades and a card
@@ -2886,6 +2879,365 @@ The leaked-state cleanup of the `register-dev` skill runs before
 `serverIt/test`. BATS suites C and A run when the part has landed. The
 browser checks are in "Part F" of the section below.
 
+### Part G — a curve takes its card's colour, a query's matches are highlighted on demand, and settings are switches
+
+**Status:** approved and implemented on 2026-12-07. Browser checks 40 to 45
+are the user's.
+
+Part F's browser checks showed that the three palettes of rule 1 of Part F
+could not be read without an explanation. A curve changed colour when its box
+was unchecked and checked again, although neither the risk nor the query had
+changed. The rulings below answer that on 2026-12-07.
+
+This part is in the `app` module alone. It changes no endpoint and no wire
+shape.
+
+#### Rulings
+
+- **MTR-D-29 — a curve's automatic colour is its card's.** Every curve of a
+  card takes a shade of the card's palette, whoever checked its box and
+  whatever the query matched. This replaces rule 5 of Part C and rule 1 of
+  Part F. MTR-D-26 stays: a colour belongs to a curve, and each curve has its
+  own colour picker.
+- **MTR-D-30 — the first card starts orange.** The baseline card's palette at
+  the start is `PaletteData.Orange`, chosen by the user as a warm family. The
+  Design view's tree takes the same family. Aqua takes Orange's place among
+  the comparison cards' starting palettes.
+- **MTR-D-31 — a query's matches are highlighted on demand.** The chart's
+  control panel gains a **Highlight query matches** switch, off at the start.
+  While it is on, each chart draws at full strength the curves of the nodes
+  its card's last query run matched, and fades the others.
+- **MTR-D-32 — a setting that takes effect at once is a switch.** Every
+  checkbox that changes a setting immediately becomes an on/off switch. NN/g's
+  toggle-switch guidelines give that job to a switch and keep the checkbox for
+  a choice a Save or Submit applies. The boxes of the grid stay checkboxes,
+  because they select what a column applies and what is drawn.
+
+#### The rules
+
+1. **A curve's automatic colour** is `ColorAssigner.shade(palette, curve)`,
+   where `palette` is the card's. The shade rule is rule 2 of Part F,
+   unchanged. A picked colour wins, as rule 3 of Part F states.
+
+   | Step | `Fraud` under Inherent | `Fraud` under Residual |
+   |---|---|---|
+   | The run matches `Fraud` and checks its Inherent box | orange | no curve |
+   | The user checks `Fraud` under Residual | orange | orange, another shade |
+   | The user unchecks `Fraud` under Inherent | no curve | the same shade |
+   | The user checks `Fraud` under Inherent again | the same shade as in step 1 | the same shade |
+
+2. **The Overlay chart is unchanged.** It already colours a side's curves by
+   `shade` of that side's palette. Under rule 1 a card's own chart and its
+   side of the Overlay chart give a curve the same colour.
+3. **What the highlight fades.** While the switch is on and nothing is
+   hovered, a curve whose node is not among its card's matched nodes is drawn
+   at `VegaSpecShared.DimmedOpacity`, with its markers and its vertical
+   lines. A curve of a matched node is drawn in full, under every column.
+4. **Hover wins.** While a curve or a cell is hovered, rule 5 of Part F
+   decides what is faded, as it does today.
+5. **A chart with no matched curve fades nothing.** Otherwise the switch
+   would fade every curve of a card whose query matched nothing drawn.
+6. **The switch is disabled while no card draws a matched node's curve.** Its
+   hover text then says so.
+7. **The switch sets a signal on the live chart** through
+   `ChartParams.applyTo`, as the annotation boxes do, so the chart is not
+   rebuilt. Which series are matched is part of the spec. A change of a
+   card's matched and drawn nodes therefore rebuilds that card's spec, as a
+   change of a colour does today.
+8. **The yellow Inherent cell is unchanged.** It marks a match whether or not
+   its box is checked.
+9. **The switches of MTR-D-32** are these, and no other control changes:
+
+   | Control | Where |
+   |---|---|
+   | The seven annotation boxes, and the new switch | `LecChartControls` |
+   | **Pin curves**, on every card | `AnalyzeView.renderPinCurves` |
+   | The instant-validation box of the query pane | `AnalyzeView` |
+   | **Show preview** on the leaf form | `RiskLeafFormView` |
+
+   A switch is a native checkbox with `role="switch"`, so the keyboard and a
+   screen reader treat it as one. The stylesheet draws the track and the
+   thumb.
+10. **`checkedByRun` keeps its job.** A run still unchecks the boxes the
+    previous run checked. It no longer affects a colour.
+
+The plan's own choice, reversed by a small edit: the shade rule stays a
+function of the node and the column. A shade given by the order of checking
+was considered and not taken, because a curve's colour would then depend on
+the order of clicks and differ between a card and its mirror.
+
+#### Signatures
+
+`modules/app/src/main/scala/app/chart/PaletteData.scala`:
+
+```scala
+/** The family a card starts with where nothing else assigns one: the first
+  * card of the Analyze view, and the Design view's tree. Chosen by this
+  * project. */
+val Default: Vector[HexColor] = Orange
+```
+
+The header comment's three roles for Green, Aqua and Purple go.
+
+`modules/app/src/main/scala/app/chart/ColorAssigner.scala`:
+
+```scala
+/** @param checked   Every curve the card holds a checked box for
+  * @param palette   The card's palette
+  * @param overrides Picked colours, applied over the automatic ones
+  * @return Map from curve to HexColor for every curve in `checked` */
+def assign(
+  checked:   Set[CurveKey],
+  palette:   Vector[HexColor],
+  overrides: Map[CurveKey, HexColor]
+): Map[CurveKey, HexColor]
+```
+
+`paletteOf` goes. `shade` and `pairWithColors` keep their signatures.
+
+`modules/app/src/main/scala/app/chart/LecChartParams.scala`:
+
+```scala
+enum LecAnnotation(val signalName: String, val label: String, val defaultOn: Boolean):
+  // the seven existing cases, then
+  case Matches extends LecAnnotation("highlightMatches", "Highlight query matches", false)
+```
+
+`signalName` is a Vega signal name, a contract with the spec that declares
+it. `label` is the text beside the switch. The enum's description becomes "an
+on/off control of the LEC chart".
+
+`modules/app/src/main/scala/app/chart/VegaSpecShared.scala`:
+
+```scala
+/** The param holding the ids of the series the matches highlight keeps at
+  * full strength. A name of this project's, shared by the spec that declares
+  * the param and the expressions that read it. */
+val MatchedSeriesParam: String = "matchedSeries"
+
+/** Expr: the matches highlight fades this row. It is on, the chart draws a
+  * matched series, and this row's series is not one. */
+val fadedByHighlightTest: String
+
+/** Expr: nothing is hovered, and the matches highlight does not fade this
+  * row. */
+def restingTest(hoverParam: String): String
+```
+
+`hoverOpacityConditions` keeps its signature. Its last condition reads
+`restingTest` in place of `hoverStoreEmptyTest`. Its two callers are the LEC
+chart's marker layer and `verticalRuleLayers` with a `HoverLink`, and both
+are in a spec that declares the two names. `indexof` and `length` are
+functions of Vega's expression language. The three `String`s are Vega
+expressions and a Vega param name, which Vega holds as text.
+
+`modules/app/src/main/scala/app/chart/LECSpecBuilder.scala`:
+
+```scala
+final case class ChartSeries(
+  curve: LECNodeCurve, column: GridColumn, colour: HexColor,
+  seriesId: String, label: String, origin: Option[String],
+  matched: Boolean
+)
+
+def build(
+  curves: Vector[(LECNodeCurve, GridColumn, HexColor)],
+  matched: Set[NodeId],
+  origin: Option[String],
+  width: Int = VegaSpecShared.DefaultChartWidth,
+  height: Int = DefaultHeight,
+  pinned: Option[PinnedAxes],
+  responsive: Boolean = false,
+  zoomable: Boolean = false
+): js.Dynamic
+```
+
+`matched` holds the nodes whose curves the highlight keeps in full.
+`buildSpec` declares `MatchedSeriesParam` with the ids of the series whose
+`matched` is true, and the line layer's opacity reads `restingTest`. The
+series ids are values of the param, and no id is written into an expression.
+
+`modules/app/src/main/scala/app/chart/CompareColorAssigner.scala`:
+`OverlaySide` gains `matched: Set[NodeId]` after `visible`, and
+`pairForOverlay` sets each series' `matched` from it.
+
+`modules/app/src/main/scala/app/state/LECChartState.scala`:
+
+```scala
+/** The nodes the card's last query run matched that hold a checked box. */
+val matchedDrawn: Signal[Set[NodeId]]
+```
+
+`curveColorMap` reads the grid, the picked colours, the preview and the
+card's palette, and no longer the matches. `specSignal` passes `matchedDrawn`
+to `build`. `queryColoured` goes.
+
+`modules/app/src/main/scala/app/state/CompareState.scala`:
+
+```scala
+val slotDefaultPalettes: Vector[Vector[HexColor]] = Vector(
+  PaletteData.Purple, PaletteData.Aqua, PaletteData.Green,
+  PaletteData.Yellow, PaletteData.Red, PaletteData.Pink, PaletteData.Emerald
+)
+val baselinePalette: Var[Vector[HexColor]] = Var(PaletteData.Default)
+```
+
+`modules/app/src/main/scala/app/Main.scala`: the Design view's tree takes
+`userPalette = Val(PaletteData.Default)`.
+
+`modules/app/src/main/scala/app/components/Switch.scala`, new:
+
+```scala
+/** An on/off setting that takes effect at once: a native checkbox with the
+  * switch role, drawn as a track and a thumb, with `text` beside it. A click
+  * reports the state wanted. Owns no state. */
+object Switch:
+  def apply(
+    text:     String,
+    on:       Signal[Boolean],
+    disabled: Signal[Boolean],
+    tooltip:  Signal[String],
+    onSet:    Boolean => Unit
+  ): HtmlElement
+```
+
+`text` is a label of the view that calls it, and `tooltip` is a sentence of
+`NoticeMessages`. No type holds a sentence.
+
+`modules/app/src/main/scala/app/components/LecChartControls.scala`:
+
+```scala
+def apply(
+  params: Signal[ChartParams],
+  matchesDrawn: Signal[Boolean],
+  onSetInterpolation: Interpolation => Unit,
+  onToggle: LecAnnotation => Unit
+): HtmlElement
+```
+
+Each case of `LecAnnotation` is drawn with `Switch`. The `Matches` switch is
+disabled while `matchesDrawn` is false.
+
+`modules/app/src/main/scala/app/views/NoticeMessages.scala`:
+
+```scala
+/** The Highlight query matches switch while no card draws a matched node's curve. */
+val NoMatchesDrawn: String = "No drawn curve belongs to a node the last query run matched."
+```
+
+`modules/app/src/main/scala/app/views/AnalyzeView.scala`: `SlotOverlayInput`
+gains `matched: Set[NodeId]` after `visible`, the tuple of `slotPanelInputs`
+gains the same set, and `panelSpec` gains `matched: Set[NodeId]`. The view
+derives `matchesDrawn` from every card's `matchedDrawn` and passes it to
+`LecChartControls`. `renderPinCurves` and the instant-validation box are
+built with `Switch`. The reset of the baseline's palette sets
+`PaletteData.Default`.
+
+`modules/app/src/main/scala/app/views/RiskLeafFormView.scala`: **Show
+preview** is built with `Switch`.
+
+`modules/app/styles/app.css`: one block between the comments `Switch` and
+`end of switch`. The checkbox rules of `.form-preview-toggle` go, and the
+class keeps its layout rules.
+
+#### Family search
+
+- `LecAnnotation.Matches`: generalise. The enum already gives each case a
+  signal, a default and a control in the panel, and `ChartParams` holds the
+  set, so the switch needs no state of its own.
+- `PaletteData.Default`: replace. Three sites write `PaletteData.Aqua` as a
+  starting family: `CompareState.baselinePalette`, the palette reset in
+  `AnalyzeView`, and the Design view's tree in `Main`.
+- `Switch`: keep. `CurveSampleToggle` is a button that draws a line sample,
+  `FormInputs` holds labelled form inputs, and `renderSlidingToggle` chooses
+  among the cases of an enum. No component draws an on/off control.
+- `matchedDrawn`: keep. It takes the place of `queryColoured`, which also
+  held the boxes a run checked.
+- `ChartSeries.matched`, `OverlaySide.matched` and
+  `SlotOverlayInput.matched`: keep. No member says whether a series' node is
+  matched.
+- `MatchedSeriesParam`, `fadedByHighlightTest` and `restingTest`: keep.
+  `hoverStoreEmptyTest` is the nearest, and it knows nothing of the matches.
+- `NoticeMessages.NoMatchesDrawn`: keep. No sentence says this.
+
+#### ADR alignment
+
+- **ADR-019** (frontend component architecture): compliant. `Switch` and
+  `LecChartControls` are `object` methods that own no `Var`, take signals and
+  report through callbacks (§1, §2, §5). `matchedDrawn` and `matchesDrawn`
+  are derived signals (§4).
+- **ADR-037** (constants and closed sets): compliant. The switch is a case of
+  the existing enum (§1). `PaletteData.Default` and `MatchedSeriesParam` are
+  named constants that state their origin (§3). The hover text is a named
+  sentence (§5). No signature gains a default (§4).
+- **ADR-033** (exception boundaries): compliant. The new signal is set by the
+  loop in `ChartParams.applyTo`, inside its existing `JsBoundary.orElse`.
+- **ADR-029** (injection defence): compliant. No text a user typed enters a
+  Vega expression. The matched series ids are values of a param.
+- **ADR-001** and **ADR-018**: compliant. The matched nodes are `NodeId`s up
+  to the spec builder.
+- **ADR-011** (imports): compliant.
+
+#### Terminology impact
+
+None. `docs/user/TERMINOLOGY.md` has no entry on a curve's colour or on the
+chart's controls.
+
+#### Documents that describe this
+
+- `docs/user/UI-OVERVIEW.md` states MTR-D-29 to MTR-D-31. It gains the
+  switch's name and place, and "switch" for the controls of MTR-D-32.
+- `docs/user/MITIGATION-WALKTHROUGH.md`, step 11: the **Labels** box and
+  **Pin curves** are switches.
+- This plan: rule 5 and the worked example of Part C, rule 1 of Part F, and
+  browser checks 33 and 34 state the three palettes. They are swept when this
+  part lands.
+
+#### Open decisions
+
+None.
+
+#### Verification
+
+Tests in `modules/app/src/test/scala/`:
+
+- `app/chart/ColorAssignerSpec.scala`: the four steps of rule 1's table give
+  shades of the card's palette, and the Residual shade is the same in steps
+  2 to 4. The four tests of the green and purple palettes go with the rule
+  they pinned. The shade and picked-colour tests stay.
+- `app/chart/VegaSpecSharedSpec.scala`: `fadedByHighlightTest` reads the
+  `Matches` signal and `MatchedSeriesParam`; the last condition of
+  `hoverOpacityConditions` is `restingTest`.
+- `app/chart/LECSpecBuilderSpec.scala`, new: a spec built with one matched
+  node declares `MatchedSeriesParam` holding that node's series ids under
+  every column drawn, and declares the `Matches` signal as false; a spec
+  built with no matched node declares the param empty.
+- `app/chart/LecChartParamsSpec.scala`: `Matches` is not among the defaults,
+  and `applyTo` sets its signal.
+- `app/chart/CompareColorAssignerSpec.scala`: a side's matched nodes mark its
+  series and no other side's.
+- `app/state/LECChartStateSpec.scala`: the colour map does not change when
+  the matches change; `matchedDrawn` holds a match only while its box is
+  checked. The two colour tests that expect green and purple change to the
+  card's palette, because the rule they pinned is replaced.
+- `app/state/CompareStateSpec.scala`: the baseline starts with
+  `PaletteData.Default`, and no comparison card starts with it.
+
+`Switch` holds no logic of its own and has no test. Browser checks 40 to 45
+cover it.
+
+Commands, each of which must pass:
+
+```bash
+sbt 'commonJVM/test; server/test'
+sbt app/test
+sbt "serverIt/test"
+```
+
+The leaked-state cleanup of the `register-dev` skill runs before
+`serverIt/test`. BATS suites C and A run when the part has landed. The
+browser checks are in "Part G" of the section below.
+
 ---
 
 ## Browser checks
@@ -3020,18 +3372,17 @@ tree:
 
 ### Part C — the worked example on the walkthrough's tree
 
-19. Uncheck every box on the baseline. Each step gives the stated result. Green
-    is a box the run checked, aqua a box the user checked, and purple a box the
-    user checked on a node the run matched.
+19. Uncheck every box on the baseline. Each step gives the stated result.
+    Every curve drawn is a shade of the card's palette (MTR-D-29).
 
     | Step | Checked under Inherent | Marked | Drawn |
     |---|---|---|---|
-    | run Query A | Cloud Outage, Payment Fraud, Key Supplier Failure, by the run | the same three | three curves, green |
-    | uncheck Payment Fraud | Cloud Outage, Key Supplier Failure, by the run | the same three as before | two curves, green |
-    | check Regulatory Fine | as before, and Regulatory Fine by the user | the same three as before | two green, Regulatory Fine aqua |
-    | run Query B | Regulatory Fine by the user | Regulatory Fine | Regulatory Fine, purple |
-    | check Pin curves, run Query A | unchanged | the three Operations leaves | Regulatory Fine, aqua |
-    | uncheck Pin curves, run Query B | Regulatory Fine by the user | Regulatory Fine | Regulatory Fine, purple |
+    | run Query A | Cloud Outage, Payment Fraud, Key Supplier Failure, by the run | the same three | three curves |
+    | uncheck Payment Fraud | Cloud Outage, Key Supplier Failure, by the run | the same three as before | two curves |
+    | check Regulatory Fine | as before, and Regulatory Fine by the user | the same three as before | three curves |
+    | run Query B | Regulatory Fine by the user | Regulatory Fine | Regulatory Fine |
+    | switch Pin curves on, run Query A | unchanged | the three Operations leaves | Regulatory Fine |
+    | switch Pin curves off, run Query B | Regulatory Fine by the user | Regulatory Fine | Regulatory Fine |
 
 20. **A rewind runs the query again** (MTR-D-15). Run the walkthrough's
     residual query from step 9:
@@ -3086,10 +3437,11 @@ tree:
 
 33. Set the baseline to `with-controls` on the walkthrough's tree and click
     **Run**. Each matched leaf's Inherent cell shows a line with a circle, in
-    a shade of green. Every other cell shows an empty outline.
+    a shade of the card's palette. Every other cell shows an empty outline.
 34. **A colour for each curve** (MTR-D-26). Click the Residual cell of one
-    matched leaf. Its Residual cell shows a line with a triangle in purple.
-    Its Inherent cell and its Inherent curve stay green.
+    matched leaf. Its Residual cell shows a line with a triangle, in another
+    shade of the card's palette. Its Inherent cell and its Inherent curve
+    keep their shade.
 35. Move the pointer over that Residual cell. A swatch appears in the cell.
     Click it and pick a colour. The Residual curve and its cell take the
     colour. The Inherent curve keeps its own.
@@ -3104,8 +3456,39 @@ tree:
 39. **The chart's text** (MTR-D-28). With no curve hovered, the chart shows
     its vertical lines and no text. With the pointer over a curve or a cell,
     that curve's labels and its no-loss text are shown, and can be read.
-    Uncheck **Labels** in the chart's control panel. No text is shown under
-    the pointer either. Check it again.
+    Switch **Labels** off in the chart's control panel. No text is shown
+    under the pointer either. Switch it on again.
+
+### Part G — the card's colour, the highlight and the switches
+
+These checks apply once Part G has landed.
+
+40. **The card's colour** (MTR-D-29, MTR-D-30). Open the walkthrough's tree on
+    `with-controls`. Check `Enterprise` under Inherent and under Residual.
+    Both curves are shades of orange. Click **Run**. The matched leaves'
+    curves are shades of orange too. Uncheck and check one matched leaf's
+    Inherent cell. Its curve returns in the same shade.
+41. **The match cell.** Each matched leaf's Inherent cell is yellow. Its
+    orange line sample can be told from the yellow, for the lightest and for
+    the darkest orange shade drawn.
+42. **The highlight** (MTR-D-31). Before a run, **Highlight query matches** is
+    disabled, and its hover text says why. After the run it is enabled and
+    off. Switch it on. The matched leaves' curves stay in full, and both
+    `Enterprise` curves fade with their markers and vertical lines. Move the
+    pointer over an `Enterprise` cell. That curve is in full and the others
+    fade. Move the pointer away. The highlight returns. Switch it off. Every
+    curve is in full.
+43. **The highlight with two cards.** Add a comparison card on `main` and run
+    a query on it. With the switch on, the Overlay chart keeps each card's
+    matched curves in full. In Side by side, each panel does.
+44. **The comparison cards' colours.** The first comparison card is purple
+    and the second is aqua. The palette reset on the baseline card returns it
+    to orange.
+45. **The switches** (MTR-D-32). The chart's eight controls, **Pin curves**
+    on each card, the instant-validation control of the query pane and
+    **Show preview** on the Design view's leaf form are switches. Each takes
+    effect at the click. Tab to one and press Space. It flips, and it shows a
+    focus ring.
 
 ### Teardown
 
