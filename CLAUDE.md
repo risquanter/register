@@ -13,7 +13,10 @@ This repo keeps its detailed working rules in `.claude/skills/`, which is the si
 
 Six **path-scoped rule files** live in `.claude/rules/` and hold the project's coding rules: `scala-algebraic-design.md`, `scala-domain.md`, `scala-style.md`, `scala-test.md`, `laminar.md` and `security.md`. Each declares the file patterns it governs in its `paths` frontmatter, so it loads on its own when a matching file is read or edited. A reload happens before any file is touched, which is the one moment none of them is loaded — the `reload` skill therefore reads all six explicitly.
 
-Two **global** (user-level) skills bind here as well. They live in `~/.claude/skills/`, outside this repository, and apply in every project:
+These **global** (user-level) skills bind here as well. They live in `~/.claude/skills/`, outside this repository, and apply in every project:
+
+- `algebraic-structure` — **before writing the signatures of a plan, before writing a signature echo, and before editing an operation.** It holds the structures a plan and an echo must name, their laws, the check, and the four outcomes the check states. Register's instances for it, the ZIO Prelude type that carries each structure, are in `.claude/rules/scala-algebraic-design.md`.
+- `family-search` — **before writing the signatures of a plan, before writing a signature echo, and before adding a type or a member.** It holds the search and its four outcomes. Register's families for it are in `.claude/rules/scala-algebraic-design.md`, "Register's families".
 
 - `plan-writing-style` — **before writing or editing any plan document, and when reviewing one.** Plan Quality Gate item 6 checks conformance, so a plan written without it fails the gate.
 - `doc-writing-style` — **before writing or editing any user-facing document** (tutorial, guide, runbook, README, operations doc).
@@ -61,10 +64,14 @@ document, halt, and get an accepted signal on the document itself.
 1. **Exact signatures** — every new or changed function, type, endpoint and DTO
    written out verbatim as copy-pasteable Scala or Tapir definitions, not
    described in prose. Every new type, enum, case, object or method in the plan
-   carries the outcome of the family search in
-   `.claude/rules/scala-algebraic-design.md`: reuse, generalise, replace or
-   keep, with the existing member quoted or the difference stated. A plan
-   proposes only members whose outcome is replace or keep. Every `String` or other raw primitive in a signature the plan writes
+   carries its family-search outcome in the words of the global skill
+   `family-search`: reuse, generalise, replace or keep, with the existing
+   member quoted or the difference stated. A plan proposes only members whose
+   outcome is replace or keep. Every new or changed operation carries its
+   structure outcome, one line in the words of the global skill
+   `algebraic-structure`: holds, none, recast or repair. A recast or a repair
+   is resolved in the plan, so the signature written is the one that follows
+   from it. Every `String` or other raw primitive in a signature the plan writes
    or calls — parameter or return — carries either the existing type that
    replaces it or the stated reason none applies; "the receiver takes `String`"
    is not a reason.
@@ -147,7 +154,10 @@ structure the operation participates in, auditing that every domain wrapper it
 names is reachable from the module being edited, and finding the family a new
 type joins before placing it — are in
 `.claude/rules/scala-algebraic-design.md`, and their output is what the echo
-carries.
+carries. The structure is stated as an outcome line of the global skill
+`algebraic-structure`, and the family as an outcome of the global skill
+`family-search`. The rule file holds register's instances and families for
+the two.
 
 ## The review halt (G6)
 

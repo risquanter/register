@@ -22,6 +22,12 @@ content that echo carries.
 
 ### Name the structure the operation participates in
 
+The check, the laws of each structure and the four outcomes it states (holds,
+none, recast, repair) are in the global skill `algebraic-structure`. This
+section holds register's instances for it: the type that carries each
+structure here. Layers A and B below are the recognition questions for the
+same structures.
+
 Say which it is — aggregation, transformation, validation, sequencing or
 traversal — before writing the signature, because the structure decides the
 signature rather than the reverse:
@@ -56,58 +62,18 @@ produces a compile error that reads like a design problem and is not one.
 
 ### Find the family the type belongs to
 
-The search answers one question for each new type, enum case, field and
-method: should it be written as proposed? Its result is a recommendation for
-each member. A list of families, files and quoted members is not a result.
+The search, its two directions, the four outcomes (reuse, generalise, replace,
+keep) and the form of an outcome line are in the global skill `family-search`.
+What follows is what register adds to it.
 
-**Search two ways, against the code as it stands.** The answers come from the
-repository, never from a list in a document, because a list goes stale as the
-code moves.
+#### Register's families
 
-- **By declaration.** Find the family the member joins: Iron refinement alias,
-  opaque type, nominal wrapper (ADR-018), smart constructor, wire request or
-  response type, Tapir codec, validation utility, domain aggregate, or the
-  state, trigger and helper members of a class. Compare field names and types,
-  case names and parameter lists, not only type names.
-- **By job.** State in one sentence what the member does, in domain words and
-  without its types. Search for what it would touch: the endpoints, `Var`s,
-  signals and domain types it reads or writes, and the calls it would make.
-  This finds a site that does the same job with another interface.
-
-**State one outcome per member.** There are four:
-
-1. **Reuse.** An existing type or function does the job. The member is not
-   written. Name the existing one, and the call that takes its place.
-2. **Generalise.** An existing one does the job for another type or case. Name
-   the change to the existing member that covers both. The member is not
-   written. A new closed set whose cases name the same domain fields or values
-   as an existing set is that set. A new function whose rule is an existing
-   function's rule applied to another type generalises that function.
-3. **Replace.** The member does a job that existing sites write out
-   separately. Name each site that moves to it.
-4. **Keep.** No clear improvement exists. Either nothing does this job, which
-   is said as "no existing member does this job", or the nearest member differs
-   in a way stated in one sentence.
-
-Each outcome carries its evidence: the existing member quoted with its file and
-line, or the sentence that states the difference.
-
-**Report the result, not the search.** A Reuse, Generalise or Replace outcome
-gets a paragraph: what is written instead, and why. A Keep outcome is one line:
-the member, "keep", and the difference. A member that follows its family's
-naming pattern needs no mention of it. A name that breaks the pattern is a
-finding, with the name it should have.
-
-**Duplicates between existing sites are findings too.** When the job search
-finds two existing sites doing one job, name both and the fix, in the same four
-outcomes, even when the new member is kept. The search has already read them,
-so nothing else will report them.
-
-**When a fix found here is made.** The proposal it applies to is corrected
-before it is presented. A fix to existing code is made when the global
-instructions' "Do the work now" section says, with an echo first where it
-changes a signature. A fix that rests on an unchecked premise is checked before
-it is recommended, and a fix with consequences on both sides is a decision.
+- **By declaration**, the families a member can join here: Iron refinement
+  alias, opaque type, nominal wrapper (ADR-018), smart constructor, wire
+  request or response type, Tapir codec, validation utility, domain aggregate,
+  or the state, trigger and helper members of a class.
+- **By job**, what a member can touch here: the endpoints, `Var`s, signals and
+  domain types it reads or writes, and the calls it would make.
 
 A worked example, for a new refinement holding a non-blank label of at most 50
 characters. The declaration search:
