@@ -4,7 +4,7 @@ import zio.test.*
 import com.raquo.laminar.api.L.*
 import com.raquo.airstream.ownership.ManualOwner
 
-import app.chart.{GridColumn, PaletteData}
+import app.chart.{CardPalette, GridColumn}
 import app.core.RequestFailure
 import com.risquanter.register.domain.data.{RiskLeaf, RiskPortfolio, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, NodeId, SafeName, ScenarioName, TreeId, WorkspaceKeySecret}
@@ -56,7 +56,7 @@ object TreeViewStateSpec extends ZIOSpecDefault:
       activeBranchSignal = branch.signal,
       atSignal           = at.signal,
       treeChoices        = choices.events,
-      userPalette        = Val(PaletteData.Aqua),
+      userPalette        = Val(CardPalette.OrangeAqua),
       branchDisplay      = None,
       sendStructure      = (k, t, b, a) => { sent.update(_ :+ Sent(k, t, b, a)); answers.events },
       sendCurves         = (_, _, _, _, _) => EventStream.empty

@@ -228,6 +228,19 @@ object VegaSpecShared:
       "value" -> 0
     )
 
+  /** The opacity of a mark drawn for the hovered series only, whatever the
+    * switches say: full for the hovered series, none otherwise.
+    *
+    * {{{
+    * hoveredSeriesOpacity("hover")   // condition: hovered -> 1; otherwise 0
+    * }}}
+    */
+  def hoveredSeriesOpacity(selection: String): js.Dynamic =
+    js.Dynamic.literal(
+      "condition" -> js.Dynamic.literal("param" -> selection, "empty" -> false, "value" -> 1),
+      "value"     -> 0
+    )
+
   /** TWO layers — one rule layer + one text layer — covering ALL given data.
     * Colour, dash, label, and toggle visibility come from datum fields (via
     * mark-property exprs), so any number of annotations costs two layers, not

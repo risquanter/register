@@ -9,7 +9,7 @@ import io.github.iltotore.iron.*
 
 import scala.collection.mutable
 
-import app.chart.{ColorAssigner, CurveKey, GridColumn, PaletteData, UserColumn}
+import app.chart.{CardPalette, ColorAssigner, CurveKey, GridColumn, PaletteData, UserColumn}
 import app.core.{LocalProblem, RequestFailure}
 import com.risquanter.register.domain.data.{
   LECNodeCurve, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
@@ -50,7 +50,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       selectedTree   = tree,
       branchSignal   = Val(BranchChoice.Main),
       atSignal       = Val(Option.empty[CommitHash]),
-      userPalette    = Val(PaletteData.Aqua),
+      userPalette    = Val(CardPalette.OrangeAqua),
       origin         = Val(None),
       sendCurves     = (_, _, _, _, _) => EventStream.empty
     )
@@ -80,7 +80,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       selectedTree   = tree.signal,
       branchSignal   = branch.signal,
       atSignal       = at.signal,
-      userPalette    = Val(PaletteData.Aqua),
+      userPalette    = Val(CardPalette.OrangeAqua),
       origin         = Val(None),
       sendCurves     = (k, t, r, b, a) => { sent.update(_ :+ Sent(k, t, r, b, a)); EventStream.empty }
     )
@@ -264,9 +264,9 @@ object LECChartStateSpec extends ZIOSpecDefault:
       owner.killSubscriptions()
       assertTrue(
         afterRun == Map(
-          inherentOf(n1) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n1)),
-          inherentOf(n2) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n2)),
-          inherentOf(n3) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n3))
+          inherentOf(n1) -> ColorAssigner.shade(CardPalette.OrangeAqua,inherentOf(n1)),
+          inherentOf(n2) -> ColorAssigner.shade(CardPalette.OrangeAqua,inherentOf(n2)),
+          inherentOf(n3) -> ColorAssigner.shade(CardPalette.OrangeAqua,inherentOf(n3))
         ),
         colours == afterRun,
         emissions == emissionsAfterRun
@@ -284,8 +284,8 @@ object LECChartStateSpec extends ZIOSpecDefault:
       owner.killSubscriptions()
       val residual = CurveKey(n1, GridColumn.Residual)
       assertTrue(colours == Map(
-        inherentOf(n1) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n1)),
-        residual       -> ColorAssigner.shade(PaletteData.Aqua, residual)
+        inherentOf(n1) -> ColorAssigner.shade(CardPalette.OrangeAqua,inherentOf(n1)),
+        residual       -> ColorAssigner.shade(CardPalette.OrangeAqua,residual)
       ))
     },
 
@@ -308,7 +308,8 @@ object LECChartStateSpec extends ZIOSpecDefault:
       val state  = newState
       var colours = Map.empty[CurveKey, HexColor]
       state.curveColorMap.foreach(colours = _)(using owner)
-      val picked = PaletteData.Orange.head
+      // A shade no curve of the card's palette can take.
+      val picked = PaletteData.Emerald.last
       val underA = CurveKey(n1, columnA)
       state.addColumn()
       state.setChecked(GridColumn.Inherent, n1, on = true)
@@ -321,8 +322,8 @@ object LECChartStateSpec extends ZIOSpecDefault:
       owner.killSubscriptions()
       assertTrue(
         afterPick(underA) == picked,
-        afterPick(inherentOf(n1)) == ColorAssigner.shade(PaletteData.Aqua, inherentOf(n1)),
-        colours(underA) == ColorAssigner.shade(PaletteData.Aqua, underA)
+        afterPick(inherentOf(n1)) == ColorAssigner.shade(CardPalette.OrangeAqua,inherentOf(n1)),
+        colours(underA) == ColorAssigner.shade(CardPalette.OrangeAqua,underA)
       )
     },
 
@@ -665,7 +666,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       selectedTree   = Val[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM)),
       branchSignal   = Val(BranchChoice.Main),
       atSignal       = Val(Option.empty[CommitHash]),
-      userPalette    = Val(PaletteData.Aqua),
+      userPalette    = Val(CardPalette.OrangeAqua),
       origin         = Val(None),
       sendCurves     = (_, _, _, _, _) => {
         val answer = new EventBus[Either[RequestFailure, LECCurvesResponse]]

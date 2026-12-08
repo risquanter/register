@@ -65,8 +65,33 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
       assertTrue(matchedSeries(build(Set(absent))) == Some(Nil))
     },
 
-    test("the spec declares the matches highlight signal, off") {
-      val declared = paramValue(build(Set(fraud)), LecAnnotation.Matches.signalName)
-      assertTrue(declared.map(_.asInstanceOf[Boolean]) == Some(false))
+    test("the spec declares every switch signal, off") {
+      val built = build(Set(fraud))
+      assertTrue(LecAnnotation.values.forall { a =>
+        paramValue(built, a.signalName).map(_.asInstanceOf[Boolean]) == Some(false)
+      })
+    },
+
+    test("the spec holds one name row per series, at the middle point of its curve, with its legend label") {
+      val rows = nameRows(build(Set.empty))
+      assertTrue(
+        rows.map(_.selectDynamic(VegaSpecShared.SeriesIdField).asInstanceOf[String]).toSet ==
+          curves.map((c, column, _) => LECSpecBuilder.seriesIdOf(CurveKey(c.id, column))).toSet,
+        rows.forall(_.loss.asInstanceOf[Double] == 100.0),
+        rows.map(_.selectDynamic(LECSpecBuilder.NameField).asInstanceOf[String]).toSet == Set("Node", "Node (Residual)")
+      )
+    },
+
+    test("a name is drawn for the hovered series whatever the switches say") {
+      val opacity = js.JSON.stringify(nameLayer(build(Set.empty)).encoding.opacity)
+      assertTrue(LecAnnotation.values.forall(a => !opacity.contains(a.signalName)))
     }
   )
+
+  /** The layer of `spec` whose rows carry a series' name. */
+  private def nameLayer(spec: js.Dynamic): js.Dynamic =
+    spec.layer.asInstanceOf[js.Array[js.Dynamic]].toList
+      .find(layer => js.JSON.stringify(layer.encoding).contains(LECSpecBuilder.NameField)).get
+
+  private def nameRows(spec: js.Dynamic): List[js.Dynamic] =
+    nameLayer(spec).data.values.asInstanceOf[js.Array[js.Dynamic]].toList

@@ -22,25 +22,21 @@ object Interpolation:
     values.find(_.signalValue == s).getOrElse(default)
 
 /** An on/off control of the LEC chart. `signalName` is the Vega signal the
-  * spec's opacity `expr` reads; `defaultOn` is its initial state. The set of
+  * spec's opacity `expr` reads. Every control is off at the start. The set of
   * cases is the single source of truth for the signal declarations in
   * `LECSpecBuilder` and the switches in `LecChartControls`. The first six
   * show a kind of annotation. `Labels` shows the annotations' text, for the
   * hovered curve only. `Matches` fades the curves of the nodes the card's
   * last query run did not match. */
-enum LecAnnotation(val signalName: String, val label: String, val defaultOn: Boolean):
-  case P90    extends LecAnnotation("showP90", "P90", false)
-  case P95    extends LecAnnotation("showP95", "P95", true)
-  case P99    extends LecAnnotation("showP99", "P99", false)
-  case P995   extends LecAnnotation("showP995", "P99.5", false)
-  case AAL    extends LecAnnotation("showAAL", "AAL", true)
-  case NoLoss extends LecAnnotation("showNoLossProbability", "No-loss probability", true)
-  case Labels extends LecAnnotation("showLabels", "Labels", true)
-  case Matches extends LecAnnotation("highlightMatches", "Highlight query matches", false)
-
-object LecAnnotation:
-  /** The controls on at the start (the `defaultOn` cases). */
-  val defaults: Set[LecAnnotation] = values.filter(_.defaultOn).toSet
+enum LecAnnotation(val signalName: String, val label: String):
+  case P90    extends LecAnnotation("showP90", "P90")
+  case P95    extends LecAnnotation("showP95", "P95")
+  case P99    extends LecAnnotation("showP99", "P99")
+  case P995   extends LecAnnotation("showP995", "P99.5")
+  case AAL    extends LecAnnotation("showAAL", "AAL")
+  case NoLoss extends LecAnnotation("showNoLossProbability", "No-loss probability")
+  case Labels extends LecAnnotation("showLabels", "Labels")
+  case Matches extends LecAnnotation("highlightMatches", "Highlight query matches")
 
 /** The user's LEC chart-control state, and the sole bridge that pushes it onto
   * a live Vega view. Held app-side (`ChartParamStore`) as the source of truth;
@@ -64,4 +60,5 @@ final case class ChartParams(interpolation: Interpolation, annotations: Set[LecA
     JsBoundary.orElse(()) { view.run(); () }
 
 object ChartParams:
-  val default: ChartParams = ChartParams(Interpolation.default, LecAnnotation.defaults)
+  /** The state at the start: the default interpolation, and every control off. */
+  val default: ChartParams = ChartParams(Interpolation.default, Set.empty)

@@ -2,6 +2,8 @@ package app.views
 
 import zio.test.*
 
+import app.chart.{GridColumn, UserColumn}
+import app.state.MitigationReadout
 import com.risquanter.register.domain.data.{
   Mitigation, MitigationPrecedence, MitigationSpec, MitigationTarget, RelativeLikelihood,
   RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeOutcome, TargetingPredicate
@@ -54,14 +56,44 @@ object TreeDetailViewSpec extends ZIOSpecDefault:
 
   def spec = suite("TreeDetailView")(
 
-    test("residualNote: none at a node a mitigation is scoped at, and none at a portfolio above it") {
+    test("nodeCellNote, Residual: what a click draws at a node a mitigation is scoped at, and at a portfolio above it") {
       assertTrue(
-        TreeDetailView.residualNote(response, leafId).isEmpty,
-        TreeDetailView.residualNote(response, rootId).isEmpty
+        residualNote(leafId) == NoticeMessages.ShowResidual,
+        residualNote(rootId) == NoticeMessages.ShowResidual
       )
     },
 
-    test("residualNote: a node no mitigation reaches says its Residual curve equals its Inherent curve") {
-      assertTrue(TreeDetailView.residualNote(response, otherId) == NoticeMessages.ResidualEqualsInherent)
+    test("nodeCellNote, Residual: a node no mitigation reaches says its Residual curve equals its Inherent curve") {
+      assertTrue(residualNote(otherId) == NoticeMessages.ResidualEqualsInherent)
+    },
+
+    test("nodeCellNote, Inherent: what a click draws, and that the query matched the node where it did") {
+      assertTrue(
+        TreeDetailView.nodeCellNote(GridColumn.Inherent, cyber, matched = false, reached = true) == NoticeMessages.ShowInherent,
+        TreeDetailView.nodeCellNote(GridColumn.Inherent, cyber, matched = true, reached = false) == NoticeMessages.MatchedByQuery
+      )
+    },
+
+    test("nodeCellNote, a user column: the combined effect of the node's selected mitigations, by the node's name") {
+      val note = TreeDetailView.nodeCellNote(GridColumn.User(UserColumn.A), cyber, matched = false, reached = true)
+      assertTrue(
+        note == NoticeMessages.showSelected(cyber),
+        note == "Show the combined effect of Cyber's selected mitigations"
+      )
+    },
+
+    test("the mitigation rows' sentences name the mitigation and the node") {
+      assertTrue(
+        NoticeMessages.applyEverywhere(name("MFA")) == "Apply MFA wherever it is scoped, in this column",
+        NoticeMessages.applyAt(name("MFA"), cyber) == "Apply MFA at Cyber, in this column"
+      )
     }
   )
+
+  private val cyber = name("Cyber")
+
+  /** The Residual cell's note of `node` in `response`, with `reached` read
+    * from the response as the view reads it. */
+  private def residualNote(node: NodeId): String =
+    TreeDetailView.nodeCellNote(GridColumn.Residual, cyber, matched = false,
+      reached = MitigationReadout.badgeAt(response, node).nonEmpty)

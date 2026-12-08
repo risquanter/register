@@ -30,7 +30,7 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
   private def side(
     curves: Map[NodeId, LECNodeCurve],
     visible: Set[NodeId],
-    palette: Vector[HexColor],
+    palette: CardPalette,
     slotLabel: String,
     displayLabel: String = "main · Demo Tree",
     overrides: Map[CurveKey, HexColor] = Map.empty,
@@ -43,9 +43,9 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
 
     test("a side's matched nodes mark its own series and no other side's") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1, leaf2), PaletteData.Orange, "active",
+        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1, leaf2), CardPalette.OrangeAqua, "active",
           matched = Set(leaf1)),
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s1")
       ))
       assertTrue(
         paired.filter(_.matched).map(_.seriesId) == Vector(s"${leaf1.value}@active")
@@ -54,8 +54,8 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
 
     test("a node selected on both sides yields two entries with slot-label series ids") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Aqua, "active"),
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.OrangeAqua, "active"),
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s1")
       ))
       val seriesIds = paired.map(_.seriesId)
       assertTrue(
@@ -69,16 +69,16 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
       // would resolve before de-collision) — the slot label is what keeps the
       // two series apart, not the branch or the colour.
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1"),
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s2")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s1"),
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s2")
       ))
       assertTrue(paired.map(_.seriesId).toSet == Set(s"${leaf1.value}@s1", s"${leaf1.value}@s2"))
     },
 
     test("cross-tree sides with disjoint nodes contribute the plain union, no pairing") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Aqua, "active"),
-        side(Map(leaf2 -> curve(leaf2)), Set(leaf2), PaletteData.Purple, "s1")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.OrangeAqua, "active"),
+        side(Map(leaf2 -> curve(leaf2)), Set(leaf2), CardPalette.PurplePink, "s1")
       ))
       assertTrue(
         paired.length == 2,
@@ -88,34 +88,34 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
 
     test("each side's shade comes from that side's own palette family") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Aqua, "active"),
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.OrangeAqua, "active"),
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s1")
       ))
       val thisColor    = paired.find(_.seriesId == s"${leaf1.value}@active").get.colour
       val compareColor = paired.find(_.seriesId == s"${leaf1.value}@s1").get.colour
       assertTrue(
-        PaletteData.Aqua.contains(thisColor),
+        PaletteData.Orange.contains(thisColor),
         PaletteData.Purple.contains(compareColor)
       )
     },
 
     test("three sides yield one entry per side with three distinct series ids and palettes") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Aqua, "active"),
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1"),
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Orange, "s2")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.OrangeAqua, "active"),
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s1"),
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.TangerineEmerald, "s2")
       ))
       assertTrue(
         paired.length == 3,
         paired.map(_.seriesId).toSet == Set(s"${leaf1.value}@active", s"${leaf1.value}@s1", s"${leaf1.value}@s2"),
-        PaletteData.Orange.contains(paired.find(_.seriesId == s"${leaf1.value}@s2").get.colour)
+        PaletteData.Tangerine.contains(paired.find(_.seriesId == s"${leaf1.value}@s2").get.colour)
       )
     },
 
     test("a node missing from a side's curves contributes only the sides it exists on") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Aqua, "active"),
-        side(Map.empty, Set(leaf1), PaletteData.Purple, "s1")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.OrangeAqua, "active"),
+        side(Map.empty, Set(leaf1), CardPalette.PurplePink, "s1")
       ))
       assertTrue(
         paired.length == 1,
@@ -125,8 +125,8 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
 
     test("each side contributes only its own selection (independent visible sets)") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1), PaletteData.Aqua, "active"),
-        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf2), PaletteData.Purple, "s1")
+        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1), CardPalette.OrangeAqua, "active"),
+        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf2), CardPalette.PurplePink, "s1")
       ))
       assertTrue(
         paired.map(_.seriesId).toSet == Set(s"${leaf1.value}@active", s"${leaf2.value}@s1")
@@ -135,23 +135,23 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
 
     test("a node not in a side's visible set is excluded even if present in both curve maps") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1), PaletteData.Aqua, "active"),
-        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1), PaletteData.Purple, "s1")
+        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1), CardPalette.OrangeAqua, "active"),
+        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1), CardPalette.PurplePink, "s1")
       ))
       assertTrue(paired.forall(_.curve.id == leaf1))
     },
 
     test("the same node always gets the same shade across repeated calls (deterministic)") {
       def run() = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Aqua, "active")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.OrangeAqua, "active")
       ))
       assertTrue(run().head.colour == run().head.colour)
     },
 
     test("the legend shows the node name over the side's display label (two lines)") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Aqua, "active", displayLabel = "main · Tree A (active)"),
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1", displayLabel = "alpha · Tree A")
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.OrangeAqua, "active", displayLabel = "main · Tree A (active)"),
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s1", displayLabel = "alpha · Tree A")
       ))
       assertTrue(
         paired.forall(_.label == s"Leaf ${leaf1.value}"),
@@ -163,7 +163,7 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
     test("an explicit colour pick wins over the side's family shade") {
       val picked = PaletteData.Orange.head
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1",
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s1",
           overrides = Map(CurveKey(leaf1, GridColumn.Inherent) -> picked))
       ))
       assertTrue(paired.head.colour == picked)
@@ -176,14 +176,14 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
       val paired = CompareColorAssigner.pairForOverlay(Vector(
         CompareColorAssigner.OverlaySide(
           Map(leaf1 -> List(GridColumn.Inherent -> inherent, columnA -> mitigated)),
-          Set(leaf1), Set.empty, PaletteData.Purple, "s1", "main · Demo Tree", Map.empty)
+          Set(leaf1), Set.empty, CardPalette.PurplePink, "s1", "main · Demo Tree", Map.empty)
       ))
       assertTrue(
         paired.map(_.seriesId).toSet == Set(s"${leaf1.value}@s1", s"${leaf1.value}~A@s1"),
         paired.map(_.column) == Vector(GridColumn.Inherent, columnA),
         paired.map(_.colour) == Vector(
-          ColorAssigner.shade(PaletteData.Purple, CurveKey(leaf1, GridColumn.Inherent)),
-          ColorAssigner.shade(PaletteData.Purple, CurveKey(leaf1, columnA))
+          ColorAssigner.shade(CardPalette.PurplePink,CurveKey(leaf1, GridColumn.Inherent)),
+          ColorAssigner.shade(CardPalette.PurplePink,CurveKey(leaf1, columnA))
         ),
         paired.map(_.colour).distinct.size == 2,
         paired.find(_.column == columnA).get.label == s"Leaf ${leaf1.value} (A)"
@@ -193,7 +193,7 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
     test("a non-overridden node on the same side keeps its family shade") {
       val picked = PaletteData.Orange.head
       val paired = CompareColorAssigner.pairForOverlay(Vector(
-        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1, leaf2), PaletteData.Purple, "s1",
+        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1, leaf2), CardPalette.PurplePink, "s1",
           overrides = Map(CurveKey(leaf1, GridColumn.Inherent) -> picked))
       ))
       val overridden    = paired.find(_.curve.id == leaf1).get.colour

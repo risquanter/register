@@ -5,7 +5,7 @@ import com.raquo.laminar.api.L.*
 import scala.scalajs.js
 import zio.prelude.Validation
 
-import app.chart.{ColorAssigner, CurveKey, GridColumn, LECSpecBuilder, UserColumn}
+import app.chart.{CardPalette, ColorAssigner, CurveKey, GridColumn, LECSpecBuilder, UserColumn}
 import app.core.ZJS.*
 import app.core.{LocalProblem, RequestFailure, ViewFailure}
 import com.risquanter.register.domain.data.{RiskTree, LECNodeCurve, MitigationSelection}
@@ -37,11 +37,10 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries}
   * @param selectedTree   Signal for the currently loaded tree structure.
   * @param branchSignal   The card's branch.
   * @param atSignal       The commit the reads are pinned to; `None` is the head.
-  * @param userPalette    Palette family for checked nodes. A signal: the family
-  *                       follows this slot's own palette
-  *                       (`CompareSlotState.palette` / `CompareState
-  *                       .baselinePalette`), so the tree highlights and curve
-  *                       colours match the slot's family in the Overlay chart.
+  * @param userPalette    The card's palette. A signal: it follows this
+  *                       slot's own palette (`CompareSlotState.palette` /
+  *                       `CompareState.baselinePalette`), so the card's cells
+  *                       and its curves in the Overlay chart have one colour.
   * @param origin         Second legend line of every series ("branch · tree").
   * @param sendCurves     Starts one curve request for a workspace, tree, request, branch and commit, and gives its answer.
   */
@@ -51,7 +50,7 @@ final class LECChartState(
   selectedTree:   StrictSignal[LoadState[RiskTree]],
   branchSignal:   StrictSignal[BranchChoice],
   atSignal:       StrictSignal[Option[CommitHash]],
-  userPalette:    Signal[Vector[HexColor]],
+  userPalette:    Signal[CardPalette],
   origin:         Signal[Option[String]],
   sendCurves:     (WorkspaceKeySecret, TreeId, LECCurvesMultiRequest, BranchChoice, Option[CommitHash])
                     => EventStream[Either[RequestFailure, LECCurvesResponse]]

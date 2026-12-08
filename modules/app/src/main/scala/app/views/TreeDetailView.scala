@@ -2,11 +2,11 @@ package app.views
 
 import com.raquo.laminar.api.L.*
 
-import app.chart.{CurveKey, GridColumn, PaletteData}
+import app.chart.{CardPalette, CurveKey, GridColumn}
 import app.state.{TreeViewState, LoadState, ChartHoverBridge, CoverageBadge, LECChartState, MitigationReadout, MitigationToggle, SelectionEdit}
 import app.components.{Icons, ColorSwatchPicker, CurveSampleToggle, FailureNotice, FormInputs, MitigationPanel, TreeNodeRow}
 import com.risquanter.register.domain.data.{Mitigation, MitigationSpec, RiskTree, RiskNode, RiskLeaf, RiskPortfolio}
-import com.risquanter.register.domain.data.iron.{MitigationId, NodeId}
+import com.risquanter.register.domain.data.iron.{NodeId, SafeName}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureResponse}
 
@@ -14,26 +14,28 @@ import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureRe
   * nodes and whose columns are selections.
   *
   * The columns are the card's `CurveGrid` columns: Inherent, Residual, and the
-  * ones the user added. A box in a node's row draws that node's curve under
-  * the column's selection. A box in a mitigation's line, or in a mitigation's
-  * row under a node, changes what a user column's selection applies, and
-  * draws nothing.
+  * ones the user added. A control in a node's row draws that node's curve
+  * under the column's selection. A control in a mitigation's line, or in a
+  * mitigation's row under a node, changes what a user column's selection
+  * applies, and draws nothing. A mitigation's cells under Inherent and
+  * Residual are empty, because neither column's selection can be changed.
   *
   * {{{
   *                      Inherent  Residual    A    [+]
   * v Mitigations
-  *     MFA                          [x]      [x]
+  *     MFA                                   [x]
   * v Tree structure
   *     Cyber              [x]       [ ]      [x]        Cyber is drawn under Inherent and under A
-  *       - MFA                      [x]      [x]        A applies MFA at Cyber
+  *       - MFA                               [x]        A applies MFA at Cyber
   * }}}
   *
   * A node row's cell shows its curve in the curve's colour from
-  * `curveColorMap`, with the column's marker, and opens that curve's colour
-  * picker. Hovering a cell emphasises its curve in the chart, and hovering a
-  * row's name every curve its node has drawn. A node the card's last query
-  * run matched carries a mark on its Inherent cell, whether or not its box is
-  * checked.
+  * `curveColorMap`, with the column's marker. Beside the control stands a
+  * swatch: an empty square while the curve is not drawn, and the curve's
+  * colour, opening its colour picker, while it is. Hovering a cell emphasises
+  * its curve in the chart, and hovering a row's name every curve its node has
+  * drawn. A node the card's last query run matched carries a mark on its
+  * Inherent cell, whether or not its control is checked.
   *
   * Receives shared `TreeViewState` (ADR-019 Pattern 2 consumer), and changes
   * the grid only through its `chartState`. Owns local UI state: the open
@@ -72,8 +74,6 @@ object TreeDetailView:
   private val RemoveColumnTooltip: String = "Remove this column"
   private val HideColumnTooltip: String   = "Hide this column's curves"
   private val ShowColumnTooltip: String   = "Show this column's curves"
-  private val ResidualTooltip: String     = "Residual applies every mitigation."
-  private val NoTooltip: String           = ""
 
   /** The grid's columns that are not selections: the name column and the
     * column holding the add button. */
@@ -267,8 +267,6 @@ object TreeDetailView:
 
     table(
       cls := "tree-grid",
-      // The boxes take the card's palette colour.
-      styleAttr <-- view.state.userPalette.map(palette => s"--grid-accent: ${PaletteData.familySwatch(palette).value};"),
       thead(headerRow(tree.name.value, view)),
       tbody(
         sectionRow(MitigationsTitle, mitigationsOpen, view),
@@ -378,7 +376,7 @@ object TreeDetailView:
       cls := "tree-grid-row",
       rowDisplay(shown),
       td(cls := "tree-grid-name", MitigationPanel.nameCell(view.response, mitigation, view.staleAction)),
-      children <-- view.columns.split(identity)((column, _, _) => wholeScopeCell(column, mitigation.id, view)),
+      children <-- view.columns.split(identity)((column, _, _) => wholeScopeCell(column, mitigation, view)),
       fillerCell()
     )
 
@@ -445,18 +443,18 @@ object TreeDetailView:
       cls := "tree-grid-row",
       rowDisplay(shown),
       td(cls := "tree-grid-name", decorateRow(row, nodeId, view)),
-      children <-- view.columns.split(identity)((column, _, _) => checkCell(column, nodeId, view)),
+      children <-- view.columns.split(identity)((column, _, _) => checkCell(column, node, view)),
       fillerCell()
     )
 
     nodeRow
-      :: MitigationReadout.scopingAt(response, nodeId).map(mitigationRow(nodeId, _, view, depth + 1, shown))
+      :: MitigationReadout.scopingAt(response, nodeId).map(mitigationRow(node, _, view, depth + 1, shown))
       ::: childNodes.toList.flatMap(nodeRows(_, childrenOf, view, depth + 1, nodeId :: ancestors, sectionOpen))
 
-  /** One mitigation scoped at `node`, as a row under it. Its boxes apply the
-    * mitigation at this node in a user column. The stale badge marks an
+  /** One mitigation scoped at `node`, as a row under it. Its controls apply
+    * the mitigation at this node in a user column. The stale badge marks an
     * absolute statement whose leaf has changed. */
-  private def mitigationRow(node: NodeId, mitigation: Mitigation, view: NodeView, depth: Int, shown: Signal[Boolean]): HtmlElement =
+  private def mitigationRow(node: RiskNode, mitigation: Mitigation, view: NodeView, depth: Int, shown: Signal[Boolean]): HtmlElement =
     val id    = mitigation.id
     val scope = MitigationReadout.scopeOf(view.response, id)
     val stale = mitigation.spec match
@@ -476,8 +474,8 @@ object TreeDetailView:
     tr(
       cls := "tree-grid-row",
       rowDisplay(shown),
-      td(cls := "tree-grid-name", decorateRow(row, node, view)),
-      children <-- view.columns.split(identity)((column, _, _) => atNodeCell(column, id, node, scope, view)),
+      td(cls := "tree-grid-name", decorateRow(row, node.id, view)),
+      children <-- view.columns.split(identity)((column, _, _) => atNodeCell(column, mitigation, node, scope, view)),
       fillerCell()
     )
 
@@ -485,14 +483,27 @@ object TreeDetailView:
   private def gridCell(column: GridColumn, view: NodeView, content: Modifier[HtmlElement]*): HtmlElement =
     td(cls := "tree-grid-cell", columnHover(column, view), content)
 
-  /** A box's tooltip: why it cannot be changed, or the cell's own note. */
+  /** A control's tooltip: why it cannot be changed, or the cell's own note. */
   private def boxTooltip(note: String, locked: Boolean): String =
     if locked then NoticeMessages.SelectionMirrored else note
 
-  /** The sentence for a Residual cell of `node`: none where a mitigation is
-    * scoped at the node or below it. */
-  private[views] def residualNote(response: TreeStructureResponse, node: NodeId): String =
-    MitigationReadout.badgeAt(response, node).fold(NoticeMessages.ResidualEqualsInherent)(_ => NoTooltip)
+  /** A node cell's hover text: what a click on its control draws. The
+    * Inherent cell of a matched node says so instead, and the Residual cell
+    * of a node no mitigation reaches says that its curve equals the Inherent
+    * one.
+    *
+    * @param matched Whether the card's last query run matched the node
+    * @param reached Whether a mitigation is scoped at the node or below it
+    */
+  private[views] def nodeCellNote(
+    column: GridColumn, node: SafeName.SafeName, matched: Boolean, reached: Boolean
+  ): String =
+    (column, matched, reached) match
+      case (GridColumn.Inherent, true, _)  => NoticeMessages.MatchedByQuery
+      case (GridColumn.Inherent, false, _) => NoticeMessages.ShowInherent
+      case (GridColumn.Residual, _, false) => NoticeMessages.ResidualEqualsInherent
+      case (GridColumn.Residual, _, true)  => NoticeMessages.ShowResidual
+      case (GridColumn.User(_), _, _)      => NoticeMessages.showSelected(node)
 
   private def isOn(toggle: MitigationToggle): Boolean = toggle match
     case MitigationToggle.On                             => true
@@ -502,29 +513,31 @@ object TreeDetailView:
     case MitigationToggle.Partial                   => true
     case MitigationToggle.Off | MitigationToggle.On => false
 
-  /** A checked box that cannot be changed: the Residual column applies every
-    * mitigation. */
-  private def fixedBox(): HtmlElement =
-    input(typ := "checkbox", cls := "tree-grid-box", checked := true, disabled := true, title := ResidualTooltip)
-
-  /** A box that edits a user column's selection. It is drawn from the
-    * selection, so a click the edit refuses leaves it as it was. */
-  private def editBox(on: Signal[Boolean], partial: Signal[Boolean], onToggle: () => Unit, view: NodeView): HtmlElement =
-    input(
-      typ := "checkbox",
-      cls := "tree-grid-box",
-      controlled(
-        checked <-- on,
-        onInput.mapToChecked --> (_ => onToggle())
-      ),
-      indeterminate <-- partial,
-      disabled <-- view.selectionLocked,
-      title <-- view.selectionLocked.map(boxTooltip(NoTooltip, _))
+  /** A mitigation row's control under a user column, which edits that
+    * column's selection. It is drawn from the selection, so a click the edit
+    * refuses leaves it as it was. Its colour is the column's in the card's
+    * palette. */
+  private def mitigationControl(
+    column: GridColumn, toggle: Signal[MitigationToggle], tooltip: Signal[String],
+    onToggle: () => Unit, view: NodeView
+  ): HtmlElement =
+    CurveSampleToggle(
+      column   = column,
+      on       = toggle.map(isOn),
+      partial  = toggle.map(isPartial),
+      colour   = view.state.userPalette.map(palette => Some(CardPalette.columnAccent(palette, column))),
+      disabled = view.selectionLocked,
+      tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
+      onSet    = _ => onToggle()
     )
 
+  /** The place a node cell's swatch takes, held empty in a mitigation row's
+    * cell so that its control stands under the node rows' controls. */
+  private def swatchPlace(): HtmlElement =
+    span(cls := "node-swatch-trigger node-swatch-trigger--empty")
+
   /** The control of a node row's cell: it shows whether `curve` is drawn and
-    * in which colour, and a click draws or removes it. The line sample is
-    * `CurveSampleToggle`, and this method is the one place that names it. */
+    * in which colour, and a click draws or removes it. */
   private def curveControl(
     curve:   CurveKey,
     on:      Signal[Boolean],
@@ -535,6 +548,7 @@ object TreeDetailView:
     CurveSampleToggle(
       column   = curve.column,
       on       = on,
+      partial  = Val(false),
       colour   = colour,
       disabled = view.selectionLocked,
       tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
@@ -542,25 +556,23 @@ object TreeDetailView:
     )
 
   /** A node row's cell: the control that draws `node`'s curve under `column`,
-    * and while its box is checked a swatch that opens its colour picker. The
-    * Inherent cell of a node the card's last query run matched carries the
-    * mark. The Residual cell of a node no mitigation reaches says that its
-    * curve equals the Inherent one. The control is drawn from the grid, so a
-    * check the limit refuses leaves it off. The pointer over the cell
-    * emphasises its curve, and a cell whose curve is hovered is marked. */
-  private def checkCell(column: GridColumn, node: NodeId, view: NodeView): HtmlElement =
-    val curve      = CurveKey(node, column)
-    val boxChecked = view.state.chartState.grid.map(_.isChecked(column, node)).distinct
+    * and beside it the swatch, which opens the curve's colour picker while the
+    * control is checked and is an empty square otherwise. The Inherent cell
+    * of a node the card's last query run matched carries the mark. The
+    * control is drawn from the grid, so a check the limit refuses leaves it
+    * off. The pointer over the cell emphasises its curve, and a cell whose
+    * curve is hovered is marked. */
+  private def checkCell(column: GridColumn, node: RiskNode, view: NodeView): HtmlElement =
+    val curve      = CurveKey(node.id, column)
+    val boxChecked = view.state.chartState.grid.map(_.isChecked(column, node.id)).distinct
     val colour: Signal[Option[HexColor]] = view.state.curveColorMap.map(_.get(curve)).distinct
     val pickerOpen: Signal[Boolean]      = view.pickerOpenFor.signal.map(_.contains(curve)).distinct
     val hovered: Signal[Boolean]         = view.hoverBridge.hoveredCurves.signal.map(_.contains(curve)).distinct
     val matched: Signal[Boolean] = column match
-      case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node)).distinct
+      case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node.id)).distinct
       case GridColumn.Residual | GridColumn.User(_) => Val(false)
-    val note: Signal[String] = column match
-      case GridColumn.Inherent => matched.map(if _ then NoticeMessages.MatchedByQuery else NoTooltip)
-      case GridColumn.Residual => Val(residualNote(view.response, node))
-      case GridColumn.User(_)  => Val(NoTooltip)
+    val reached: Boolean     = MitigationReadout.badgeAt(view.response, node.id).nonEmpty
+    val note: Signal[String] = matched.map(nodeCellNote(column, node.name, _, reached))
     gridCell(column, view,
       cls("tree-grid-cell--matched") <-- matched,
       cls("tree-grid-cell--hovered") <-- hovered,
@@ -568,11 +580,11 @@ object TreeDetailView:
       onMouseEnter --> { _ => view.hoverBridge.hoveredCurves.set(Set(curve)) },
       onMouseLeave --> { _ => view.hoverBridge.hoveredCurves.set(Set.empty) },
       curveControl(curve, boxChecked, colour, note, view),
-      // The swatch's place is held while the box is unchecked, so the line
-      // sample stands at one position whether or not a swatch is shown.
+      // While the curve is not drawn the swatch is an empty square, so the
+      // control and the swatch stand at one position in every row.
       child <-- colour.map {
         case Some(hex) => renderSwatchTrigger(curve, view.pickerOpenFor, hex)
-        case None      => span(cls := "node-swatch-trigger node-swatch-trigger--empty")
+        case None      => span(cls := "node-swatch-trigger node-swatch-trigger--idle")
       },
       child.maybe <-- pickerOpen.combineWith(colour).map {
         case (true, Some(current)) => Some(renderPickerPopover(curve, view.state, view.pickerOpenFor, current))
@@ -580,29 +592,42 @@ object TreeDetailView:
       }
     )
 
-  /** A Mitigations line's cell: empty under Inherent, checked and fixed under
-    * Residual, and a three-state box under a user column. */
-  private def wholeScopeCell(column: GridColumn, id: MitigationId, view: NodeView): HtmlElement =
+  /** A Mitigations line's cell: empty under Inherent and Residual, and a
+    * three-state control under a user column. */
+  private def wholeScopeCell(column: GridColumn, mitigation: Mitigation, view: NodeView): HtmlElement =
     column match
-      case GridColumn.Inherent => gridCell(column, view)
-      case GridColumn.Residual => gridCell(column, view, fixedBox())
+      case GridColumn.Inherent | GridColumn.Residual => gridCell(column, view)
       case GridColumn.User(user) =>
         val chart  = view.state.chartState
+        val id     = mitigation.id
         val toggle = chart.grid.map(grid => SelectionEdit.toggleOf(grid.userSelection(user), id)).distinct
+        val tooltip = toggle.map {
+          case MitigationToggle.Partial                   => NoticeMessages.AppliedAtSome
+          case MitigationToggle.On | MitigationToggle.Off => NoticeMessages.applyEverywhere(mitigation.name)
+        }
         gridCell(column, view,
-          editBox(toggle.map(isOn), toggle.map(isPartial), () => chart.editSelection(user, SelectionEdit.toggleWhole(_, id)), view))
+          mitigationControl(column, toggle, tooltip, () => chart.editSelection(user, SelectionEdit.toggleWhole(_, id)), view),
+          swatchPlace())
 
-  /** A mitigation row's cell: empty under Inherent, checked and fixed under
-    * Residual, and a box applying the mitigation at `node` under a user column. */
-  private def atNodeCell(column: GridColumn, id: MitigationId, node: NodeId, scope: Set[NodeId], view: NodeView): HtmlElement =
+  /** A mitigation row's cell: empty under Inherent and Residual, and a
+    * control applying the mitigation at `node` under a user column. */
+  private def atNodeCell(
+    column: GridColumn, mitigation: Mitigation, node: RiskNode, scope: Set[NodeId], view: NodeView
+  ): HtmlElement =
     column match
-      case GridColumn.Inherent => gridCell(column, view)
-      case GridColumn.Residual => gridCell(column, view, fixedBox())
+      case GridColumn.Inherent | GridColumn.Residual => gridCell(column, view)
       case GridColumn.User(user) =>
-        val chart   = view.state.chartState
-        val applies = chart.grid.map(grid => SelectionEdit.appliesAt(grid.userSelection(user), id, node)).distinct
+        val chart  = view.state.chartState
+        val id     = mitigation.id
+        val toggle = chart.grid.map { grid =>
+          SelectionEdit.appliesAt(grid.userSelection(user), id, node.id) match
+            case true  => MitigationToggle.On
+            case false => MitigationToggle.Off
+        }.distinct
         gridCell(column, view,
-          editBox(applies, Val(false), () => chart.editSelection(user, SelectionEdit.toggleAt(_, id, node, scope)), view))
+          mitigationControl(column, toggle, Val(NoticeMessages.applyAt(mitigation.name, node.name)),
+            () => chart.editSelection(user, SelectionEdit.toggleAt(_, id, node.id, scope)), view),
+          swatchPlace())
 
   /** The node's coverage badge: solid where a mitigation is scoped at the node,
     * faint where one is scoped only below it. Its tooltip lists them. */

@@ -5,14 +5,55 @@ import io.github.iltotore.iron.constraint.string.Match
 
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 
-/** Eight non-neutral palette families for LEC chart curve colouring.
+/** A card's colours: the family of its Inherent curves, the family of its
+  * Residual curves, and the families of the columns the user adds, in the
+  * order of `UserColumn`. `label` is the hover text of the palette's picker
+  * cell.
   *
-  * Each family provides 8 hex shades in light-to-dark order (200 → 900),
-  * trimmed from a Tailwind-derived 13-shade ramp.
+  * No palette names a family twice. Across palettes, no family appears twice
+  * among Inherent, Residual, A and B. The families of C to F may repeat
+  * another palette's.
+  */
+enum CardPalette(
+  val label:    String,
+  val inherent: Vector[HexColor],
+  val residual: Vector[HexColor],
+  val user:     Vector[Vector[HexColor]]
+):
+  case OrangeAqua extends CardPalette(
+    "Orange and Aqua", PaletteData.Orange, PaletteData.Aqua,
+    Vector(PaletteData.Lime, PaletteData.Red, PaletteData.Purple, PaletteData.Green, PaletteData.Blue, PaletteData.Pink))
+  case TangerineEmerald extends CardPalette(
+    "Tangerine and Emerald", PaletteData.Tangerine, PaletteData.Emerald,
+    Vector(PaletteData.Blue, PaletteData.Lemon, PaletteData.Purple, PaletteData.Pink, PaletteData.Lime, PaletteData.Aqua))
+  case PurplePink extends CardPalette(
+    "Purple and Pink", PaletteData.Purple, PaletteData.Pink,
+    Vector(PaletteData.Green, PaletteData.Yellow, PaletteData.Aqua, PaletteData.Tangerine, PaletteData.Blue, PaletteData.Red))
+
+object CardPalette:
+  /** The palette of the first Analyze card and of the Design view's tree.
+    * Chosen by this project. */
+  val Default: CardPalette = OrangeAqua
+
+  /** The family `column`'s curves take. */
+  def familyOf(palette: CardPalette, column: GridColumn): Vector[HexColor] = column match
+    case GridColumn.Inherent   => palette.inherent
+    case GridColumn.Residual   => palette.residual
+    case GridColumn.User(user) => palette.user(user.ordinal)
+
+  /** The colour that stands for the card where one colour is needed. */
+  def swatch(palette: CardPalette): HexColor = PaletteData.familySwatch(palette.inherent)
+
+  /** The colour of a mitigation row's control under `column`. */
+  def columnAccent(palette: CardPalette, column: GridColumn): HexColor =
+    PaletteData.familySwatch(familyOf(palette, column))
+
+/** Twelve non-neutral palette families for LEC chart curve colouring.
   *
-  * A card draws its curves in the shades of one family, and
-  * `ColorAssigner.shade` picks the shade of each curve. All 8 families are
-  * available for the colour picker grid and as a card's family.
+  * Each family provides 8 hex shades in light-to-dark order. A `CardPalette`
+  * names the family of each column of a card, and `ColorAssigner.shade` picks
+  * the shade of each curve. All families are available in the colour picker
+  * grid.
   */
 object PaletteData:
 
@@ -62,27 +103,57 @@ object PaletteData:
     "#0e8b63", "#0b5b46", "#093f34", "#072e27"
   ).map(hex)
 
-  /** The family a card starts with where nothing else assigns one: the first
-    * card of the Analyze view, and the Design view's tree. Chosen by this
-    * project. */
-  val Default: Vector[HexColor] = Orange
+  /** A yellow-green. Chosen by this project. */
+  val Lime: Vector[HexColor] = Vector(
+    "#d9f99d", "#bef264", "#a3e635", "#84cc16",
+    "#65a30d", "#4d7c0f", "#3f6212", "#2c4a0e"
+  ).map(hex)
 
-  /** All 8 families with their stable names, in picker grid order
-    * (light-to-dark per row). The names label the cells in `SlotPalettePicker`;
-    * the hex values may change, but a name once released should keep pointing
-    * at a recognisable family. */
+  /** A red-orange. Chosen by this project. */
+  val Tangerine: Vector[HexColor] = Vector(
+    "#fed7aa", "#fdba74", "#fb923c", "#f97316",
+    "#ea580c", "#c2410c", "#9a3412", "#7c2d12"
+  ).map(hex)
+
+  /** Chosen by this project. */
+  val Blue: Vector[HexColor] = Vector(
+    "#bfdbfe", "#93c5fd", "#60a5fa", "#3b82f6",
+    "#2563eb", "#1d4ed8", "#1e3a8a", "#172554"
+  ).map(hex)
+
+  /** A green-yellow. Chosen by this project. */
+  val Lemon: Vector[HexColor] = Vector(
+    "#fdfd96", "#f9f871", "#f4f142", "#e9e100",
+    "#c9c200", "#a39d00", "#6f6b0a", "#4d4a0b"
+  ).map(hex)
+
+  /** How many of a family's shades, from the lightest, a curve can take.
+    * Chosen by this project: the darker four are hard to see on the dark
+    * theme. */
+  val CurveShadeCount: Int = 4
+
+  /** The shades of `family` a curve can take. */
+  def curveShades(family: Vector[HexColor]): Vector[HexColor] = family.take(CurveShadeCount)
+
+  /** All families with their stable names, in picker grid order
+    * (light-to-dark per row). The hex values may change, but a name once
+    * released should keep pointing at a recognisable family. */
   val namedFamilies: Vector[(String, Vector[HexColor])] = Vector(
-    "green"   -> Green,
-    "aqua"    -> Aqua,
-    "purple"  -> Purple,
-    "yellow"  -> Yellow,
-    "orange"  -> Orange,
-    "red"     -> Red,
-    "pink"    -> Pink,
-    "emerald" -> Emerald
+    "green"     -> Green,
+    "aqua"      -> Aqua,
+    "purple"    -> Purple,
+    "yellow"    -> Yellow,
+    "orange"    -> Orange,
+    "red"       -> Red,
+    "pink"      -> Pink,
+    "emerald"   -> Emerald,
+    "lime"      -> Lime,
+    "tangerine" -> Tangerine,
+    "blue"      -> Blue,
+    "lemon"     -> Lemon
   )
 
-  /** All 8 families in picker grid order (light-to-dark per row). */
+  /** All families in picker grid order (light-to-dark per row). */
   val allFamilies: Vector[Vector[HexColor]] = namedFamilies.map(_._2)
 
   /** The family a stored assignment names, if the name is (still) known. */

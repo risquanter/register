@@ -4,7 +4,7 @@ import com.raquo.laminar.api.L.*
 import org.scalajs.dom
 
 import app.components.{AppShell, BranchBar}
-import app.chart.PaletteData
+import app.chart.CardPalette
 import app.state.{NavigationState, TreeBuilderState, TreeListState, TreeViewState, LECChartState, WorkspaceState, GlobalError, HealthState, AnalyzeQueryState, DistributionChartState, ScenarioState, ScenarioListState, ScenarioMergeState, AppConfigState, CompareState, CompareSlot, ChangedNodesState, OverrideEditEvent, OverrideEditState, Section, TreeHistoryState}
 import app.views.{DesignView, AnalyzeView, ErrorMessages}
 import app.core.ZJS
@@ -61,7 +61,7 @@ object Main:
       wsState.keySignal, treeListState, designScenarioState.activeBranch.signal,
       atSignal = Val(Option.empty[CommitHash]),
       treeChoices = EventStream.empty,
-      userPalette = Val(PaletteData.Default),
+      userPalette = Val(CardPalette.Default),
       branchDisplay = Some(BranchBar.branchDisplayName),
       sendStructure = sendStructure,
       sendCurves = sendCurves
@@ -83,10 +83,10 @@ object Main:
     // Compare cards: each compared-branch slot gets its own full
     // TreeViewState — an independent tree view, its own grid, and
     // curve cache on the slot's chosen branch — plus its own hash-diff
-    // state. Colour identity is the slot's own per-slot family
+    // state. Colour identity is the slot's own palette
     // (`CompareSlotState.palette`, default set by `CompareState`), so two
     // slots on the same branch stay distinct; passing it to the TreeViewState
-    // makes the card's tree highlights match its curves.
+    // makes the card's controls match its curves.
     // Each card runs its query against its own tree, branch and commit.
     val sendQuery = AnalyzeQueryState.overHttp(() => wsState.currentUserId)
     val analyzeCompareSlots = analyzeCompareState.slots.map { slotState =>

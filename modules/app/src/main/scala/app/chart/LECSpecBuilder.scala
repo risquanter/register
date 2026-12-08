@@ -223,8 +223,8 @@ object LECSpecBuilder:
     *
     * The interpolation mode and annotation-toggle visibility are driven live
     * off the Vega view's signals by `ChartParams.applyTo` — the spec only
-    * declares those signals at their defaults (`Interpolation.default` /
-    * `LecAnnotation.defaultOn`), so no initial-value parameter is taken here.
+    * declares those signals at their defaults (`Interpolation.default`, and
+    * every switch off), so no initial-value parameter is taken here.
     *
     * @param curves        Ordered triples of (curve data, the column it is
     *                      under, assigned colour)
@@ -554,14 +554,15 @@ object LECSpecBuilder:
     )
 
     // Assemble layers: annotation rule/label layers + no-loss rows + line
-    // layer + marker layer + point layer, so the annotations draw under the
-    // lines
+    // layer + marker layer + name layer + point layer, so the annotations
+    // draw under the lines and a curve's name over them
     val hover = VegaSpecShared.HoverLink(HoverParamName, LecAnnotation.Labels)
     val allLayers = js.Array[js.Any]()
     VegaSpecShared.verticalRuleLayers(annotationData, hover = Some(hover)).foreach(allLayers.push(_))
     noLossLayer(noLossRows, hover).foreach(allLayers.push(_))
     allLayers.push(lineLayer)
     allLayers.push(markerLayer)
+    allLayers.push(nameLayer(ordered))
     allLayers.push(pointLayer)
 
     // Responsive sizing: "container" lets vega-embed's ResizeObserver size the
@@ -573,8 +574,8 @@ object LECSpecBuilder:
     // Named signals the chart's `expr`s read (the line's `interpolate`, each
     // annotation's opacity). No Vega `bind` inputs — these are driven live by
     // `ChartParams.applyTo` from the native `LecChartControls` panel; the spec
-    // only declares them at their defaults. `LecAnnotation` is the single source
-    // of truth for the toggle signal names and defaults. The pan/zoom selection
+    // only declares them, each switch off. `LecAnnotation` is the single source
+    // of truth for the switch signal names. The pan/zoom selection
     // is NOT here — it lives on the point layer (see `pointParams`) to avoid
     // duplicate signals on this layered spec. The matched series ids are the
     // values of their param, so no id is written into an expression.
@@ -585,7 +586,7 @@ object LECSpecBuilder:
       js.Dynamic.literal("name" -> VegaSpecShared.MatchedSeriesParam, "value" -> matchedSeries)
     )
     LecAnnotation.values.foreach { a =>
-      paramsArr.push(js.Dynamic.literal("name" -> a.signalName, "value" -> a.defaultOn))
+      paramsArr.push(js.Dynamic.literal("name" -> a.signalName, "value" -> false))
     }
 
     js.Dynamic.literal(
@@ -596,6 +597,51 @@ object LECSpecBuilder:
       "config"     -> VegaSpecShared.darkConfig,
       "params" -> paramsArr,
       "layer" -> allLayers
+    )
+
+  // ── The hovered curve's name ──────────────────────────────────
+
+  /** The field of a name row that holds the series' legend label. */
+  private[chart] val NameField: String = "curveName"
+
+  /** How far above its point a curve's name is drawn, in pixels. Chosen by
+    * this project. */
+  private val NameOffset: Int = 10
+
+  /** One text mark per series, at the middle point of its curve, drawn while
+    * the series is hovered and at no other time. The text is the series'
+    * legend label, in the curve's colour. A series with no point has no row.
+    */
+  private def nameLayer(series: Vector[ChartSeries]): js.Dynamic =
+    val values = js.Array[js.Any]()
+    series.foreach { s =>
+      s.curve.curve.lift(s.curve.curve.size / 2).foreach { point =>
+        values.push(js.Dynamic.literal(
+          VegaSpecShared.SeriesIdField -> s.seriesId,
+          NameField    -> s.label,
+          "color"      -> (s.colour.value: String),
+          "loss"       -> point.loss.toDouble,
+          "exceedance" -> (point.exceedanceProbability: Double)
+        ))
+      }
+    }
+    js.Dynamic.literal(
+      "data" -> js.Dynamic.literal("values" -> values),
+      "mark" -> js.Dynamic.literal(
+        "type"     -> "text",
+        "align"    -> "left",
+        "baseline" -> "bottom",
+        "dy"       -> -NameOffset,
+        "fontSize" -> VegaSpecShared.LabelFontSize,
+        "color"    -> js.Dynamic.literal("expr" -> "datum.color"),
+        "tooltip"  -> false
+      ),
+      "encoding" -> js.Dynamic.literal(
+        "x"       -> js.Dynamic.literal("field" -> "loss", "type" -> "quantitative"),
+        "y"       -> js.Dynamic.literal("field" -> "exceedance", "type" -> "quantitative"),
+        "text"    -> js.Dynamic.literal("field" -> NameField),
+        "opacity" -> VegaSpecShared.hoveredSeriesOpacity(HoverParamName)
+      )
     )
 
   // ── Annotation helpers ────────────────────────────────────────

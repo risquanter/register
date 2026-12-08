@@ -148,6 +148,9 @@ NonEmptyChunk.fromIterableOption(baseline -- activeRoot) match
 
 ### The select order
 
+MTR-D-39 in Part H replaces this section: the scenario control comes before
+the tree select.
+
 In `TreeListView.apply`, both layouts place the tree select before
 `leadingControl`. In `AnalyzeView.renderBranchPicker`, the
 `compare-tree-select` comes before the `compare-branch-select` inside
@@ -771,7 +774,8 @@ v Tree structure
 
 - **Columns.** Inherent applies nothing and has no mitigation boxes. Residual
   applies everything, and its boxes are checked and fixed. A user adds further
-  columns and edits their boxes.
+  columns and edits their boxes. MTR-D-36 in Part H replaces the Residual
+  boxes with empty cells, and every box with the line-sample control.
 - **A node row's cell** draws that node's curve under the column's selection.
 - **A mitigation line in the Mitigations section** switches the mitigation on
   across its whole scope in that column. A half-filled box shows it is on at
@@ -2559,7 +2563,8 @@ shape.
   control panel gains a **Labels** box, checked at the start. While it is
   checked, the percentile labels, the average annual loss label and the
   no-loss text of a curve are drawn only while that curve is hovered. While it
-  is unchecked, none of that text is drawn. The text is larger.
+  is unchecked, none of that text is drawn. The text is larger. MTR-D-40 in
+  Part H replaces "checked at the start": the switch starts off.
 
 #### The rules
 
@@ -2898,11 +2903,13 @@ shape.
   card takes a shade of the card's palette, whoever checked its box and
   whatever the query matched. This replaces rule 5 of Part C and rule 1 of
   Part F. MTR-D-26 stays: a colour belongs to a curve, and each curve has its
-  own colour picker.
+  own colour picker. MTR-D-33 in Part H replaces "a shade of the card's
+  palette": a card's palette names a family for each column.
 - **MTR-D-30 — the first card starts orange.** The baseline card's palette at
   the start is `PaletteData.Orange`, chosen by the user as a warm family. The
   Design view's tree takes the same family. Aqua takes Orange's place among
-  the comparison cards' starting palettes.
+  the comparison cards' starting palettes. MTR-D-33 in Part H replaces the
+  comparison cards' starting palettes.
 - **MTR-D-31 — a query's matches are highlighted on demand.** The chart's
   control panel gains a **Highlight query matches** switch, off at the start.
   While it is on, each chart draws at full strength the curves of the nodes
@@ -2911,7 +2918,8 @@ shape.
   checkbox that changes a setting immediately becomes an on/off switch. NN/g's
   toggle-switch guidelines give that job to a switch and keep the checkbox for
   a choice a Save or Submit applies. The boxes of the grid stay checkboxes,
-  because they select what a column applies and what is drawn.
+  because they select what a column applies and what is drawn. MTR-D-36 in
+  Part H replaces this last sentence: the grid holds no checkbox.
 
 #### The rules
 
@@ -3240,6 +3248,489 @@ browser checks are in "Part G" of the section below.
 
 ---
 
+### Part H — a card has a colour family per column, every cell control is the line sample, the scenario is chosen before the tree, and the chart's switches start off
+
+**Status:** approved and implemented on 2026-12-08. Browser checks 46 to 55
+are the user's.
+
+The user looked at Part G in the browser on 2026-12-08 and ruled the changes
+below, on a comparison page that showed each one. This part is in the `app`
+module alone. It changes no endpoint and no wire shape.
+
+#### Rulings
+
+- **MTR-D-33 — a card has a colour family for each column, and the view holds
+  three cards.** A card's palette names eight families, one for each column
+  it can hold. No family is used twice on one card. Across cards, no family
+  is used twice among Inherent, Residual, A and B, and the families of C to F
+  may repeat another card's:
+
+  | Card | Inherent | Residual | A | B | C | D | E | F |
+  |---|---|---|---|---|---|---|---|---|
+  | First | Orange | Aqua | Lime | Red | Purple | Green | Blue | Pink |
+  | Second | Tangerine | Emerald | Blue | Lemon | Purple | Pink | Lime | Aqua |
+  | Third | Purple | Pink | Green | Yellow | Aqua | Tangerine | Blue | Red |
+
+  This replaces MTR-D-29's "a shade of the card's palette" and the comparison
+  cards' starting palettes of MTR-D-30. The first card still starts orange.
+  The view held up to eight cards, and now holds three.
+- **MTR-D-34 — a curve takes one of a family's four lightest shades.** The
+  four darkest are not used for an automatic colour, because they read as
+  brown or black on the dark theme.
+- **MTR-D-35 — four families are added: Lime, Tangerine, Blue and Lemon.**
+  Twelve families are needed and the app had eight. The hex values are in
+  the signatures. They were chosen on the comparison page to run light to
+  dark in the steps the other families use. Green and Yellow stay, and stand
+  on the third card, away from Emerald and Orange.
+- **MTR-D-36 — every control in a card's table is the line-sample control.**
+  A mitigation row's cell under a column the user added holds the control a
+  node row's cell holds. A mitigation row's cells under Inherent and Residual
+  are empty. The grid holds no checkbox. This replaces the last sentence of
+  MTR-D-32, and Part B's "Residual applies everything, and its boxes are
+  checked and fixed".
+- **MTR-D-37 — a node cell's swatch is shown at all times.** While the
+  cell's curve is not drawn the swatch is an empty square with an unchecked
+  control's frame, and a click on it does nothing. While the curve is drawn
+  the square is filled with the curve's colour and opens the colour picker.
+  The control and the swatch are one unit, 12 pixels apart, and the unit's
+  middle stands under the middle of the column's title.
+- **MTR-D-38 — a control's hover text says what a click does.** The texts
+  are in the signatures of `NoticeMessages`.
+- **MTR-D-39 — the scenario is chosen before the tree, with one control in
+  both views.** A scenario is a branch of the whole workspace (ADR-007), and
+  a tree list is the list of one branch, so the scenario comes first. Every
+  Analyze card shows the scenario control and then the tree select. The
+  scenario control is the Design view's dropdown, without its management
+  actions. A comparison card's tree select is disabled until its scenario is
+  chosen. This replaces the section "The select order" at the top of this
+  plan.
+- **MTR-D-40 — the chart's switches start off.** All eight. This replaces
+  "checked at the start" in MTR-D-28.
+- **MTR-D-41 — the hovered curve's name is drawn above it.**
+
+#### The rules
+
+1. **A curve's automatic colour.** The family is the one the card's palette
+   names for the curve's column. The node's hash picks one of the family's
+   four lightest shades. A picked colour wins, as before.
+2. **A node's curves never share a colour.** Each column of a card has its
+   own family, so the column's position no longer moves the shade on.
+3. **A card's swatch** in its header, and in the title of its Side by side
+   panel, is the Inherent family's mid shade. The palette picker shows each
+   palette as a cell of two halves, its Inherent and its Residual family.
+4. **A mitigation row's control** is drawn in the mid shade of its column's
+   family while the mitigation applies. A Mitigations line whose mitigation
+   applies at only some of its nodes shows the control at half strength with
+   a dashed frame, and a click applies the mitigation everywhere, as
+   `SelectionEdit.toggleWhole` does today.
+5. **A mitigation row holds the swatch's place and shows nothing in it.** No
+   curve is drawn for a mitigation row, so no colour appears there. The
+   place is held so that its control stands under the node rows' controls.
+6. **A comparison card's scenario cannot be set back to "not chosen".** The
+   card's remove button removes the card. The select it replaces offered an
+   empty option.
+7. **The scenario menu is positioned in the viewport**, as the palette
+   picker's popover is, because a card clips what overflows it.
+8. **The name of the hovered curve** is the series label the legend shows.
+   It is drawn in the curve's colour above the curve's middle point.
+
+The plan's own choices, each reversed by a small edit:
+
+- **The name does not follow the Labels switch.** That switch now starts
+  off, and the name would otherwise not appear.
+
+#### Signatures
+
+`modules/app/src/main/scala/app/chart/PaletteData.scala`. `Default` goes.
+`namedFamilies` gains `"lime"`, `"tangerine"`, `"blue"` and `"lemon"` after
+its eight entries, so the colour picker's grid gains four rows.
+
+```scala
+/** A yellow-green. Chosen by this project. */
+val Lime: Vector[HexColor] = Vector(
+  "#d9f99d", "#bef264", "#a3e635", "#84cc16",
+  "#65a30d", "#4d7c0f", "#3f6212", "#2c4a0e"
+).map(hex)
+
+/** A red-orange. Chosen by this project. */
+val Tangerine: Vector[HexColor] = Vector(
+  "#fed7aa", "#fdba74", "#fb923c", "#f97316",
+  "#ea580c", "#c2410c", "#9a3412", "#7c2d12"
+).map(hex)
+
+/** Chosen by this project. */
+val Blue: Vector[HexColor] = Vector(
+  "#bfdbfe", "#93c5fd", "#60a5fa", "#3b82f6",
+  "#2563eb", "#1d4ed8", "#1e3a8a", "#172554"
+).map(hex)
+
+/** A green-yellow. Chosen by this project. */
+val Lemon: Vector[HexColor] = Vector(
+  "#fdfd96", "#f9f871", "#f4f142", "#e9e100",
+  "#c9c200", "#a39d00", "#6f6b0a", "#4d4a0b"
+).map(hex)
+
+/** How many of a family's shades, from the lightest, a curve can take.
+  * Chosen by this project: the darker four are hard to see on the dark theme. */
+val CurveShadeCount: Int = 4
+
+/** The shades of `family` a curve can take. */
+def curveShades(family: Vector[HexColor]): Vector[HexColor]
+
+/** A card's colours: the family of its Inherent curves, the family of its
+  * Residual curves, and the families of the columns the user adds, in the
+  * order of `UserColumn`. `label` is the hover text of the palette's picker
+  * cell. */
+enum CardPalette(
+  val label:    String,
+  val inherent: Vector[HexColor],
+  val residual: Vector[HexColor],
+  val user:     Vector[Vector[HexColor]]
+):
+  case OrangeAqua extends CardPalette(
+    "Orange and Aqua", PaletteData.Orange, PaletteData.Aqua,
+    Vector(PaletteData.Lime, PaletteData.Red, PaletteData.Purple, PaletteData.Green, PaletteData.Blue, PaletteData.Pink))
+  case TangerineEmerald extends CardPalette(
+    "Tangerine and Emerald", PaletteData.Tangerine, PaletteData.Emerald,
+    Vector(PaletteData.Blue, PaletteData.Lemon, PaletteData.Purple, PaletteData.Pink, PaletteData.Lime, PaletteData.Aqua))
+  case PurplePink extends CardPalette(
+    "Purple and Pink", PaletteData.Purple, PaletteData.Pink,
+    Vector(PaletteData.Green, PaletteData.Yellow, PaletteData.Aqua, PaletteData.Tangerine, PaletteData.Blue, PaletteData.Red))
+
+object CardPalette:
+  /** The palette of the first Analyze card and of the Design view's tree. */
+  val Default: CardPalette = OrangeAqua
+
+  /** The family `column`'s curves take. */
+  def familyOf(palette: CardPalette, column: GridColumn): Vector[HexColor]
+
+  /** The colour that stands for the card where one colour is needed. */
+  def swatch(palette: CardPalette): HexColor
+
+  /** The colour of a mitigation row's control under `column`. */
+  def columnAccent(palette: CardPalette, column: GridColumn): HexColor
+```
+
+`label` is a `String` because it is display text set as a DOM `title`.
+
+`modules/app/src/main/scala/app/chart/ColorAssigner.scala`:
+
+```scala
+def shade(palette: CardPalette, curve: CurveKey): HexColor
+
+def assign(
+  checked:   Set[CurveKey],
+  palette:   CardPalette,
+  overrides: Map[CurveKey, HexColor]
+): Map[CurveKey, HexColor]
+```
+
+The palette's type changes from `Vector[HexColor]` to `CardPalette` in each
+of these, and nothing else in them changes:
+
+- `CompareColorAssigner.OverlaySide.palette`
+- `LECChartState`'s and `TreeViewState`'s `userPalette: Signal[CardPalette]`
+- `CompareSlotState(val defaultPalette: CardPalette)` and its
+  `palette: Var[CardPalette]`
+- `CompareState.baselinePalette: Var[CardPalette]`, starting with
+  `CardPalette.Default`
+- `AnalyzeView`'s `SlotInput.palette` and `activePalette`
+- `Main.scala`, which passes `Val(CardPalette.Default)` for the Design view
+
+`modules/app/src/main/scala/app/state/CompareState.scala`:
+
+```scala
+/** Cards on screen at most: one per palette. */
+val MaxBranches: Int = CardPalette.values.length
+
+/** The starting palette of each comparison card, in pool order. */
+val slotDefaultPalettes: Vector[CardPalette] =
+  Vector(CardPalette.TangerineEmerald, CardPalette.PurplePink)
+```
+
+`modules/app/src/main/scala/app/components/SlotPalettePicker.scala`:
+
+```scala
+def apply(
+  current:  Signal[CardPalette],
+  onSelect: CardPalette => Unit,
+  onReset:  () => Unit
+): HtmlElement
+
+/** The CSS background of a pair's cell: its two swatches as two halves. */
+private[components] def pairBackground(palette: CardPalette): String
+```
+
+`modules/app/src/main/scala/app/components/Popover.scala`, new. It holds the
+positioning and the closing that `SlotPalettePicker` writes out today, and
+the scenario menu uses the same.
+
+```scala
+object Popover:
+  /** Viewport coordinates for a popover opened under `trigger`: its left edge,
+    * kept on screen for a popover `widthPx` wide, and its top. */
+  def anchorBelow(trigger: dom.Element, widthPx: Double): (Double, Double)
+
+  /** Closes `open` on a click anywhere in the document and on any scroll. The
+    * flag is sampled with the event, so an unchanged flag is not written. */
+  def dismissal(open: Var[Boolean]): List[Modifier[HtmlElement]]
+```
+
+`widthPx` is a `Double` because it enters arithmetic with the DOM's own
+`Double` coordinates, and the app has no type for a pixel length.
+
+`modules/app/src/main/scala/app/components/BranchBar.scala`. `toolbar` keeps
+its signature and builds its button and menu through `dropdown`.
+
+```scala
+/** The text of the scenario button while no scenario is chosen. */
+val ChooseScenario: String = "Choose a scenario"
+
+/** The scenario button's text: the chosen branch, or `ChooseScenario`. */
+def triggerText(current: Option[BranchChoice]): String
+
+/** The scenario dropdown of both views: a button showing `text`, and under
+  * it `menu` while `open`. The menu is positioned in the viewport. */
+def dropdown(text: Signal[String], open: Var[Boolean], menu: Signal[HtmlElement]): HtmlElement
+
+/** A menu of main and every scenario, with no management action. */
+def pickMenu(
+  scenarios: Signal[List[ScenarioSummaryResponse]],
+  current:   Signal[Option[BranchChoice]],
+  onPick:    BranchChoice => Unit
+): Signal[HtmlElement]
+
+/** A card's scenario control: `dropdown` over `pickMenu`. It refreshes the
+  * scenario list when mounted. */
+def picker(
+  scenarioState: ScenarioState,
+  current:       Signal[Option[BranchChoice]],
+  open:          Var[Boolean],
+  onPick:        BranchChoice => Unit
+): HtmlElement
+```
+
+The `<select>` form of `picker`, `branchOptionEntries`, `branchOptionValue`,
+`parseBranchOptionValue` and `mainSentinel` have no call site after this
+part and go. `text` is a `String` because it is a DOM text node.
+
+`modules/app/src/main/scala/app/views/AnalyzeView.scala`. The baseline head
+passes `BranchBar.picker(scenarioState, activeBranch.map(Some(_)), open,
+scenarioState.switchTo)`. `renderBranchPicker` places
+`BranchBar.picker(scenarioState, <the slot's branch>, open, <set the slot's
+target>)` before the `compare-tree-select`. Each head owns its `open` flag.
+`parseBranch`, `NothingChosen` as a branch value, `NoBranchOption` and
+`optionEntries` go.
+
+`modules/app/src/main/scala/app/views/TreeListView.scala`: both layouts place
+`leadingControl` before the tree select.
+
+`modules/app/src/main/scala/app/components/CurveSampleToggle.scala`:
+
+```scala
+def apply(
+  column:   GridColumn,
+  on:       Signal[Boolean],
+  partial:  Signal[Boolean],
+  colour:   Signal[Option[HexColor]],
+  disabled: Signal[Boolean],
+  tooltip:  Signal[String],
+  onSet:    Boolean => Unit
+): HtmlElement
+```
+
+`partial` adds the class `curve-sample--partial` and sets `aria-pressed` to
+`mixed`.
+
+`modules/app/src/main/scala/app/views/NoticeMessages.scala`:
+
+```scala
+val ShowInherent: String = "Show the risk without mitigations"
+val ShowResidual: String = "Show the total mitigation effect"
+val AppliedAtSome: String = "Applied at some of its nodes. Click to apply it everywhere."
+
+def showSelected(node: SafeName.SafeName): String =
+  s"Show the combined effect of ${node.value}'s selected mitigations"
+def applyEverywhere(mitigation: SafeName.SafeName): String =
+  s"Apply ${mitigation.value} wherever it is scoped, in this column"
+def applyAt(mitigation: SafeName.SafeName, node: SafeName.SafeName): String =
+  s"Apply ${mitigation.value} at ${node.value}, in this column"
+```
+
+`modules/app/src/main/scala/app/views/TreeDetailView.scala`. `fixedBox`,
+`editBox`, `ResidualTooltip`, `residualNote` and the `--grid-accent` style
+go.
+
+```scala
+/** A node cell's hover text. */
+private[views] def nodeCellNote(
+  column: GridColumn, node: SafeName.SafeName, matched: Boolean, reached: Boolean
+): String
+
+/** A mitigation row's control under a user column. */
+private def mitigationControl(
+  column: GridColumn, toggle: Signal[MitigationToggle], tooltip: Signal[String],
+  onToggle: () => Unit, view: NodeView
+): HtmlElement
+
+private def checkCell(column: GridColumn, node: RiskNode, view: NodeView): HtmlElement
+private def wholeScopeCell(column: GridColumn, mitigation: Mitigation, view: NodeView): HtmlElement
+private def atNodeCell(
+  column: GridColumn, mitigation: Mitigation, node: RiskNode, scope: Set[NodeId], view: NodeView
+): HtmlElement
+private def mitigationRow(
+  node: RiskNode, mitigation: Mitigation, view: NodeView, depth: Int, shown: Signal[Boolean]
+): HtmlElement
+```
+
+`nodeCellNote` gives, by column: under Inherent, `MatchedByQuery` where
+`matched` and `ShowInherent` otherwise; under Residual,
+`ResidualEqualsInherent` where not `reached` and `ShowResidual` otherwise;
+under a user column, `showSelected(node)`. `reached` is whether
+`MitigationReadout.badgeAt` gives the node a badge.
+
+`modules/app/src/main/scala/app/chart/LecChartParams.scala`:
+
+```scala
+enum LecAnnotation(val signalName: String, val label: String):
+```
+
+`defaultOn` and `LecAnnotation.defaults` go. `ChartParams.default` holds
+`Set.empty`, and `LECSpecBuilder` declares every switch signal as `false`.
+
+`modules/app/src/main/scala/app/chart/VegaSpecShared.scala`:
+
+```scala
+/** The opacity of a mark drawn for the hovered series only, whatever the
+  * switches say: full for the hovered series, none otherwise. */
+def hoveredSeriesOpacity(selection: String): js.Dynamic
+```
+
+`modules/app/src/main/scala/app/chart/LECSpecBuilder.scala`:
+
+```scala
+/** How far above its point a curve's name is drawn, in pixels. Chosen by
+  * this project. */
+private val NameOffset: Int = 10
+
+/** One text mark per series, at the middle point of its curve, drawn while
+  * the series is hovered. */
+private def nameLayer(series: Vector[ChartSeries]): js.Dynamic
+```
+
+`modules/app/styles/app.css`: `.tree-grid-box`, `--grid-accent` and
+`.tree-grid-cell:hover .node-swatch-trigger` go. `.node-swatch-trigger` is
+20 pixels square, 12 pixels from the control, and visible.
+`.node-swatch-trigger--idle` and `.curve-sample--partial` are new. The
+scenario menu takes `position: fixed`. `--lt-control-h` moves to `:root`, and
+`.scenario-dropdown-trigger` reads it.
+
+#### Family search
+
+- `CardPalette`: keep. No existing member holds two families. The nearest is
+  `namedFamilies: Vector[(String, Vector[HexColor])]`, which names one.
+- `CardPalette.familyOf`, `swatch`, `columnAccent`, `curveShades`,
+  `CurveShadeCount`: keep. No existing member does these jobs. `swatch` and
+  `columnAccent` call the existing `PaletteData.familySwatch`.
+- `Lime`, `Tangerine`, `Blue`, `Lemon`: keep. They join the family vectors
+  of `PaletteData` under its pattern.
+- `Popover.anchorBelow`, `Popover.dismissal`: replace. `SlotPalettePicker`
+  writes both out inline today, and it moves to them. `BranchBar.dropdown`
+  is the second caller.
+- `BranchBar.dropdown`: replace. `toolbar` writes the button and the menu
+  inline today, and it moves to `dropdown`.
+- `BranchBar.pickMenu`: keep. `renderMenuBody` lists the same branches with
+  the management actions between them. Both build their items with the
+  existing `menuItem`.
+- `BranchBar.triggerText`: generalise. `branchLabel(choice)` gives the text
+  for a chosen branch, and `triggerText` calls it for `Some`.
+- `CurveSampleToggle`'s `partial`: keep. It carries the third state
+  `editBox(on, partial, …)` carried, which this part removes.
+- `mitigationControl`: keep. It replaces `editBox`, and calls
+  `CurveSampleToggle`.
+- `nodeCellNote`: replace. `checkCell` computes the note inline today, with
+  `residualNote` for one column.
+- The `NoticeMessages` members: keep. No existing sentence says these.
+- `hoveredSeriesOpacity`: keep. The nearest is `hoveredOnlyOpacity`, which
+  also follows the Labels switch.
+- `nameLayer`, `NameOffset`: keep. No layer draws a series' name.
+
+#### ADR alignment
+
+- ADR-019 (frontend components): compliant. `Popover`, `BranchBar.dropdown`
+  and `picker` own no state and take their `open` flag from the caller.
+  Each new value read for rendering is a signal.
+- ADR-037 (constants and closed sets): compliant. The four pairs are an
+  `enum`. Each new constant is named and says where its value comes from.
+- ADR-001 and ADR-018: compliant. The sentence templates take
+  `SafeName.SafeName`, and no identifier is unwrapped outside a DOM write.
+- ADR-011: compliant.
+- ADR-007 (scenarios): compliant. MTR-D-39 follows its definition of a
+  scenario as a branch of the workspace.
+- ADR-033: not touched. No catch is added.
+
+#### Terminology impact
+
+None. `docs/user/TERMINOLOGY.md` has no entry for a palette, a scenario
+control or a switch, and no entry's meaning changes.
+
+#### Documents that describe this
+
+- `docs/user/UI-OVERVIEW.md`: "Curve colours" states the pair, the four
+  pairs and the swatch. "Switches and boxes" says the table holds no
+  checkbox. The highlight example's colours follow.
+- `docs/user/MITIGATION-WALKTHROUGH.md`, step 11: the boxes of the mitigation
+  rows are controls, and the scenario is picked before the tree.
+- This plan: MTR-D-28, MTR-D-29, MTR-D-30, MTR-D-32, Part B's column rule
+  and "The select order" each gain a line naming the ruling of this part
+  that replaces them.
+
+#### Open decisions
+
+None.
+
+#### Verification
+
+Tests in `modules/app/src/test/scala/`:
+
+- `app/chart/ColorAssignerSpec.scala`: a curve takes a shade of the family
+  its column has, for every column; every shade is among the family's four
+  lightest; no palette names a family twice, and no family appears twice
+  among the palettes' Inherent, Residual, A and B; a picked colour wins. The tests of
+  the eight-shade rule go with the rule they pinned.
+- `app/chart/CompareColorAssignerSpec.scala`: each side's curves take its
+  own palette.
+- `app/state/CompareStateSpec.scala`: `MaxBranches` is three; the baseline
+  starts with `CardPalette.Default`; the two comparison cards start with the
+  other two palettes, in order.
+- `app/state/LECChartStateSpec.scala`: the colour map follows the palette.
+- `app/chart/LecChartParamsSpec.scala`: the default holds no switch.
+- `app/chart/LECSpecBuilderSpec.scala`: every switch signal is declared
+  `false`; the spec holds one name row per series, at the middle point of
+  its curve.
+- `app/chart/VegaSpecSharedSpec.scala`: `hoveredSeriesOpacity` names the
+  selection and no switch signal.
+- `app/components/BranchBarSpec.scala`: `triggerText` gives
+  `ChooseScenario` for no branch, and the branch's label otherwise.
+- `app/views/TreeDetailViewSpec.scala`: `nodeCellNote`, one test per case of
+  its rule. The tests of `residualNote` move to it.
+
+Commands, each of which must pass:
+
+```bash
+sbt 'commonJVM/test; server/test'
+sbt app/test
+sbt "serverIt/test"
+```
+
+The leaked-state cleanup of the `register-dev` skill runs before
+`serverIt/test`. BATS suites C and A run when the part has landed. The
+browser checks are in "Part H" of the section below.
+
+Version: PATCH on landing.
+
+---
+
 ## Browser checks
 
 These are the checks in the browser that Parts B, B2, C and F name, in one
@@ -3489,6 +3980,46 @@ These checks apply once Part G has landed.
     **Show preview** on the Design view's leaf form are switches. Each takes
     effect at the click. Tab to one and press Space. It flips, and it shows a
     focus ring.
+
+### Part H — the pairs, the controls, the scenario control and the chart
+
+Part H replaces checks 39, 41 and 44, and the checkbox steps of the Part B
+checks: where one of those says to check a mitigation's box, click its
+control.
+
+46. **The first card's colours.** Add columns A and B, and draw `Cyber`
+    under all four columns. The curves are orange, aqua, lime and red. None
+    is dark.
+47. **The later cards.** Add two comparison cards and do the same. The
+    second card's curves are tangerine, emerald, blue and lemon. The third's
+    are purple, pink, green and yellow. The **+ Compare tree** button is
+    disabled at three cards.
+48. **The palette picker.** Each cell shows a palette as two halves. Picking
+    one recolours the card's curves. **↺ Auto** returns the card's own
+    palette.
+49. **The cell.** With nothing drawn, every node cell shows an unchecked
+    control and an empty square, lined up in each column under the middle of
+    its title. Check one. The square fills with the curve's colour. Click
+    it. The colour picker opens.
+50. **Mitigation rows.** Their Inherent and Residual cells are empty. Add
+    column A. Each mitigation row holds a control under A, lined up with the
+    node rows' controls. The table holds no checkbox.
+51. **A mitigation applied at some nodes.** Under A, click `MFA`'s control
+    in the row under `Ransomware` only. The `MFA` line in the Mitigations
+    section shows its control at half strength with a dashed frame. Click
+    it. `MFA` applies at every node of its scope.
+52. **Hover texts.** Each control's hover text is the sentence
+    `NoticeMessages` gives it.
+53. **Scenario, then tree.** The baseline card shows the scenario control
+    and then the tree select. A new comparison card's button reads "Choose a
+    scenario", and its tree select is disabled. Pick a scenario. The tree
+    select is enabled and lists that scenario's trees. The menu is not
+    clipped by the card.
+54. **The Design view.** Its scenario button and menu look and behave as
+    before this part, with the management actions.
+55. **The chart.** Every switch of the chart's panel is off at the start.
+    Move the pointer over a curve. Its name is drawn above it in its colour.
+    Move the pointer over the curve's cell. The same name is drawn.
 
 ### Teardown
 

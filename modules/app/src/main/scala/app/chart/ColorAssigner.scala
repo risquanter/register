@@ -4,31 +4,29 @@ import com.risquanter.register.domain.data.iron.NodeId
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.domain.data.LECNodeCurve
 
-/** Assigns a hex colour to each curve of a card: a shade of the card's
-  * palette.
+/** Assigns a hex colour to each curve of a card: a shade of the family the
+  * card's palette names for the curve's column.
   *
-  * The shade is the node's shade moved on by the column's position. A palette
-  * holds eight shades and a card at most eight columns, so a node's curves
-  * never share a shade.
+  * Each column of a card has its own family, so a node's curves never share a
+  * colour.
   *
   * Picked colours take precedence over automatic assignment.
   */
 object ColorAssigner:
 
-  /** Deterministic shade pick: the node's hash picks a shade, and the column's
-    * position moves it on. An Inherent curve takes its node's shade. Shared
-    * with `CompareColorAssigner`, which shades each side's curves.
+  /** Deterministic shade pick: the column picks the family, and the node's
+    * hash picks one of the shades of it a curve can take. Shared with
+    * `CompareColorAssigner`, which shades each side's curves.
     *
     * {{{
-    * // the node's hash picks shade 6 of 8
-    * shade(palette, CurveKey(node, GridColumn.Inherent))   // palette(6)
-    * shade(palette, CurveKey(node, GridColumn.Residual))   // palette(7)
-    * shade(palette, CurveKey(node, GridColumn.User(A)))    // palette(0)
+    * // the node's hash picks shade 2 of 4, on the first card's palette
+    * shade(CardPalette.OrangeAqua, CurveKey(node, GridColumn.Inherent))   // PaletteData.Orange(2)
+    * shade(CardPalette.OrangeAqua, CurveKey(node, GridColumn.Residual))   // PaletteData.Aqua(2)
     * }}}
     */
-  def shade(palette: Vector[HexColor], curve: CurveKey): HexColor =
-    val nodeShade = (curve.node.value.hashCode & 0x7fffffff) % palette.size
-    palette((nodeShade + GridColumn.position(curve.column)) % palette.size)
+  def shade(palette: CardPalette, curve: CurveKey): HexColor =
+    val shades = PaletteData.curveShades(CardPalette.familyOf(palette, curve.column))
+    shades((curve.node.value.hashCode & 0x7fffffff) % shades.size)
 
   /** Assign each checked curve its colour.
     *
@@ -39,7 +37,7 @@ object ColorAssigner:
     */
   def assign(
     checked:   Set[CurveKey],
-    palette:   Vector[HexColor],
+    palette:   CardPalette,
     overrides: Map[CurveKey, HexColor]
   ): Map[CurveKey, HexColor] =
     val automatic: Map[CurveKey, HexColor] =

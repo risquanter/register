@@ -115,3 +115,8 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/views/RiskLeafFormView.scala
 - modules/app/src/main/scala/app/components/Switch.scala
 - modules/app/src/test/scala/app/chart/LECSpecBuilderSpec.scala
+- modules/app/src/main/scala/app/components/BranchBar.scala
+- modules/app/src/main/scala/app/components/SlotPalettePicker.scala
+- modules/app/src/main/scala/app/components/Popover.scala
+- modules/app/src/test/scala/app/components/BranchBarSpec.scala
+- modules/app/src/test/scala/app/views/TreeDetailViewSpec.scala

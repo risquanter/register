@@ -4,10 +4,9 @@ import com.risquanter.register.domain.data.iron.NodeId
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.domain.data.LECNodeCurve
 
-/** Pairs curve data for the Analyze Overlay comparison mode — colour is
-  * branch identity (a fixed palette family per branch), with per-curve
-  * distinction as a shade within that family, from `ColorAssigner.shade`,
-  * keyed by branch instead of by who checked the box.
+/** Pairs curve data for the Analyze Overlay comparison mode. A side's curves
+  * take the colours of that side's palette, from `ColorAssigner.shade`, so a
+  * curve's colour says which card drew it and under which column.
   */
 object CompareColorAssigner:
 
@@ -31,7 +30,7 @@ object CompareColorAssigner:
     curves:       Map[NodeId, List[(GridColumn, LECNodeCurve)]],
     visible:      Set[NodeId],
     matched:      Set[NodeId],
-    palette:      Vector[HexColor],
+    palette:      CardPalette,
     slotLabel:    String,
     displayLabel: String,
     overrides:    Map[CurveKey, HexColor]

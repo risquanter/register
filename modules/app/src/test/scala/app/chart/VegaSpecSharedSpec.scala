@@ -20,6 +20,19 @@ object VegaSpecSharedSpec extends ZIOSpecDefault:
     VegaSpecShared.hoverOpacityConditions("false", HoverName).condition.asInstanceOf[js.Array[js.Dynamic]].toList
 
   def spec = suite("VegaSpecShared")(
+    suite("hoveredSeriesOpacity")(
+
+      test("it names the selection and no switch signal: full for the hovered series, none otherwise") {
+        val seriesOpacity = VegaSpecShared.hoveredSeriesOpacity(HoverName)
+        val text          = js.JSON.stringify(seriesOpacity)
+        assertTrue(
+          seriesOpacity.condition.param.asInstanceOf[String] == HoverName,
+          seriesOpacity.condition.value.asInstanceOf[Int] == 1,
+          seriesOpacity.value.asInstanceOf[Int] == 0,
+          LecAnnotation.values.forall(a => !text.contains(a.signalName))
+        )
+      }
+    ),
     suite("hoveredOnlyOpacity")(
 
       test("text with nothing hovered is not drawn: the value outside every condition is 0") {

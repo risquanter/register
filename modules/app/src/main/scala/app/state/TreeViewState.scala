@@ -4,7 +4,7 @@ import com.raquo.laminar.api.L.*
 
 import scala.scalajs.js
 
-import app.chart.CurveKey
+import app.chart.{CardPalette, CurveKey}
 import app.core.ZJS.*
 import app.core.RequestFailure
 import com.risquanter.register.domain.data.{MitigationSelection, RiskTree}
@@ -42,12 +42,12 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries,
   * @param atSignal           The commit the reads are pinned to; `None` is the head.
   * @param treeChoices        The tree chosen for the card from outside it, for a
   *                           comparison card: a tree to show, or none.
-  * @param userPalette        Palette family for checked nodes, passed through to
-  *                           `LECChartState` and read by the card for the tint
-  *                           of its boxes. A signal so the family follows this
-  *                           slot's own palette (`CompareSlotState.palette` /
-  *                           `CompareState.baselinePalette`) — the grid's
-  *                           cells match the slot's curve family.
+  * @param userPalette        The card's palette, passed through to
+  *                           `LECChartState` and read by the card for the
+  *                           colour of its mitigation rows' controls. A signal
+  *                           so it follows this slot's own palette
+  *                           (`CompareSlotState.palette` /
+  *                           `CompareState.baselinePalette`).
   * @param branchDisplay      Renders a `BranchChoice` as its display name for
   *                           `chartOrigin` (legend origin lines). Injected as a
   *                           function so this state layer doesn't import the
@@ -62,7 +62,7 @@ final class TreeViewState(
   activeBranchSignal: StrictSignal[BranchChoice],
   atSignal:           StrictSignal[Option[CommitHash]],
   treeChoices:        EventStream[Option[TreeId]],
-  val userPalette:    Signal[Vector[HexColor]],
+  val userPalette:    Signal[CardPalette],
   branchDisplay:      Option[BranchChoice => String],
   sendStructure:      (WorkspaceKeySecret, TreeId, BranchChoice, Option[CommitHash])
                         => EventStream[Either[RequestFailure, TreeStructureResponse]],

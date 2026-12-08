@@ -2,9 +2,8 @@ package app.state
 
 import com.raquo.laminar.api.L.*
 
-import app.chart.PaletteData
+import app.chart.CardPalette
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, TreeId}
-import com.risquanter.register.domain.data.iron.HexColor.HexColor
 
 /** What a Compare slot is pointed at: a branch, plus either the tab's active
   * tree (`treeOverride = None` — the slot follows whatever tree the tab has
@@ -84,7 +83,7 @@ enum CardLayout(val label: String):
   * one slot never moves another slot's coordinate, so the other slot's card
   * keeps its tree and its grid untouched.
   */
-final class CompareSlotState(val defaultPalette: Vector[HexColor]):
+final class CompareSlotState(val defaultPalette: CardPalette):
   val target: Var[CompareTarget] = Var(CompareTarget.NotChosen)
 
   /** Eye state: this slot's curves are excluded from the chart while true; all
@@ -97,12 +96,12 @@ final class CompareSlotState(val defaultPalette: Vector[HexColor]):
     * the row's boxes are disabled. */
   val mirror: Var[Boolean] = Var(false)
 
-  /** This slot's curve/tree-highlight colour family. Slot-keyed, not branch:
-    * two slots on the same branch (past vs present of one tree) stay visually
-    * distinct and are pickable independently. Defaults to the slot's family;
-    * the card's `SlotPalettePicker` overwrites it, and two slots may hold the
-    * same family deliberately. */
-  val palette: Var[Vector[HexColor]] = Var(defaultPalette)
+  /** This slot's palette. Slot-keyed, not branch: two slots on the same
+    * branch (past vs present of one tree) stay visually distinct and are
+    * pickable independently. Defaults to the slot's palette; the card's
+    * `SlotPalettePicker` overwrites it, and two slots may hold the same
+    * palette deliberately. */
+  val palette: Var[CardPalette] = Var(defaultPalette)
 
   /** What the slot's card is owed when its tree next arrives. */
   val pendingSeed: Var[CardSeed] = Var(CardSeed.NotOwed)
@@ -176,23 +175,16 @@ final class CompareSlot(
 )
 
 object CompareState:
-  /** Branches on screen at most: one per palette family — the baseline (Aqua
-    * default) plus a comparand pool slot per remaining family. Derived from
-    * the palette list, so adding a family raises the cap automatically. */
-  val MaxBranches: Int = PaletteData.namedFamilies.size
+  /** Cards on screen at most: one per palette. Derived from the palettes, so
+    * adding one raises the cap. */
+  val MaxBranches: Int = CardPalette.values.length
 
   val ComparedSlotCount: Int = MaxBranches - 1
 
-  /** Default colour family per comparand pool slot (pool order) — the named
-    * families other than the baseline's Aqua, one per slot. */
-  val slotDefaultPalettes: Vector[Vector[HexColor]] = Vector(
-    PaletteData.Purple, PaletteData.Aqua, PaletteData.Green,
-    PaletteData.Yellow, PaletteData.Red, PaletteData.Pink, PaletteData.Emerald
-  )
-  require(
-    slotDefaultPalettes.length == ComparedSlotCount,
-    "one default palette family per compare slot"
-  )
+  /** The starting palette of each comparison card, in pool order: every
+    * palette but the baseline's. */
+  val slotDefaultPalettes: Vector[CardPalette] =
+    CardPalette.values.toVector.filterNot(_ == CardPalette.Default)
 
   /** The pool slot a new row claims: lowest index not currently in use. */
   def nextFreeSlot(rows: Vector[Int], poolSize: Int): Option[Int] =
@@ -216,10 +208,10 @@ final class CompareState:
     * history pin lives here rather than in a coordinate. `None` = live head. */
   val baselineAt: Var[Option[CommitHash]] = Var(None)
 
-  /** Baseline (active tab) colour family — slot-keyed like the comparands, so
-    * the baseline owns its colour independently of its branch. It starts with
-    * `PaletteData.Default`. */
-  val baselinePalette: Var[Vector[HexColor]] = Var(PaletteData.Default)
+  /** Baseline (active tab) palette — slot-keyed like the comparands, so the
+    * baseline owns its colours independently of its branch. It starts with
+    * `CardPalette.Default`. */
+  val baselinePalette: Var[CardPalette] = Var(CardPalette.Default)
 
   /** Fixed pool; a pool slot is live only while its index is in `rows`. */
   val slots: Vector[CompareSlotState] =

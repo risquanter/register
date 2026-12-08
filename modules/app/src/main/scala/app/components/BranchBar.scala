@@ -8,18 +8,21 @@ import app.views.ErrorMessages
 import com.risquanter.register.domain.data.iron.{BranchChoice, ScenarioName}
 import com.risquanter.register.http.responses.{ScenarioResponse, ScenarioSummaryResponse}
 
-/** Branch indicator + scenario management surfaces. Independent pieces:
+/** The scenario control and scenario management surfaces. Independent pieces:
   *
-  *   - `toolbar`         — the interactive "Scenarios ▾" menu (switch/create/
-  *                        duplicate/delete), Design-only, sits atop TreeBuilderView.
-  *   - `picker`          — plain "pick a branch" `<select>` with no management
-  *                        actions, for Analyze's own baseline-branch selector.
+  *   - `dropdown`        — the scenario button and its menu, shared by the two
+  *                        below.
+  *   - `toolbar`         — the Design view's "Scenarios" row: the dropdown with
+  *                        the management menu (switch/create/duplicate/delete/
+  *                        merge), atop TreeBuilderView.
+  *   - `picker`          — a card's scenario control in the Analyze view: the
+  *                        dropdown with a menu that only picks.
   *
   * All are entirely absent from the DOM when scenarios are unavailable —
   * removed outright, not grayed out.
   *
-  * The menu shows a failed list load with a retry, and a failed delete under
-  * the row of the scenario it was for.
+  * The management menu shows a failed list load with a retry, and a failed
+  * delete under the row of the scenario it was for.
   */
 object BranchBar:
 
@@ -44,76 +47,121 @@ object BranchBar:
     case BranchChoice.Main           => "main"
     case BranchChoice.Scenario(name) => name.value.toString
 
-  /** Display name with the ⎇ glyph — the Design toolbar's active-branch label. */
+  /** Display name with the ⎇ glyph, as the scenario button and the menu's
+    * items show a branch. */
   private def branchLabel(choice: BranchChoice): String =
     s"⎇ ${branchDisplayName(choice)}"
 
-  /** Sentinel for "main" in a branch-picker `<select>`'s raw value protocol.
-    * A `ScenarioName` can never collide with it (see `ScenarioName`'s
-    * charset). Shared by every branch-picking `<select>` in the app
-    * (`picker` below, AnalyzeView's Compare-mode "compare against" picker)
-    * so the string and its parsing live in one place instead of being
-    * copy-pasted per picker.
+  /** The text of the scenario button while no scenario is chosen. */
+  val ChooseScenario: String = "Choose a scenario"
+
+  /** The scenario button's text: the chosen branch, or `ChooseScenario`.
+    *
+    * {{{
+    * triggerText(Some(BranchChoice.Main))   // "⎇ main"
+    * triggerText(None)                      // "Choose a scenario"
+    * }}}
     */
-  val mainSentinel = "__main__"
+  def triggerText(current: Option[BranchChoice]): String =
+    current.fold(ChooseScenario)(branchLabel)
 
   /** The element id of the new scenario's name input, unique on the page. */
   val CreateNameInputId: String = "scenario-create-name"
 
-  def branchOptionValue(choice: BranchChoice): String = choice match
-    case BranchChoice.Main           => mainSentinel
-    case BranchChoice.Scenario(name) => name.value.toString
+  /** The mark after the scenario button's text, showing that it opens a menu. */
+  private val TriggerGlyph: String = "▾"
 
-  /** An unparseable value falls back to `Main` — callers that also need to
-    * distinguish "nothing chosen yet" (e.g. Compare's placeholder option)
-    * check for the empty string themselves before calling this.
+  /** The menu's width for the right-edge clamp: the `min-width` the
+    * stylesheet gives `.scenario-menu`. */
+  private val MenuWidthPx: Double = 220.0
+
+  private val ToolbarLabel: String        = "Scenarios:"
+  private val CreateFromMain: String      = "+ Create from main…"
+  private val CreateFromCurrent: String   = "⧉ Create from current…"
+  private val MergeIntoMain: String       = "⇄ Merge into main…"
+  private val DeleteGlyph: String         = "✕"
+  private val CreateLabel: String         = "Create"
+  private val CancelLabel: String         = "Cancel"
+  private val CreateNamePlaceholder: String = "scenario-name"
+
+  /** What the name input lets the user type: the characters `ScenarioName`
+    * admits, so a refused character never appears. */
+  private val CreateNameTyped: String = "^[a-zA-Z0-9 _-]*$"
+
+  private def deleteTooltip(name: ScenarioName.ScenarioName): String =
+    s"Delete scenario '${name.value}'"
+  private def deleteConfirm(name: ScenarioName.ScenarioName): String =
+    s"Delete scenario '${name.value}'? This cannot be undone."
+
+  /** The CSS `display` of the open menu and of the closed one. */
+  private val ShownMenu: String  = "block"
+  private val HiddenMenu: String = "none"
+
+  /** The scenario dropdown of both views: a button showing `text`, and under
+    * it `menu` while `open`. The menu is positioned in the viewport and
+    * closed as `Popover` states. Owns the menu's position only.
     */
-  def parseBranchOptionValue(raw: String): BranchChoice = raw match
-    case `mainSentinel` => BranchChoice.Main
-    case other          => ScenarioName.fromString(other).toOption.fold(BranchChoice.Main)(BranchChoice.Scenario(_))
+  def dropdown(text: Signal[String], open: Var[Boolean], menu: Signal[HtmlElement]): HtmlElement =
+    // Viewport coordinates of the menu, read off the button on the click
+    // that opens it.
+    val anchor: Var[(Double, Double)] = Var((0.0, 0.0))
+    div(
+      cls := "scenario-dropdown",
+      Popover.dismissal(open),
+      button(
+        cls := "scenario-dropdown-trigger",
+        tpe := "button",
+        child.text <-- text.map(t => s"$t $TriggerGlyph"),
+        inContext { trigger =>
+          onClick.stopPropagation --> { _ =>
+            anchor.set(Popover.anchorBelow(trigger.ref, MenuWidthPx))
+            open.update(!_)
+          }
+        }
+      ),
+      div(
+        cls := "scenario-menu",
+        display <-- open.signal.map(if _ then ShownMenu else HiddenMenu),
+        left <-- anchor.signal.map((x, _) => s"${x}px"),
+        top <-- anchor.signal.map((_, y) => s"${y}px"),
+        onClick.stopPropagation --> { _ => () },
+        child <-- menu
+      )
+    )
 
-  /** Shared option list for every branch-picking `<select>`: main + every
-    * scenario, rendered via `FormInputs.splitOptions` (keyed by each option's
-    * own value) so recreating the currently-selected `<option>` doesn't reset
-    * the browser's native `<select>` selection out from under the tracked Var.
+  /** A menu of main and every scenario, with no management action.
     *
     * @param scenarios The held last-Loaded list
-    *                  (`ScenarioState.lastLoadedScenarios`), NOT the raw
-    *                  `LoadState` — a refresh cycles the raw signal through
-    *                  Loading, and options built from that empty out for the
-    *                  cycle's duration; the removed `<option>` drops the
-    *                  browser's native selection even though the tracked Var
-    *                  is unchanged, leaving the select on its placeholder
-    *                  until the Var next emits.
+    *                  (`ScenarioState.lastLoadedScenarios`), not the raw
+    *                  `LoadState`, so the items stay while a refresh runs.
     */
-  def branchOptionEntries(
-    scenarios: Signal[List[ScenarioSummaryResponse]]
-  ): Signal[List[(String, String)]] =
-    scenarios.map { list =>
-      (mainSentinel -> "main") :: list.map(s => s.name.value.toString -> s.name.value.toString)
+  def pickMenu(
+    scenarios: Signal[List[ScenarioSummaryResponse]],
+    current:   Signal[Option[BranchChoice]],
+    onPick:    BranchChoice => Unit
+  ): Signal[HtmlElement] =
+    scenarios.combineWith(current).map { (list, chosen) =>
+      val choices = BranchChoice.Main :: list.map(s => BranchChoice.Scenario(s.name))
+      div(choices.map(choice => menuItem(branchLabel(choice), chosen.contains(choice), () => onPick(choice))))
     }
 
-  /** Plain "pick a branch" `<select>` — no switch/create/duplicate/delete
-    * menu, unlike `toolbar`. Used for Analyze's own baseline-branch selector:
-    * every branch including main is always a valid choice, since — unlike
-    * the Compare-mode picker — this one isn't comparing against anything,
-    * just choosing what Analyze itself is looking at.
+  /** A card's scenario control: `dropdown` over `pickMenu`. A pick closes the
+    * menu. It refreshes the scenario list when mounted.
+    *
+    * @param current The scenario the card shows, or none while none is chosen.
+    * @param open    Owned by the caller.
     */
   def picker(
     scenarioState: ScenarioState,
-    scenariosEnabled: Signal[Boolean],
-    domCls: String = "compare-branch-select"
+    current:       Signal[Option[BranchChoice]],
+    open:          Var[Boolean],
+    onPick:        BranchChoice => Unit
   ): HtmlElement =
-    select(
-      cls := domCls,
-      display <-- scenariosEnabled.map(if _ then "inline-block" else "none"),
-      onMountCallback(_ => scenarioState.refresh()),
-      FormInputs.splitOptions(branchOptionEntries(scenarioState.lastLoadedScenarios)),
-      controlled(
-        value <-- scenarioState.activeBranch.signal.map(branchOptionValue),
-        onInput.mapToValue --> { raw => scenarioState.switchTo(parseBranchOptionValue(raw)) }
-      )
-    )
+    dropdown(
+      current.map(triggerText),
+      open,
+      pickMenu(scenarioState.lastLoadedScenarios, current, choice => { onPick(choice); open.set(false) })
+    ).amend(onMountCallback(_ => scenarioState.refresh()))
 
   /** Design-view "Scenarios" toolbar row: switch / create / duplicate /
     * delete / merge.
@@ -151,24 +199,14 @@ object BranchBar:
       cls := "scenario-toolbar",
       display <-- scenariosEnabled.map(if _ then "flex" else "none"),
       onMountCallback(_ => scenarioState.refresh()),
-      span(cls := "scenario-toolbar-label", "Scenarios:"),
-      div(
-        cls := "scenario-dropdown",
-        button(
-          cls := "scenario-dropdown-trigger",
-          tpe := "button",
-          child.text <-- scenarioState.activeBranch.signal.map(n => s"${branchLabel(n)} ▾"),
-          onClick.stopPropagation --> { _ => menuOpen.update(!_) }
-        ),
-        div(
-          cls := "scenario-menu",
-          display <-- menuOpen.signal.map(if _ then "block" else "none"),
-          onClick.stopPropagation --> { _ => () },
-          child <-- scenarioState.scenarios.combineWith(scenarioState.activeBranch.signal).map {
-            (listState, current) =>
-              renderMenuBody(scenarioState, listState, current, createTrigger, createState, createNameInput, closeCreate, closeAll, onMergeRequest)
-          }
-        )
+      span(cls := "scenario-toolbar-label", ToolbarLabel),
+      dropdown(
+        scenarioState.activeBranch.signal.map(branch => triggerText(Some(branch))),
+        menuOpen,
+        scenarioState.scenarios.combineWith(scenarioState.activeBranch.signal).map {
+          (listState, current) =>
+            renderMenuBody(scenarioState, listState, current, createTrigger, createState, createNameInput, closeCreate, closeAll, onMergeRequest)
+        }
       )
     )
 
@@ -188,26 +226,26 @@ object BranchBar:
       case _                       => Nil
 
     div(
-      menuItem("⎇ main", current == BranchChoice.Main, () => { scenarioState.switchTo(BranchChoice.Main); closeAll() }),
+      menuItem(branchLabel(BranchChoice.Main), current == BranchChoice.Main, () => { scenarioState.switchTo(BranchChoice.Main); closeAll() }),
       listState match
         case LoadState.Failed(f) => FailureNotice(f, Some(() => scenarioState.refresh()))
         case _                   => emptyNode,
       names.map(name => scenarioRow(scenarioState, name, current == BranchChoice.Scenario(name), closeAll)),
       div(cls := "scenario-menu-divider"),
       child.maybe <-- createTrigger.signal.map {
-        case None => Some(actionItem("+ Create from main…", () => createTrigger.set(Some(forkTarget(CreateSource.Main, current)))))
+        case None => Some(actionItem(CreateFromMain, () => createTrigger.set(Some(forkTarget(CreateSource.Main, current)))))
         case Some(_) => None
       },
       current match
         case BranchChoice.Scenario(_) =>
           child.maybe <-- createTrigger.signal.map {
-            case None => Some(actionItem("⧉ Create from current…", () => createTrigger.set(Some(forkTarget(CreateSource.Current, current)))))
+            case None => Some(actionItem(CreateFromCurrent, () => createTrigger.set(Some(forkTarget(CreateSource.Current, current)))))
             case Some(_) => None
           }
         case BranchChoice.Main => emptyNode,
       current match
         case BranchChoice.Scenario(name) =>
-          actionItem("⇄ Merge into main…", () => { onMergeRequest(name); closeAll() })
+          actionItem(MergeIntoMain, () => { onMergeRequest(name); closeAll() })
         case BranchChoice.Main => emptyNode,
       child.maybe <-- createTrigger.signal.map {
         case Some(forkOf) => Some(renderCreateForm(scenarioState, forkOf, createState, createNameInput, closeCreate))
@@ -242,15 +280,15 @@ object BranchBar:
         span(
           cls := "scenario-menu-item-label",
           cls("scenario-menu-item--active") := active,
-          s"⎇ ${name.value}",
+          branchLabel(BranchChoice.Scenario(name)),
           onClick --> { _ => scenarioState.switchTo(BranchChoice.Scenario(name)); closeAll() }
         ),
         span(
           cls := "scenario-menu-item-delete",
-          title := s"Delete scenario '${name.value}'",
-          "✕",
+          title := deleteTooltip(name),
+          DeleteGlyph,
           onClick.stopPropagation --> { _ =>
-            ConfirmGuard.proceedOrConfirm(true, s"Delete scenario '${name.value}'? This cannot be undone.") { () =>
+            ConfirmGuard.proceedOrConfirm(true, deleteConfirm(name)) { () =>
               scenarioState.delete(name)
             }
           }
@@ -272,6 +310,7 @@ object BranchBar:
     onDone: () => Unit
   ): HtmlElement =
     def submit(): Unit =
+      // The name as it is at the user's click on Create.
       ScenarioName.fromString(nameInput.now()) match
         case Left(errors) => createState.set(SubmitState.Failed(LocalProblem.FormInvalid(errors)))
         case Right(name)  => scenarioState.create(name, forkOf, createState)
@@ -287,13 +326,13 @@ object BranchBar:
           case SubmitState.Failed(failure) => ErrorMessages.viewFailedLines(failure)
           case _                                   => Nil
         },
-        filter = s => s.matches("^[a-zA-Z0-9 _-]*$"),
-        placeholderText = "scenario-name"
+        filter = s => s.matches(CreateNameTyped),
+        placeholderText = CreateNamePlaceholder
       ),
       div(
         cls := "scenario-create-actions",
-        button(tpe := "button", "Create", onClick --> { _ => submit() }),
-        button(tpe := "button", "Cancel", onClick --> { _ => onDone() })
+        button(tpe := "button", CreateLabel, onClick --> { _ => submit() }),
+        button(tpe := "button", CancelLabel, onClick --> { _ => onDone() })
       ),
       // Close the form automatically once creation succeeds.
       createState.signal.changes.collect { case SubmitState.Success(_) => () } --> { _ => onDone() }

@@ -4,7 +4,7 @@ import zio.test.*
 import com.raquo.laminar.api.L.*
 import com.raquo.airstream.ownership.ManualOwner
 
-import app.chart.{GridColumn, PaletteData}
+import app.chart.{CardPalette, GridColumn}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, NodeId, TreeId, ScenarioName}
 
 /** Tests for the Compare slot model: the target projections, the branch
@@ -38,7 +38,7 @@ object CompareStateSpec extends ZIOSpecDefault:
 
     test("treeChoices emits the slot's tree when the tab's tree or the target changes, and none once nothing is chosen") {
       val owner  = new ManualOwner
-      val slot   = new CompareSlotState(PaletteData.Purple)
+      val slot   = new CompareSlotState(CardPalette.PurplePink)
       val active = Var(Option(tid))
       var chosen = List.empty[Option[TreeId]]
       slot.treeChoices(active.signal).foreach(t => chosen = chosen :+ t)(using owner)
@@ -80,7 +80,7 @@ object CompareStateSpec extends ZIOSpecDefault:
 
     test("branchSignal derives the chosen branch, falling back to Main while NotChosen") {
       val owner = new ManualOwner
-      val slot = new CompareSlotState(PaletteData.Purple)
+      val slot = new CompareSlotState(CardPalette.PurplePink)
       val observed = slot.branchSignal.observe(using owner)
       val initial = observed.now()
       slot.target.set(CompareTarget.Target(coord(BranchChoice.Scenario(scenarioA), None)))
@@ -139,7 +139,7 @@ object CompareStateSpec extends ZIOSpecDefault:
     },
 
     test("a slot's card starts owed nothing") {
-      assertTrue(new CompareSlotState(PaletteData.Purple).pendingSeed.now() == CardSeed.NotOwed)
+      assertTrue(new CompareSlotState(CardPalette.PurplePink).pendingSeed.now() == CardSeed.NotOwed)
     },
 
     test("copyToNextFree refuses when every slot is in use") {
@@ -149,17 +149,17 @@ object CompareStateSpec extends ZIOSpecDefault:
       assertTrue(state.copyToNextFree(source).isEmpty, state.rows.now().size == CompareState.ComparedSlotCount)
     },
 
-    test("a slot's mirror flag defaults to off and its palette to its default family") {
-      val slot = new CompareSlotState(PaletteData.Purple)
-      assertTrue(!slot.mirror.now(), slot.palette.now() == PaletteData.Purple)
+    test("a slot's mirror flag defaults to off and its palette to its default palette") {
+      val slot = new CompareSlotState(CardPalette.PurplePink)
+      assertTrue(!slot.mirror.now(), slot.palette.now() == CardPalette.PurplePink)
     },
 
-    test("pool slots default to the per-slot palette families, distinct from the baseline") {
+    test("the baseline starts with the default palette, and the comparison cards with the other two, in order") {
       val state = new CompareState
       assertTrue(
-        state.baselinePalette.now() == PaletteData.Default,
+        state.baselinePalette.now() == CardPalette.Default,
         state.slots.map(_.palette.now()) == CompareState.slotDefaultPalettes,
-        !CompareState.slotDefaultPalettes.contains(PaletteData.Default)
+        CompareState.slotDefaultPalettes == Vector(CardPalette.TangerineEmerald, CardPalette.PurplePink)
       )
     },
 
@@ -170,7 +170,7 @@ object CompareStateSpec extends ZIOSpecDefault:
       state.slots(0).target.set(CompareTarget.Target(coord(BranchChoice.Scenario(scenarioA), Some(tid))))
       state.slots(0).hidden.set(true)
       state.slots(0).mirror.set(true)
-      state.slots(0).palette.set(PaletteData.Red)
+      state.slots(0).palette.set(CardPalette.OrangeAqua)
       state.slots(0).pendingSeed.set(CardSeed.Copied(grid))
       state.removeRow(0)
       assertTrue(
@@ -184,8 +184,8 @@ object CompareStateSpec extends ZIOSpecDefault:
       )
     },
 
-    test("MaxBranches equals the number of palette families") {
-      assertTrue(CompareState.MaxBranches == PaletteData.namedFamilies.size)
+    test("MaxBranches is three, one card per palette") {
+      assertTrue(CompareState.MaxBranches == CardPalette.values.length, CompareState.MaxBranches == 3)
     },
 
     test("addRow claims the lowest free slot, and changes nothing once every slot is in use") {
@@ -204,7 +204,7 @@ object CompareStateSpec extends ZIOSpecDefault:
 
     test("an observer sampling a slot's target sees the value now() gives, when the target is written before or after the event in one emission") {
       val owner   = new ManualOwner
-      val slot    = new CompareSlotState(PaletteData.Purple)
+      val slot    = new CompareSlotState(CardPalette.PurplePink)
       val chosen  = CompareTarget.Target(coord(BranchChoice.Main, None))
       val trigger = new EventBus[Int]
       var seen    = Vector.empty[(CompareTarget, CompareTarget)]
@@ -229,7 +229,7 @@ object CompareStateSpec extends ZIOSpecDefault:
 
     test("an observer sampling a signal combined from several Vars sees each Var's now(), when one is written before or after the event") {
       val owner   = new ManualOwner
-      val slot    = new CompareSlotState(PaletteData.Purple)
+      val slot    = new CompareSlotState(CardPalette.PurplePink)
       val chosen  = CompareTarget.Target(coord(BranchChoice.Main, None))
       val trigger = new EventBus[Int]
       var seen    = Vector.empty[((CompareTarget, Boolean), (CompareTarget, Boolean))]
@@ -252,7 +252,7 @@ object CompareStateSpec extends ZIOSpecDefault:
 
     test("an observer triggered by a Var's changes and sampling a signal combined from that same Var sees the Var's new value") {
       val owner   = new ManualOwner
-      val slot    = new CompareSlotState(PaletteData.Purple)
+      val slot    = new CompareSlotState(CardPalette.PurplePink)
       val source  = Var(0)
       val other   = Var(0)
       val combined: Signal[(CompareTarget, Boolean, Int)] =

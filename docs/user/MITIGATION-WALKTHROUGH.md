@@ -778,7 +778,7 @@ The script's last lines print the address to open:
 
 Open it, and choose **Analyze** in the left sidebar. The Analyze view has the **Load Trees** panel at the top, the query pane below it, and the chart below that. The switch in the **Load Trees** title row puts the tree cards **Side by side**, sharing the width, or **Stacked**, one under the other at full width.
 
-The first card in **Load Trees** is the baseline card. It has two selects: the tree first, then the scenario. Choose **Regional Bank Risk Register** and `with-controls`. The card opens when the tree has loaded. The scenario select appears only on the Irmin stack, because the in-memory stack has no scenarios.
+The first card in **Load Trees** is the baseline card. It has two controls: the scenario first, then the tree, because a tree list is the list of one scenario. Choose `with-controls` and then **Regional Bank Risk Register**. The card opens when the tree has loaded. The scenario control appears only on the Irmin stack, because the in-memory stack has no scenarios.
 
 **Check:** the card shows the tree with its seven leaves.
 
@@ -796,7 +796,7 @@ The **Mitigations** section lists the tree's four mitigations, one line each. A 
 
 Hover over a line to see its predicate, the text that says which nodes the mitigation reaches. A `⚠` mark on a line means the predicate matched no node in this version of the tree. A `stale` badge marks an absolute statement whose leaf has changed since the statement was written.
 
-A line has no box under **Inherent**, because that column applies nothing. Its box under **Residual** is checked and cannot be changed, because that column applies everything. Under a column of your own, the box switches the mitigation on everywhere in its scope.
+A line is empty under **Inherent** and under **Residual**, because Inherent applies no mitigation and Residual applies all of them, and neither can be changed. Under a column of your own, the line holds a control that switches the mitigation on everywhere in its scope.
 
 **Check:** the four lines are `MFA and awareness training`, `Cyber insurance`, `Fraud monitoring` and `Regulatory Fine after remediation`. None carries `⚠` or `stale`. Switch **Scenario** to `main`, and the **Mitigations** section has no lines. Switch back to `with-controls`.
 
@@ -804,13 +804,13 @@ A line has no box under **Inherent**, because that column applies nothing. Its b
 
 Each node row can carry a `◆` mark. A solid `◆` means a mitigation is scoped at that node. A faint `◆` means a mitigation is scoped only at a node below it. Hover over the mark to see the mitigations' names.
 
-Under each node a mitigation is scoped at, the card adds one row per mitigation, one level further in than the node. The row has a shield icon and the mitigation's name. Its boxes say whether each column applies the mitigation at that node.
+Under each node a mitigation is scoped at, the card adds one row per mitigation, one level further in than the node. The row has a shield icon and the mitigation's name. Its controls, under the columns of your own, say whether each column applies the mitigation at that node.
 
 **Check:** `Cyber` carries a solid `◆` and a row for `Cyber insurance`. `Ransomware`, `Data Breach` and `Phishing` each carry a row for `MFA and awareness training`. `Enterprise` carries a faint `◆`.
 
 ### Put curves on the chart
 
-A box in a node's row draws that node's curve under the column's selection. Click the cells of `Enterprise` and `Cyber` under **Inherent**. Each cell then shows a short line in its curve's colour, with the column's marker. A cell with no curve shows an empty outline.
+A control in a node's row draws that node's curve under the column's selection. Click the controls of `Enterprise` and `Cyber` under **Inherent**. Each then shows a short line in its curve's colour, with the column's marker, and the square beside it fills with that colour. A cell with no curve shows an empty outline and an empty square.
 
 A curve is one node under one column, and each curve has its own colour. A node drawn in two columns has two curves in two shades. The column is also told by the marker shape on the curve, which the column's title shows: a circle for **Inherent**, an upward triangle for **Residual**. In the legend, a curve outside the **Inherent** column has the column's name after the node's, as in `Enterprise (Residual)`.
 
@@ -822,7 +822,7 @@ A card draws curves for at most 13 nodes. A node checked in several columns coun
 
 Check `Enterprise` under **Residual**. A second `Enterprise` curve appears in another shade, with triangle markers. It lies below the inherent curve. A lower curve means a smaller chance of each loss.
 
-Now ask what one mitigation is worth by itself. Click `+` to add column `A`. In the **Mitigations** section, check `MFA and awareness training` under `A`. Nothing is drawn yet, because a mitigation's box changes the column's selection and draws nothing. Check `Enterprise` under `A`. A third `Enterprise` curve appears, with square markers, between the other two.
+Now ask what one mitigation is worth by itself. Click `+` to add column `A`. In the **Mitigations** section, click the control of `MFA and awareness training` under `A`. Nothing is drawn yet, because a mitigation's control changes the column's selection and draws nothing. Check `Enterprise` under `A`. A third `Enterprise` curve appears, with square markers, between the other two.
 
 Add column `B`, check `Cyber insurance` under it in the **Mitigations** section, and check `Cyber` under `B`. The `Cyber (B)` curve lies below `Cyber`, because the insurance pays part of every Cyber loss above the 250 thousand deductible.
 
@@ -840,13 +840,13 @@ The chart writes a curve's figures only while the pointer is over that curve, or
 
 ### Apply a mitigation at one node only
 
-In the row `MFA and awareness training` under `Data Breach`, uncheck the box under `A`. Do the same in the row under `Phishing`. Column `A` now applies the mitigation at `Ransomware` alone. The box on the mitigation's line in the **Mitigations** section shows a dash under `A`, the browser's mark for a box that is neither on nor off, because the mitigation is applied at part of its scope.
+In the row `MFA and awareness training` under `Data Breach`, click the control under `A` to uncheck it. Do the same in the row under `Phishing`. Column `A` now applies the mitigation at `Ransomware` alone. The control on the mitigation's line in the **Mitigations** section is drawn at half strength in a dashed frame under `A`, because the mitigation is applied at part of its scope.
 
 This is the browser's form of the `NodesOnly` scope of step 8.
 
 **Check:** the `Enterprise (A)` curve lies closer to the inherent curve than it did with the mitigation applied at all three leaves.
 
-Check the dashed box to apply the mitigation across its whole scope again.
+Click the dashed control to apply the mitigation across its whole scope again.
 
 ### Go back in the history
 
@@ -860,7 +860,7 @@ Column `B` applies `Cyber insurance`. Click the third stop. The tree at that com
 
 ### Compare the scenario with main
 
-Click **+ Compare tree** at the bottom of **Load Trees**. A second card appears. In its selects, choose the same tree and `main`.
+Click **+ Compare tree** at the bottom of **Load Trees**. A second card appears. Its scenario control reads **Choose a scenario**, and its tree select is disabled until a scenario is chosen. Choose `main`, and then the same tree.
 
 The chart now draws both cards. The toggle at the bottom of **Load Trees** chooses **Overlay**, with both cards on one chart, or **Side by side**, with one chart per card. A node that differs between the two cards carries a `✎` mark. On this tree that is `Regulatory Fine`, whose maximum loss step 10 changed on the scenario, and `Compliance` and `Enterprise` above it.
 

@@ -1,15 +1,16 @@
 package app.views
 
 import com.raquo.laminar.api.L.*
+import com.raquo.laminar.codecs.BooleanAsAttrPresenceCodec
 import zio.NonEmptyChunk
 
 import scala.scalajs.js
 
 import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel, Switch}
-import app.chart.{LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, PaletteData, PinnedAxes}
+import app.chart.{CardPalette, LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, PinnedAxes}
 import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CardSeed, CompareLayout, CompareState, CompareSlot, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
-import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, ScenarioName}
+import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.http.endpoints.WorkspaceTreeEndpoints
 
@@ -80,10 +81,9 @@ object AnalyzeView:
   private val CopyGlyph: String           = "⧉"
   private val RemoveGlyph: String         = "−"
   private val SameTreeOption: String      = "same tree as active"
-  private val NoBranchOption: String      = "— compare against —"
 
   /** The `<select>` value meaning nothing is chosen, a contract with the
-    * pickers' own empty option. */
+    * tree picker's own empty option. */
   private val NothingChosen: String = ""
 
   /** The Overlay chart's series-id suffix and legend mark of the baseline, and
@@ -94,22 +94,25 @@ object AnalyzeView:
   private val NoBranchName: String       = ""
   private def comparandSlotLabel(poolIdx: Int): String = s"s${poolIdx + 1}"
 
-  /** The CSS `display` of the baseline's branch picker with its hover box,
+  /** The HTML `inert` attribute, a contract with the browser: an element
+    * holding it, and everything in it, takes no click and no focus. */
+  private val InertAttr: HtmlAttr[Boolean] = htmlAttr("inert", BooleanAsAttrPresenceCodec)
+
+  /** The CSS `display` of the baseline's scenario control with its hover box,
     * shown and hidden. */
   private val ShownPicker: String  = "flex"
   private val HiddenPicker: String = "none"
 
   /** One comparand slot's Overlay-chart inputs, combined per emission: the
     * curves its card draws, the nodes its card holds a checked box for, those
-    * of them its last query run matched, its chosen target, its palette
-    * family, its legend origin ("branch · tree"), and the colours picked for
-    * its curves. */
+    * of them its last query run matched, its chosen target, its palette, its
+    * legend origin ("branch · tree"), and the colours picked for its curves. */
   private final case class SlotOverlayInput(
     curves:         LoadState[DrawnCurves],
     visible:        Set[NodeId],
     matched:        Set[NodeId],
     target:         CompareTarget,
-    palette:        Vector[HexColor],
+    palette:        CardPalette,
     origin:         Option[String],
     explicitColors: Map[CurveKey, HexColor]
   )
@@ -141,11 +144,11 @@ object AnalyzeView:
     designUnsaved: Signal[Boolean]
   ): HtmlElement =
 
-    /** The baseline slot's colour family. Slot-keyed, not
+    /** The baseline slot's palette. Slot-keyed, not
       * branch: colours the baseline's overlay curves, its side-by-side panel
       * and card swatch, matching the single chart's own `curveColorMap` (whose
       * `TreeViewState` is built on this same `baselinePalette` in `Main`). */
-    val activePalette: Signal[Vector[HexColor]] =
+    val activePalette: Signal[CardPalette] =
       compareState.baselinePalette.signal
 
     // Hover bridges — one per chart surface. The active branch's chart and
@@ -765,7 +768,7 @@ object AnalyzeView:
                     case false =>
                       chartPanel(
                         scenarioState.activeBranch.signal.map(BranchBar.branchDisplayName),
-                        activePalette.map(PaletteData.familySwatch),
+                        activePalette.map(CardPalette.swatch),
                         sideBySideSpecs.map(_._1),
                         hoverBridge,
                         chartParams
@@ -774,7 +777,7 @@ object AnalyzeView:
                   visible.map { pi =>
                     chartPanel(
                       compareSlots(pi).state.branchSignal.map(BranchBar.branchDisplayName),
-                      compareSlots(pi).state.palette.signal.map(PaletteData.familySwatch),
+                      compareSlots(pi).state.palette.signal.map(CardPalette.swatch),
                       sideBySideSpecs.map(_._2(pi)),
                       slotHoverBridges(pi),
                       chartParams
@@ -903,6 +906,8 @@ object AnalyzeView:
     pickersBlockedBy: Signal[List[String]],
     onRefreshExtra: () => Unit
   ): HtmlElement =
+    // Whether the baseline card's scenario menu is open.
+    val scenarioMenuOpen: Var[Boolean] = Var(false)
     div(
       cls := "slot-card-content",
       div(
@@ -910,18 +915,26 @@ object AnalyzeView:
         SlotPalettePicker(
           compareState.baselinePalette.signal,
           compareState.baselinePalette.set,
-          () => compareState.baselinePalette.set(PaletteData.Default)
+          () => compareState.baselinePalette.set(CardPalette.Default)
         ),
         // Both pickers are blocked while the baseline is pinned to an earlier
         // commit, which another branch or tree may not hold. The refresh
-        // button is not. The branch picker's wrapper is hidden with it while
-        // scenarios are off.
+        // button is not. A blocked scenario control is inert, so neither the
+        // pointer nor the keyboard opens its menu. Its wrapper is hidden with
+        // it while scenarios are off.
         TreeListView(
           treeViewState,
           onNewTree = None,
           leadingControl = Some(
-            FormInputs.blockable(BranchBar.picker(scenarioState, appConfigState.scenariosEnabled.signal), pickersBlockedBy)
-              .amend(display <-- appConfigState.scenariosEnabled.signal.map(if _ then ShownPicker else HiddenPicker))
+            FormInputs.blockable(
+              BranchBar.picker(
+                scenarioState,
+                scenarioState.activeBranch.signal.map(Some(_)),
+                scenarioMenuOpen,
+                scenarioState.switchTo
+              ).amend(InertAttr <-- pickersBlockedBy.map(_.nonEmpty)),
+              pickersBlockedBy
+            ).amend(display <-- appConfigState.scenariosEnabled.signal.map(if _ then ShownPicker else HiddenPicker))
           ),
           selectBlockedBy = pickersBlockedBy,
           onRefreshExtra = onRefreshExtra,
@@ -1198,32 +1211,23 @@ object AnalyzeView:
       // The tab's tree is not loaded: the card stays owed, and that load seeds it.
       case (CompareTarget.Target(_), CardSeed.FromBaseline, false, _) => ()
 
-  /** Branch and tree picker for one Compare slot — the branch options are
-    * `scenarioState.scenarios` plus `main`, and every branch and every tree is
-    * offered, whatever the baseline and the other slots show. `""` in the DOM
-    * `<select>` means "nothing chosen yet" — a third state `BranchBar`'s
-    * own picker doesn't need to represent, so the option list and sentinel
-    * come from `BranchBar` (shared with `BranchBar.picker`, Analyze's
-    * baseline-branch selector) but the `CompareTarget` parsing stays local
-    * to Compare.
+  /** Scenario control and tree picker for one Compare slot, the scenario
+    * first. Every branch and every tree of the chosen branch is offered,
+    * whatever the baseline and the other slots show. The tree `<select>` is
+    * disabled until a scenario is chosen.
     */
   private def renderBranchPicker(scenarioState: ScenarioState, slot: CompareSlot): HtmlElement =
-    // Branch select sets the coordinate's branch, preserving any tree
-    // override already chosen; clearing it clears the whole slot. Another
-    // branch is read at its head: the pin named a version of the branch left
-    // behind. The card keeps its columns, and its checked boxes go with the reload.
-    def parseBranch(raw: String): CompareTarget =
-      // The slot's tree override as it is at the user's branch choice.
-      val existingOverride = slot.state.target.now().toCoordinate.flatMap(_.treeOverride)
-      def onBranch(branch: BranchChoice): CompareTarget =
-        CompareTarget.Target(SlotCoordinate(branch, existingOverride, None))
-      raw match
-        case NothingChosen          => CompareTarget.NotChosen
-        case BranchBar.mainSentinel => onBranch(BranchChoice.Main)
-        case name =>
-          ScenarioName.fromString(name).toOption
-            .map(n => onBranch(BranchChoice.Scenario(n)))
-            .getOrElse(CompareTarget.NotChosen)
+    // Whether this card's scenario menu is open.
+    val scenarioMenuOpen: Var[Boolean] = Var(false)
+
+    // A scenario choice sets the coordinate's branch, preserving any tree
+    // override already chosen. Another branch is read at its head: the pin
+    // named a version of the branch left behind. The card keeps its columns,
+    // and its checked boxes go with the reload.
+    def chooseBranch(branch: BranchChoice): Unit =
+      slot.state.target.update { held =>
+        CompareTarget.Target(SlotCoordinate(branch, held.toCoordinate.flatMap(_.treeOverride), None))
+      }
 
     // Tree select sets the coordinate's tree override: "" = follow the tab's
     // active tree (default); a tree id = pin this slot to that tree
@@ -1239,9 +1243,6 @@ object AnalyzeView:
           slot.treeViewState.chartState.clearGrid()
           slot.state.target.set(CompareTarget.Target(coord.copy(treeOverride = over)))
         case CompareTarget.NotChosen => ()
-
-    val optionEntries: Signal[List[(String, String)]] =
-      BranchBar.branchOptionEntries(scenarioState.lastLoadedScenarios)
 
     // Tree options come from the slot's own branch's tree list (the slot's
     // TreeViewState tracks the slot's chosen branch).
@@ -1260,6 +1261,12 @@ object AnalyzeView:
 
     div(
       cls := "slot-select-pair",
+      BranchBar.picker(
+        scenarioState,
+        slot.state.target.signal.map(_.toCoordinate.map(_.branch)),
+        scenarioMenuOpen,
+        chooseBranch
+      ),
       select(
         cls := "compare-tree-select",
         cls("compare-select--disabled") <-- treeDisabled,
@@ -1275,19 +1282,6 @@ object AnalyzeView:
             case CompareTarget.NotChosen     => NothingChosen
           },
           onInput.mapToValue --> { raw => applyTreeOverride(raw) }
-        )
-      ),
-      select(
-        cls := "compare-branch-select",
-        onMountCallback(_ => scenarioState.refresh()),
-        option(value := NothingChosen, NoBranchOption),
-        FormInputs.splitOptions(optionEntries),
-        controlled(
-          value <-- slot.state.target.signal.map {
-            case CompareTarget.NotChosen     => NothingChosen
-            case CompareTarget.Target(coord) => BranchBar.branchOptionValue(coord.branch)
-          },
-          onInput.mapToValue --> { raw => slot.state.target.set(parseBranch(raw)) }
         )
       )
     )

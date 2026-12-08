@@ -35,11 +35,10 @@ object TreeListView:
 
   /** @param onNewTree      Design-view-only "start a fresh, blank tree" action —
     *                       absent in Analyze view, which has no builder to reset.
-    * @param leadingControl Analyze-only baseline-branch picker, rendered beside
-    *                       the tree `<select>` in the same row, each taking half
-    *                       the width — visually paired, since choosing a branch
-    *                       and choosing a tree are the same kind of "what am I
-    *                       looking at" decision. Absent in Design, which already
+    * @param leadingControl Analyze-only baseline scenario control, rendered
+    *                       before the tree `<select>` in the same row, because
+    *                       the tree list is the chosen scenario's. Absent in
+    *                       Design, which already
     *                       has its own branch control (`BranchBar.toolbar`)
     *                       above this component instead.
     * @param selectBlockedBy Why the tree `<select>` is blocked, or empty while
@@ -98,12 +97,13 @@ object TreeListView:
 
     if bare then
       // Just the controls — no box, header/title, or slot labels — for use
-      // inside a slot-card header. Tree + branch selects flex to fill the row.
+      // inside a slot-card header. The scenario control comes first, and the
+      // tree select fills the rest of the row.
       div(
         cls := "tree-list-bare",
         listPlumbing,
-        div(cls := "tree-list-tree-slot tree-list-tree-slot--bare", child <-- treeSelectChild),
-        leadingControl.getOrElse(emptyNode)
+        leadingControl.getOrElse(emptyNode),
+        div(cls := "tree-list-tree-slot tree-list-tree-slot--bare", child <-- treeSelectChild)
       )
     else
       div(
@@ -125,16 +125,16 @@ object TreeListView:
           cls := "tree-list-controls-row",
           // Labeled explicitly — otherwise two adjacent selects with no caption
           // read as unclear duplicates rather than "which tree, which scenario".
-          div(
-            cls := "tree-list-tree-slot",
-            span(cls := "tree-list-slot-label", TreeSlotLabel),
-            child <-- treeSelectChild
-          ),
           leadingControl.map(c => div(
             cls := "tree-list-branch-slot",
             span(cls := "tree-list-slot-label", ScenarioSlotLabel),
             c
-          )).getOrElse(emptyNode)
+          )).getOrElse(emptyNode),
+          div(
+            cls := "tree-list-tree-slot",
+            span(cls := "tree-list-slot-label", TreeSlotLabel),
+            child <-- treeSelectChild
+          )
         )
       )
 

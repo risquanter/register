@@ -13,23 +13,15 @@ object LecChartParamsSpec extends ZIOSpecDefault:
 
   def spec = suite("LEC chart params")(
 
-    test("ChartParams.default uses the enum defaults") {
+    test("ChartParams.default has the default interpolation and every control off") {
       assertTrue(
         ChartParams.default.interpolation == Interpolation.default,
-        ChartParams.default.annotations == LecAnnotation.defaults
-      )
-    },
-
-    test("LecAnnotation.defaults is exactly the defaultOn cases") {
-      assertTrue(
-        LecAnnotation.defaults == Set(LecAnnotation.P95, LecAnnotation.AAL, LecAnnotation.NoLoss, LecAnnotation.Labels),
-        LecAnnotation.values.filter(_.defaultOn).toSet == LecAnnotation.defaults
+        ChartParams.default.annotations.isEmpty
       )
     },
 
     test("the matches highlight is off at the start, and a toggle turns it on") {
       assertTrue(
-        !LecAnnotation.Matches.defaultOn,
         !ChartParams.default.annotations.contains(LecAnnotation.Matches),
         ChartParams.default.toggle(LecAnnotation.Matches).annotations.contains(LecAnnotation.Matches)
       )
@@ -60,12 +52,13 @@ object LecChartParamsSpec extends ZIOSpecDefault:
       )
     },
 
-    test("toggle removes an on-by-default annotation") {
-      assertTrue(!ChartParams.default.toggle(LecAnnotation.P95).annotations.contains(LecAnnotation.P95))
+    test("toggle removes an annotation that is on") {
+      val on = ChartParams(Interpolation.default, Set(LecAnnotation.P95))
+      assertTrue(!on.toggle(LecAnnotation.P95).annotations.contains(LecAnnotation.P95))
     },
 
     test("toggle leaves interpolation untouched") {
-      val p = ChartParams(Interpolation.Linear, LecAnnotation.defaults)
+      val p = ChartParams(Interpolation.Linear, Set.empty)
       assertTrue(p.toggle(LecAnnotation.P90).interpolation == Interpolation.Linear)
     },
 
