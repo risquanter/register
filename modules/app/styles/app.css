@@ -493,23 +493,33 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
+/* The label has the form labels' style, so it reads as one with the labels of
+   the builder below it. */
 .scenario-toolbar-label {
-  font-size: var(--text-xs);
+  font-weight: var(--font-weight-medium);
+  font-size: var(--text-sm);
   color: var(--foreground-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-family: var(--font-mono);
 }
 
 .scenario-dropdown {
   position: relative;
 }
 
+/* The trigger has the height, text size, font and corners of the Analyze
+   view's selects: 32 pixels, the value of --lt-control-h there. */
 .scenario-dropdown-trigger {
-  padding: var(--sp-1) var(--sp-3);
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 var(--sp-3);
   background-color: var(--surface-overlay);
   color: var(--foreground);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 
@@ -534,7 +544,7 @@ body {
 .scenario-menu-item {
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -563,7 +573,7 @@ body {
   min-width: 0;
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -577,7 +587,7 @@ body {
 .scenario-menu-item-delete {
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   color: var(--foreground-muted);
   cursor: pointer;
 }

@@ -289,7 +289,7 @@ each one exists. The solid box inside B2 is the register-server component, and
 its two ports are where the flows end. Who can reach a process without a drawn
 flow is read from §2.6.
 
-**System version:** 0.28.9
+**System version:** 0.28.10
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
