@@ -2,6 +2,10 @@
    Design Tokens (from Figma UI Library)
    ============================================= */
 :root {
+  /* The height of a picker control: the selects and icon buttons of the Load
+     Trees panel, and the scenario button of both views. Chosen by this project. */
+  --lt-control-h: 32px;
+
   /* Colors — dark scheme */
   --surface:                   #060f11;
   --surface-raised:            #0d1a1e;
@@ -509,9 +513,10 @@ body {
 }
 
 /* The trigger has the height, text size, font and corners of the Analyze
-   view's selects: 32 pixels, the value of --lt-control-h there. */
+   view's selects. */
 .scenario-dropdown-trigger {
-  height: 32px;
+  height: var(--lt-control-h);
+  white-space: nowrap;
   box-sizing: border-box;
   padding: 0 var(--sp-3);
   background-color: var(--surface-overlay);
@@ -527,12 +532,11 @@ body {
   background-color: var(--surface-overlay-hover);
 }
 
+/* The menu is positioned in the viewport, at the coordinates the dropdown
+   sets, because a slot card clips what overflows it. */
 .scenario-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
+  position: fixed;
   z-index: 100;
-  margin-top: var(--sp-1);
   min-width: 220px;
   background-color: var(--surface-raised);
   border: 1px solid var(--border);
@@ -767,15 +771,11 @@ body {
 .analyze-query-header h3 {
   margin-bottom: 0;
 }
-/* Both comparand pickers share the baseline .tree-select box model so the
-   branch and tree selects read as one legible pair (surface background,
-   foreground text — the browser default was unreadable on the dark theme). */
 /* ── Load Trees panel: one control system ──
    Every control in the panel — selects, refresh, eye, mirror, remove, and the
    two layout toggles — shares --lt-control-h so they line up on a single baseline.
    Icon buttons are identical bordered squares of that height. */
 .saved-tree-panel {
-  --lt-control-h: 32px;
   /* Cap for an expanded card's tree area (~10 rows); beyond it the tree scrolls
      inside the card. Tune here. */
   --slot-tree-max-h: 20rem;
@@ -785,7 +785,9 @@ body {
   --slot-card-min-w: 28rem;
 }
 
-.compare-branch-select,
+/* The comparand tree select shares the baseline .tree-select box model
+   (surface background, foreground text — the browser default was unreadable
+   on the dark theme). */
 .compare-tree-select,
 .saved-tree-panel .tree-select {
   height: var(--lt-control-h, 32px);
@@ -802,27 +804,27 @@ body {
 /* Panel-scoped where the box rule is panel-scoped, so the focus border-color
    out-specifies it (a plain `.tree-select:focus` would lose to
    `.saved-tree-panel .tree-select`). */
-.compare-branch-select:focus,
 .compare-tree-select:focus,
 .saved-tree-panel .tree-select:focus {
   outline: none;
   border-color: var(--border-focus);
 }
 
-/* The comparand tree select is greyed until a branch is chosen. */
+/* The comparand tree select is greyed until a scenario is chosen. */
 .compare-select--disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
 /* ── Load Trees panel: comparand picker, eye/mirror toggles, layout toggles ── */
-/* The branch + tree selects of a comparand card header. */
+/* The scenario control and the tree select of a comparand card header. The
+   scenario control keeps its own width, and the tree select fills the rest. */
 .slot-select-pair {
   display: flex;
+  align-items: center;
   gap: var(--sp-2);
   min-width: 0;
 }
-.slot-select-pair > .compare-branch-select,
 .slot-select-pair > .compare-tree-select {
   flex: 1;
   min-width: 0;
@@ -2077,18 +2079,27 @@ button.summary-list-entry:hover {
   opacity: 0.4;
 }
 
-/* A tree or branch picker that may be blocked: the wrapper takes the width
-   its <select> took in the row, and the <select> fills the wrapper. */
-.tree-list-selector > .blockable,
-.tree-list-bare > .blockable {
+/* A tree picker that may be blocked: the wrapper takes the width its
+   <select> took in the row, and the <select> fills the wrapper. */
+.tree-list-selector > .blockable {
   display: flex;
   flex: 1;
   min-width: 0;
 }
-.tree-list-selector > .blockable > select,
-.tree-list-bare > .blockable > select {
+.tree-list-selector > .blockable > select {
   flex: 1;
   min-width: 0;
+}
+/* The baseline card's scenario control, which may be blocked, keeps its own
+   width. While it is blocked it is inert and greyed. */
+.tree-list-bare > .blockable {
+  flex: 0 0 auto;
+}
+.blockable > .scenario-dropdown[inert] {
+  opacity: 0.4;
+}
+.blockable:has(> .scenario-dropdown[inert]) {
+  cursor: not-allowed;
 }
 
 .blockable-reason {
@@ -2461,7 +2472,11 @@ button.summary-list-entry:hover {
 .tree-grid th.tree-grid-col,
 .tree-grid td.tree-grid-cell {
   text-align: center;
-  padding: 0 var(--sp-2);
+  padding: 0 var(--sp-3);
+}
+.tree-grid td.tree-grid-cell {
+  padding-top: var(--sp-0-5);
+  padding-bottom: var(--sp-0-5);
 }
 /* The hovered row and the hovered column are tinted. The tint is an image
    over the cell's own background, so a sticky cell stays opaque. */
@@ -2507,12 +2522,6 @@ button.summary-list-entry:hover {
   opacity: 0.4;
   cursor: not-allowed;
 }
-/* The boxes take the card's palette colour, which the view sets on the table. */
-.tree-grid-box {
-  accent-color: var(--grid-accent, var(--accent));
-  margin: 0;
-  vertical-align: middle;
-}
 /* A node row's cell holds the colour picker popover of its curve. */
 .tree-grid td.tree-grid-cell {
   position: relative;
@@ -2528,9 +2537,11 @@ button.summary-list-entry:hover {
 }
 
 /* ── Curve sample toggle ──
-   A node row's cell control: a short line with the column's marker, in the
-   curve's colour (--curve-colour) while its box is checked, and an empty
-   outline with the marker faint otherwise. */
+   A cell control of a card's table: a short line with the column's marker,
+   in its colour (--curve-colour) while it is checked, and an empty outline
+   with the marker faint otherwise. A control standing for a mitigation
+   applied at some of its nodes only is drawn at half strength in a dashed
+   outline. */
 .curve-sample {
   position: relative;
   display: inline-flex;
@@ -2570,6 +2581,13 @@ button.summary-list-entry:hover {
 .curve-sample--on .curve-sample-marker {
   color: var(--curve-colour, var(--accent));
   opacity: 1;
+}
+.curve-sample--partial {
+  border-style: dashed;
+}
+.curve-sample--partial .curve-sample-line,
+.curve-sample--partial .curve-sample-marker {
+  opacity: 0.5;
 }
 .curve-sample:focus-visible {
   outline: 2px solid var(--accent);
@@ -2925,15 +2943,14 @@ button.summary-list-entry:hover {
   color: var(--text-muted, #9ca3af);
 }
 
-/* Bare TreeListView (baseline card header): branch + tree selects flex, eye
-   trails. */
+/* Bare TreeListView (baseline card header): the scenario control, then the
+   tree select, which fills the rest of the row. */
 .tree-list-bare {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
 }
-.tree-list-bare > .compare-branch-select,
 .tree-list-tree-slot--bare {
   flex: 1;
   min-width: 0;
@@ -3053,29 +3070,35 @@ button.summary-list-entry:hover {
   margin: 0 0 var(--sp-2);
 }
 
-/* ── Colour-swatch trigger icon ── */
+/* ── A node cell's swatch ──
+   It stands beside the cell's control at all times, with the control's
+   height, so the two read as one unit centred under the column's title. The
+   sizes are chosen by this project: 20 pixels square, 12 pixels from the
+   control. */
 .node-swatch-trigger {
   display: inline-block;
   vertical-align: middle;
-  width: 14px;
-  height: 14px;
+  width: 1.25rem;
+  height: 1.25rem;
   flex-shrink: 0;
-  margin-left: var(--sp-1);
+  margin-left: 0.75rem;
   border-radius: 3px;
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s;
   border: 1px solid var(--border);
 }
-.tree-grid-cell:hover .node-swatch-trigger {
-  opacity: 1;
+/* The swatch of a curve that is not drawn: an empty square with an unchecked
+   control's frame, which opens nothing. */
+.node-swatch-trigger--idle {
+  background: transparent;
+  cursor: default;
 }
-/* The place a swatch takes, held in a cell whose box is unchecked. */
+/* The swatch's place in a mitigation row's cell, held empty so that the
+   cell's control stands under the node rows' controls. */
 .node-swatch-trigger--empty {
   visibility: hidden;
 }
 
-/* ── Swatch-picker popovers (per-node colour grid, slot palette row) ── */
+/* ── Swatch-picker popovers (per-node colour grid, slot palette list) ── */
 .color-swatch-picker,
 .slot-palette-popover {
   position: absolute;
@@ -3129,10 +3152,24 @@ button.summary-list-entry:hover {
   background: var(--surface-overlay-hover);
 }
 
-/* ── Slot palette picker (slot-card header swatch popover) ── */
+/* ── Slot palette picker (slot-card header pair and its popover) ── */
 .slot-palette-picker {
   position: relative;
   display: inline-flex;
+}
+
+/* Two swatches of the curve swatch's size joined inside one outline, so the
+   pair reads as one control. */
+.slot-palette-pair {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.slot-palette-half {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .slot-palette-trigger {
@@ -3149,9 +3186,40 @@ button.summary-list-entry:hover {
   position: fixed;
 }
 
-.slot-palette-cells {
+.slot-palette-rows {
   display: flex;
-  gap: 3px;
+  flex-direction: column;
+  gap: var(--sp-0-5);
+}
+.slot-palette-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-0-5) var(--sp-1);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: var(--text-xs);
+  color: var(--foreground);
+}
+.slot-palette-row:hover {
+  background: var(--surface-overlay-hover);
+}
+.slot-palette-row--active {
+  border-color: var(--foreground);
+}
+.slot-palette-label {
+  flex: 1;
+  white-space: nowrap;
+}
+.slot-palette-strip {
+  display: flex;
+  gap: 2px;
+}
+.slot-palette-strip-cell {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
 }
 
 /* =============================================

@@ -1,73 +1,81 @@
 package app.components
 
-import com.raquo.laminar.api.L.{*, given}
-import com.raquo.airstream.web.DomEventStream
-import org.scalajs.dom
+import com.raquo.laminar.api.L.*
 
-import app.chart.PaletteData
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 
-/** A slot card's header swatch, made clickable: clicking it opens a one-row
-  * popover of the palette families to set this slot's colour, plus "↺ Auto"
-  * to reset to the slot's default family. Colour identity is per slot, not
-  * per branch — two slots may deliberately hold the same family.
+import app.chart.{CardPalette, PaletteData}
+
+/** A slot card's header colours, made clickable: two joined swatches, the
+  * Inherent family's and the Residual family's, inside one outline. Clicking
+  * either opens a list of the palettes, each shown as the same joined pair with
+  * its name and a strip of the six user-column families it also sets, plus
+  * "↺ Auto" to reset to the slot's default palette. A palette is chosen whole,
+  * so the two swatches are one control. Colour identity is per slot, not per
+  * branch — two slots may deliberately hold the same palette.
   *
-  * The popover is viewport-positioned (`position: fixed`, coordinates read off
-  * the swatch when clicked): the swatch sits inside a slot card whose
-  * `overflow: hidden` (rounded-corner clipping) would cut off an
-  * absolutely-positioned child — on a collapsed card, entirely. The left edge
-  * is clamped so the popover stays on screen near the viewport's right edge.
-  * Any scroll also closes the popover — a fixed position doesn't follow the
-  * card when content scrolls under it, so dismissing is the consistent
-  * reaction. The scroll listener is capture-phase: scroll events don't bubble,
-  * so a bubble-phase document listener would never see inner containers
-  * scrolling.
+  * The popover is positioned in the viewport and closed as `Popover` states.
   *
-  * Owns only the local popover-open flag; the palette itself lives in the
-  * caller's `Var` (ADR-019 Pattern 2 — this child emits via callbacks). Clicks
-  * stop propagating — the swatch sits inside the card header whose own click
-  * toggles collapse.
+  * Owns only the local popover-open flag and the popover's position; the
+  * palette itself lives in the caller's `Var` (ADR-019 Pattern 2 — this child
+  * emits via callbacks). Clicks stop propagating — the swatches sit inside the
+  * card header whose own click toggles collapse.
   */
 object SlotPalettePicker:
 
-  /** Popover width used for the right-edge clamp: 8 cells + gaps + padding,
-    * kept a little generous rather than measured (the element doesn't exist
-    * yet at the moment the position is computed). */
-  private val PopoverWidthPx = 240.0
+  /** Popover width used for the right-edge clamp, kept generous rather than
+    * measured (the element doesn't exist yet at the moment the position is
+    * computed). Chosen by this project to fit the longest palette label beside
+    * its pair and its strip. */
+  private val PopoverWidthPx: Double = 300.0
 
-  /** @param current  The family this slot currently renders with — the
-    *                 swatch's own colour and the active-cell highlight.
-    * @param onSelect Emitted with the chosen family when a cell is clicked.
+  private val TriggerTooltip: String = "Card colours: Inherent and Residual…"
+  private val ResetLabel: String     = "↺ Auto"
+
+  /** One half of a joined pair, filled with `colour`. */
+  private def half(colour: Signal[HexColor]): HtmlElement =
+    span(cls := "slot-palette-half", backgroundColor <-- colour.map(_.value))
+
+  /** The swatches of a palette's Inherent and Residual families, side by side
+    * inside one outline. */
+  private def pair(palette: Signal[CardPalette], extraCls: String): HtmlElement =
+    span(
+      cls := s"slot-palette-pair $extraCls",
+      half(palette.map(p => PaletteData.familySwatch(p.inherent))),
+      half(palette.map(p => PaletteData.familySwatch(p.residual)))
+    )
+
+  /** The swatches of the six user-column families a palette sets. */
+  private def userStrip(palette: CardPalette): HtmlElement =
+    span(
+      cls := "slot-palette-strip",
+      palette.user.map { family =>
+        span(cls := "slot-palette-strip-cell", backgroundColor := PaletteData.familySwatch(family).value)
+      }
+    )
+
+  /** @param current  The palette this slot currently renders with — the
+    *                 trigger's own colours and the active-row highlight.
+    * @param onSelect Emitted with the chosen palette when a row is clicked.
     * @param onReset  Emitted when "↺ Auto" is clicked (caller restores its
     *                 slot default). */
   def apply(
-    current: Signal[Vector[HexColor]],
-    onSelect: Vector[HexColor] => Unit,
-    onReset: () => Unit
+    current:  Signal[CardPalette],
+    onSelect: CardPalette => Unit,
+    onReset:  () => Unit
   ): HtmlElement =
     val open: Var[Boolean] = Var(false)
-    // The family name currently in effect, for the active-cell highlight —
-    // None when the current palette matches no named family.
-    val activeName: Signal[Option[String]] =
-      current.map(cur => PaletteData.namedFamilies.collectFirst { case (n, f) if f == cur => n })
     // Viewport coordinates for the fixed-position popover, captured from the
-    // swatch's bounding box on the click that opens it.
+    // trigger's bounding box on the click that opens it.
     val anchor: Var[(Double, Double)] = Var((0.0, 0.0))
     span(
       cls := "slot-palette-picker",
-      documentEvents(_.onClick) --> { _ => if open.now() then open.set(false) },
-      DomEventStream[dom.Event](dom.document, "scroll", useCapture = true) --> { _ =>
-        if open.now() then open.set(false)
-      },
-      span(
-        cls := "color-swatch slot-palette-trigger",
-        title := "Slot colour…",
-        styleAttr <-- current.map(f => s"background-color: ${PaletteData.familySwatch(f).value};"),
+      Popover.dismissal(open),
+      pair(current, "slot-palette-trigger").amend(
+        title := TriggerTooltip,
         inContext { trigger =>
           onClick.stopPropagation --> { _ =>
-            val r = trigger.ref.getBoundingClientRect()
-            val left = math.max(0.0, math.min(r.left, dom.window.innerWidth - PopoverWidthPx))
-            anchor.set((left, r.bottom + 4))
+            anchor.set(Popover.anchorBelow(trigger.ref, PopoverWidthPx))
             open.update(!_)
           }
         }
@@ -80,15 +88,16 @@ object SlotPalettePicker:
             styleAttr <-- anchor.signal.map { (left, top) => s"left: ${left}px; top: ${top}px;" },
             onClick.stopPropagation --> { _ => () },
             div(
-              cls := "slot-palette-cells",
-              PaletteData.namedFamilies.map { (name, family) =>
+              cls := "slot-palette-rows",
+              CardPalette.values.toSeq.map { palette =>
                 div(
-                  cls := "swatch-cell",
-                  cls("swatch-cell--active") <-- activeName.map(_.contains(name)),
-                  styleAttr := s"background-color: ${PaletteData.familySwatch(family).value};",
-                  title := name,
+                  cls := "slot-palette-row",
+                  cls("slot-palette-row--active") <-- current.map(_ == palette),
+                  pair(Val(palette), ""),
+                  span(cls := "slot-palette-label", palette.label),
+                  userStrip(palette),
                   onClick.stopPropagation --> { _ =>
-                    onSelect(family)
+                    onSelect(palette)
                     open.set(false)
                   }
                 )
@@ -96,7 +105,7 @@ object SlotPalettePicker:
             ),
             button(
               cls := "swatch-reset-btn",
-              "↺ Auto",
+              ResetLabel,
               onClick.stopPropagation --> { _ =>
                 onReset()
                 open.set(false)
