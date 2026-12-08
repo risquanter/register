@@ -3143,6 +3143,74 @@ record is vql-engine's `docs/ADR-026.md`, and the plan is its
   `VagueQueryParser.parse`", gains the kind check on resolution.
 - `PLAN-MITIGATION-DESIGN-VIEW.md` §12 waits on this release.
 
+**What else changed in the engine, from the reviews of the release.** The
+plan section is §11 of vql-engine's `docs/PLAN-printer-round-trip.md`.
+
+- `vql.sampling.EvaluationMode` is `Exact` or `Sampled(params)`, and
+  `SamplingParams.exact` is removed.
+- `VagueSemantics.evaluateTyped` and `TypedSemantics.evaluate` take
+  `answerTuple`, `mode` and `hdrConfig`, and none has a default.
+- `EvaluationOutput.rangeElements` and `satisfyingElements`, and the result of
+  `VagueSemantics.satisfyingSet`, are each a `Vector[Value]` in the domain's
+  order. Each holds every element once.
+- `VagueQueryResult.quantifier` is a `vql.quantifier.Quantifier`, and
+  `vql.quantifier.VagueQuantifier` is removed.
+- A word or a quoted literal holds at most 64 characters. A longer one is
+  refused with the new `LexFailure.TokenTooLong(limit)`.
+- A sampled result's `sampleSize` is smaller than its `domainSize`.
+
+**What register changes for these.**
+
+- `QueryServiceLive.scala` passes `mode = EvaluationMode.Exact` where it passes
+  `samplingParams = SamplingParams.exact`.
+- The four calls `VagueSemantics.evaluateTyped(parsed, folModel)` in
+  `QueryServiceLiveSpec.scala`, `BinderIntegrationSpec.scala` and
+  `RiskTreeKnowledgeBaseSpec.scala` pass `Map.empty`, `EvaluationMode.Exact`
+  and `HDRConfig.default`.
+- `QueryProblem.scala`'s match over `LexFailure` gains `TokenTooLong`, and
+  `LexProblem` gains the case it maps to, holding the limit as
+  `NestingProblem`'s cases do.
+- ADR-035 §5 lists the new lexer refusal.
+- `QueryResponseBuilder.scala` reports `sampleSize` from the result and not
+  from the range's size.
+- ADR-028 §1–§2 names the `evaluateTyped` parameter.
+- `MitigationScopeResolver.scala` receives a `Vector[Value]` from
+  `satisfyingSet`, and adds `.toSet` where it needs a set of node identifiers.
+- `QueryResponseBuilderSpec.scala` builds `rangeElements` and
+  `satisfyingElements` as a `Vector`, and builds the result's quantifier with
+  `Quantifier.mkAtLeast` where it writes `AtLeast(0.5)`.
+- The four specs that compare `satisfyingElements.flatMap(…)` with a `Set`
+  add `.toSet`.
+- `PLAN-TARGETING-SET-EVALUATION.md` quotes `satisfyingSet` with a `Set`
+  result, and ADR-028's appendix states the result types.
+
+**What the engine bounds beside these.** The plan section is §12 of
+vql-engine's `docs/PLAN-printer-round-trip.md`.
+
+- A text holds at most 42 commas. A longer one is refused before parsing with
+  the new `NestingFailure.TooManyCommas(limit)`. In a query the comma between
+  range and scope and the commas between answer variables count.
+- A query holds at most 4 answer variables. More are refused with the new
+  `QueryError.ValidationProblem.TooManyAnswerVariables(limit)`.
+- `ValidationProblem.QuantifiedVariableNotInRange` is
+  `(variable, rangeVariables: List[VariableText], omitted: Int)` and
+  `RangeVariablesNotAnswered` is
+  `(rangeVariables: List[VariableText], omitted: Int, answerVariables)`. Each
+  lists at most 8 names in name order.
+
+**What register changes for these.**
+
+- `QueryProblem.scala`'s `nesting`, lines 465–467, gains `TooManyCommas`, and
+  `NestingProblem` gains the case it maps to.
+- `QueryProblem.scala`'s match over `ValidationProblem`, lines 309–318, gains
+  `TooManyAnswerVariables`, and its two range arms read a `List` and an
+  `omitted` count where they read a `Set`. The cases at lines 262–263 change
+  with them.
+- `ParseProblemSpec.scala` and `QueryProblemFromQueryErrorSpec.scala` build
+  the reshaped cases.
+- ADR-035 §5 lists the two new refusals and the reshaped fields.
+- The bound of 2 048 characters on a targeting source and a query text stays.
+
 **Status.** Waits on the 0.24.0 release.
 
 ## 73. vql-engine 0.24.0 also types a variable's name — what register changes on the pin bump
