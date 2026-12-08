@@ -71,12 +71,14 @@ final case class CurveKey(node: NodeId, column: GridColumn)
   * its assigned colour, the series identity (`seriesId` — the
   * data/colour-scale/legend key), and the legend text — `label` (the node
   * name) stacked over `origin` ("branch · tree", when given) as two legend
-  * lines. A named type because the string fields are same-typed — as
+  * lines. `matched` says that the matches highlight keeps the series at full
+  * strength. A named type because the string fields are same-typed — as
   * positional tuple members a swap would compile silently and render a legend
   * of internal ids. */
 final case class ChartSeries(
   curve: LECNodeCurve, column: GridColumn, colour: HexColor,
-  seriesId: String, label: String, origin: Option[String]
+  seriesId: String, label: String, origin: Option[String],
+  matched: Boolean
 )
 
 object PinnedAxes:
@@ -114,6 +116,8 @@ object PinnedAxes:
   *   - Hover selection param (`"hover"`) for pointer-based curve highlight
   *   - Invisible point layer for voronoi-based nearest-point detection
   *   - Opacity condition: hovered curve = 1.0, others = 0.2
+  *   - Matches highlight (`highlightMatches`): while it is on and nothing is
+  *     hovered, the series outside the `matchedSeries` param are drawn at 0.2
   *   - Data values shape: `{curveId, risk, loss, exceedance}`
   *   - Colour encoding: `scale.domain` (curveIds) + `scale.range` (hex colours)
   *   - Per-curve annotations, each coloured to match that curve's own line,
@@ -224,6 +228,8 @@ object LECSpecBuilder:
     *
     * @param curves        Ordered triples of (curve data, the column it is
     *                      under, assigned colour)
+    * @param matched       The nodes whose curves the matches highlight keeps
+    *                      at full strength
     * @param origin        Second legend line for every series ("branch ·
     *                      tree") — the legend format is the same in every
     *                      mode, so single-tree and compare read alike
@@ -241,6 +247,7 @@ object LECSpecBuilder:
     */
   def build(
     curves: Vector[(LECNodeCurve, GridColumn, HexColor)],
+    matched: Set[NodeId],
     origin: Option[String],
     width: Int = VegaSpecShared.DefaultChartWidth,
     height: Int = DefaultHeight,
@@ -250,7 +257,8 @@ object LECSpecBuilder:
   ): js.Dynamic =
     buildFromSeries(
       curves.map { case (nc, column, color) =>
-        ChartSeries(nc, column, color, seriesIdOf(CurveKey(nc.id, column)), labelOf(nc, column), origin)
+        ChartSeries(nc, column, color, seriesIdOf(CurveKey(nc.id, column)), labelOf(nc, column), origin,
+          matched.contains(nc.id))
       },
       width, height, pinned, responsive, zoomable)
 
@@ -483,7 +491,7 @@ object LECSpecBuilder:
         "opacity" -> js.Dynamic.literal(
           "condition" -> js.Array(
             js.Dynamic.literal("param" -> HoverParamName, "empty" -> false, "value" -> 1.0),
-            js.Dynamic.literal("test" -> VegaSpecShared.hoverStoreEmptyTest(HoverParamName), "value" -> 1.0)
+            js.Dynamic.literal("test" -> VegaSpecShared.restingTest(HoverParamName), "value" -> 1.0)
           ),
           "value" -> VegaSpecShared.DimmedOpacity
         ),
@@ -568,9 +576,13 @@ object LECSpecBuilder:
     // only declares them at their defaults. `LecAnnotation` is the single source
     // of truth for the toggle signal names and defaults. The pan/zoom selection
     // is NOT here — it lives on the point layer (see `pointParams`) to avoid
-    // duplicate signals on this layered spec.
+    // duplicate signals on this layered spec. The matched series ids are the
+    // values of their param, so no id is written into an expression.
+    val matchedSeries = js.Array[js.Any]()
+    ordered.filter(_.matched).foreach(s => matchedSeries.push(s.seriesId))
     val paramsArr = js.Array[js.Any](
-      js.Dynamic.literal("name" -> "interpolate", "value" -> Interpolation.default.signalValue)
+      js.Dynamic.literal("name" -> "interpolate", "value" -> Interpolation.default.signalValue),
+      js.Dynamic.literal("name" -> VegaSpecShared.MatchedSeriesParam, "value" -> matchedSeries)
     )
     LecAnnotation.values.foreach { a =>
       paramsArr.push(js.Dynamic.literal("name" -> a.signalName, "value" -> a.defaultOn))

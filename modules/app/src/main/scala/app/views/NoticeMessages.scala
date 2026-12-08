@@ -23,5 +23,8 @@ object NoticeMessages:
   val ResidualEqualsInherent: String =
     "No mitigation reaches this node, so its Residual curve equals its Inherent curve."
 
-  /** A card whose Pin curves box is checked. */
+  /** The Highlight query matches switch while no card draws a matched node's curve. */
+  val NoMatchesDrawn: String = "No drawn curve belongs to a node the last query run matched."
+
+  /** A card whose Pin curves switch is on. */
   val CurvesPinned: String = "Further query runs leave this card's checked boxes as they are."

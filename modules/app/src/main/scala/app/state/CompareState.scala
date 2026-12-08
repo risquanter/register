@@ -186,7 +186,7 @@ object CompareState:
   /** Default colour family per comparand pool slot (pool order) — the named
     * families other than the baseline's Aqua, one per slot. */
   val slotDefaultPalettes: Vector[Vector[HexColor]] = Vector(
-    PaletteData.Purple, PaletteData.Orange, PaletteData.Green,
+    PaletteData.Purple, PaletteData.Aqua, PaletteData.Green,
     PaletteData.Yellow, PaletteData.Red, PaletteData.Pink, PaletteData.Emerald
   )
   require(
@@ -217,9 +217,9 @@ final class CompareState:
   val baselineAt: Var[Option[CommitHash]] = Var(None)
 
   /** Baseline (active tab) colour family — slot-keyed like the comparands, so
-    * the baseline owns its colour independently of its branch. Default Aqua,
-    * the single-branch chart's selected-node family. */
-  val baselinePalette: Var[Vector[HexColor]] = Var(PaletteData.Aqua)
+    * the baseline owns its colour independently of its branch. It starts with
+    * `PaletteData.Default`. */
+  val baselinePalette: Var[Vector[HexColor]] = Var(PaletteData.Default)
 
   /** Fixed pool; a pool slot is live only while its index is in `rows`. */
   val slots: Vector[CompareSlotState] =

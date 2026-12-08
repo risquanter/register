@@ -245,37 +245,35 @@ object LECChartStateSpec extends ZIOSpecDefault:
       assertTrue(pinned, !afterReset, !state.curvesPinned.now())
     },
 
-    test("a box the run checked is coloured from the query palette, a user's box on a matched node from the overlap palette, any other user's box from the card's") {
+    test("a box the run checked and a box the user checked both take the card's palette, and a change of the matches changes no colour") {
       val owner = new ManualOwner
       val state = newState
       var colours = Map.empty[CurveKey, HexColor]
-      state.curveColorMap.foreach(colours = _)(using owner)
+      var emissions = 0
+      state.curveColorMap.foreach { c => colours = c; emissions += 1 }(using owner)
       state.setChecked(GridColumn.Inherent, n1, on = true)
       state.setChecked(GridColumn.Inherent, n3, on = true)
       state.satisfyingNodeIds.set(Set(n1, n2))
       state.applyMatches(List(n1, n2), state.grid.now(), state.curvesPinned.now())
       val afterRun = colours
-      // The matches move while Pin curves holds the boxes: n2 keeps the run's colour.
+      val emissionsAfterRun = emissions
+      // The matches move while Pin curves holds the boxes.
       state.setCurvesPinned(true)
       state.satisfyingNodeIds.set(Set(n3))
       state.applyMatches(List(n3), state.grid.now(), state.curvesPinned.now())
-      val afterPinnedRun = colours
       owner.killSubscriptions()
       assertTrue(
         afterRun == Map(
-          inherentOf(n1) -> ColorAssigner.shade(PaletteData.Purple, inherentOf(n1)),
-          inherentOf(n2) -> ColorAssigner.shade(PaletteData.Green, inherentOf(n2)),
+          inherentOf(n1) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n1)),
+          inherentOf(n2) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n2)),
           inherentOf(n3) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n3))
         ),
-        afterPinnedRun == Map(
-          inherentOf(n1) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n1)),
-          inherentOf(n2) -> ColorAssigner.shade(PaletteData.Green, inherentOf(n2)),
-          inherentOf(n3) -> ColorAssigner.shade(PaletteData.Purple, inherentOf(n3))
-        )
+        colours == afterRun,
+        emissions == emissionsAfterRun
       )
     },
 
-    test("a Residual box on a node whose box the run checked is purple, and its Inherent curve stays green") {
+    test("a Residual box on a node whose box the run checked takes the card's palette, as its Inherent curve does") {
       val owner = new ManualOwner
       val state = newState
       var colours = Map.empty[CurveKey, HexColor]
@@ -286,9 +284,23 @@ object LECChartStateSpec extends ZIOSpecDefault:
       owner.killSubscriptions()
       val residual = CurveKey(n1, GridColumn.Residual)
       assertTrue(colours == Map(
-        inherentOf(n1) -> ColorAssigner.shade(PaletteData.Green, inherentOf(n1)),
-        residual       -> ColorAssigner.shade(PaletteData.Purple, residual)
+        inherentOf(n1) -> ColorAssigner.shade(PaletteData.Aqua, inherentOf(n1)),
+        residual       -> ColorAssigner.shade(PaletteData.Aqua, residual)
       ))
+    },
+
+    test("matchedDrawn holds a match only while its box is checked") {
+      val owner = new ManualOwner
+      val state = newState
+      var matched = Set.empty[NodeId]
+      state.matchedDrawn.foreach(matched = _)(using owner)
+      state.satisfyingNodeIds.set(Set(n1, n2))
+      val unchecked = matched
+      state.setChecked(GridColumn.Residual, n1, on = true)
+      val checked = matched
+      state.setChecked(GridColumn.Residual, n1, on = false)
+      owner.killSubscriptions()
+      assertTrue(unchecked.isEmpty, checked == Set(n1), matched.isEmpty)
     },
 
     test("a picked colour colours its one curve, and removing its column forgets it") {

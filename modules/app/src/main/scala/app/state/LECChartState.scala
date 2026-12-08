@@ -64,8 +64,8 @@ final class LECChartState(
   val grid: StrictSignal[CurveGrid] = gridVar.signal
 
   /** The nodes the card's last query run matched, for the marks and the
-    * colours (set from AnalyzeView). A match holds a curve only where its box
-    * is checked. */
+    * matches highlight (set from AnalyzeView). A match holds a curve only
+    * where its box is checked. */
   val satisfyingNodeIds: Var[Set[NodeId]] = Var(Set.empty)
 
   private val curvesPinnedVar: Var[Boolean] = Var(false)
@@ -129,17 +129,19 @@ final class LECChartState(
       .map(LECChartState.deriveDropped)
       .distinct
 
+  /** The nodes the card's last query run matched that hold a checked box. */
+  val matchedDrawn: Signal[Set[NodeId]] =
+    satisfyingNodeIds.signal.combineWith(checkedNodes).map(_.intersect(_)).distinct
+
   /** Curve → hex colour mapping for the chart and the grid's cells, one entry
-    * per checked box. The Inherent box a run checked takes a shade of the
-    * query palette, any other box of a node the query colours a shade of the
-    * overlap palette, and any other box a shade of the card's palette.
+    * per checked box: a shade of the card's palette, or the colour picked for
+    * the curve.
     */
   val curveColorMap: Signal[Map[CurveKey, HexColor]] =
-    satisfyingNodeIds.signal
-      .combineWith(grid, colorOverrides.signal, previewOverride.signal, userPalette)
-      .map { (matches, grid, overrides, preview, palette) =>
-        val base = ColorAssigner.assign(
-          grid.checkedCurves, LECChartState.queryColoured(matches, grid), grid.checkedByRun, overrides, aquaPalette = palette)
+    grid.map(_.checkedCurves).distinct
+      .combineWith(colorOverrides.signal, previewOverride.signal, userPalette)
+      .map { (checked, overrides, preview, palette) =>
+        val base = ColorAssigner.assign(checked, palette, overrides)
         preview match
           case Some((curve, hex)) if base.contains(curve) => base.updated(curve, hex)
           case _                                          => base
@@ -248,7 +250,8 @@ final class LECChartState(
       .distinct
 
   /** Complete Vega-Lite spec ready for `vegaEmbed`, derived reactively from
-    * the drawn curves, visible node set, and colour assignments.
+    * the drawn curves, visible node set, colour assignments and matched
+    * nodes.
     *
     * Composes `ColorAssigner.pairWithColors` → `LECSpecBuilder.build`
     * inside `LoadState.map`, eliminating manual Idle/Loading/Failed threading.
@@ -262,8 +265,8 @@ final class LECChartState(
     // close-picker-on-any-click → clearPreview chain) tore the chart down on
     // every plain tree click.
     drawnCurves
-      .combineWith(visibleCurves, curveColorMap, origin)
-      .map { (drawnState, visible, colorMap, o) =>
+      .combineWith(visibleCurves, curveColorMap, matchedDrawn, origin)
+      .map { (drawnState, visible, colorMap, matched, o) =>
         // Short-circuit to Idle when no node is visible.
         // Without this guard, unchecking the last node's box causes a transient
         // Loaded(emptySpec) emission (curveCache still holds stale data)
@@ -275,6 +278,7 @@ final class LECChartState(
         else drawnState.map { curves =>
           LECSpecBuilder.build(
             ColorAssigner.pairWithColors(curves, visible, colorMap),
+            matched = matched,
             origin = o,
             pinned = None,
             responsive = true,
@@ -456,18 +460,6 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
       getWorkspaceLECCurvesMultiEndpoint(
         (userIdAccessor(), key, treeId, IncludeProvenance, request, branch, at, OmitAbsent)
       ).toOutcomeEventStream
-
-  /** The nodes coloured as the query's: the matches holding a checked box, and
-    * every node whose box a run checked. The second set differs from the first
-    * once the matches have moved while the boxes held, as under Pin curves.
-    *
-    * {{{
-    * // the run checked fraud; Pin curves is on; the next run matches outage, unchecked
-    * queryColoured(matches = Set(outage), grid)   // Set(fraud)
-    * }}}
-    */
-  private[state] def queryColoured(matches: Set[NodeId], grid: CurveGrid): Set[NodeId] =
-    matches.intersect(grid.checkedNodes) ++ grid.checkedByRun
 
   /** The mitigations of a loaded tree, or none while it is not loaded. */
   private def heldBy(tree: LoadState[RiskTree]): Option[Set[MitigationId]] = tree match

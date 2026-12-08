@@ -834,7 +834,7 @@ Click a column's title to hide its curves, and click it again to show them. The 
 
 Move the pointer over the `Enterprise` cell under `A`. A swatch appears in the cell. Click it and pick a colour. The `Enterprise (A)` curve and its cell take that colour, and the other two `Enterprise` curves keep theirs. A picked colour belongs to that one curve, and removing column `A` forgets it.
 
-The chart writes a curve's figures only while the pointer is over that curve, or over its cell: the percentile labels, the average annual loss and the chance of no loss. The pointer over a node's name emphasises every curve of that node. The **Labels** box in the chart's control panel turns this text off and on.
+The chart writes a curve's figures only while the pointer is over that curve, or over its cell: the percentile labels, the average annual loss and the chance of no loss. The pointer over a node's name emphasises every curve of that node. The **Labels** switch in the chart's control panel turns this text off and on.
 
 **Check:** with the pointer over the `Enterprise (A)` curve, the chart shows that curve's figures and no other curve's.
 
@@ -878,7 +878,7 @@ The query pane is below **Load Trees**. **Run** stays disabled until the baselin
 Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))
 ```
 
-Click **Run**, or press Ctrl+Enter. The answer says whether the query holds. The leaves that satisfy it have their **Inherent** cell shaded yellow in the tree, and their boxes under **Inherent** are checked, so their curves are drawn. Each is an ordinary box, which you can uncheck. The next run unchecks the boxes this run checked and leaves the boxes you checked yourself. A run checks at most 13 nodes, starting with the largest losses. Check **Pin curves** on the card to keep its boxes as they are through further runs. Replace `"residual"` with `"inherent"` and run it again.
+Click **Run**, or press Ctrl+Enter. The answer says whether the query holds. The leaves that satisfy it have their **Inherent** cell shaded yellow in the tree, and their boxes under **Inherent** are checked, so their curves are drawn. Each is an ordinary box, which you can uncheck. The next run unchecks the boxes this run checked and leaves the boxes you checked yourself. A run checks at most 13 nodes, starting with the largest losses. Switch **Pin curves** on, on the card, to keep its boxes as they are through further runs. To see which curves the run matched, switch **Highlight query matches** on in the chart's control panel: the other curves fade. Replace `"residual"` with `"inherent"` and run it again.
 
 Then run the query of step 9 that names one mitigation:
 

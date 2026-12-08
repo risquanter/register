@@ -110,3 +110,8 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/state/ScenarioState.scala
 - modules/app/src/main/scala/app/state/ScenarioMergeState.scala
 - modules/app/src/main/scala/app/state/DistributionChartState.scala
+- modules/app/src/main/scala/app/chart/PaletteData.scala
+- modules/app/src/main/scala/app/components/LecChartControls.scala
+- modules/app/src/main/scala/app/views/RiskLeafFormView.scala
+- modules/app/src/main/scala/app/components/Switch.scala
+- modules/app/src/test/scala/app/chart/LECSpecBuilderSpec.scala

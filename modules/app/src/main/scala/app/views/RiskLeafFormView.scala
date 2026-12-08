@@ -1,10 +1,12 @@
 package app.views
 
 import com.raquo.laminar.api.L.*
+
 import zio.prelude.Validation
+
 import app.state.{RiskLeafFormState, RiskLeafField, DistributionMode, TreeBuilderState, DistributionChartState, FormMode, FormKind, FormTarget, FieldSnapshot, ParentSelection, ShapeFieldText, ShapeInput, forLeaf, name}
 import app.components.FormInputs.*
-import app.components.{FormCard, ShapeFields}
+import app.components.{FormCard, ShapeFields, Switch}
 import app.components.ConfirmGuard.proceedOrConfirm
 import com.risquanter.register.domain.data.iron.SafeName
 import com.risquanter.register.domain.errors.ErrorSubject
@@ -15,6 +17,29 @@ import com.risquanter.register.http.requests.RiskTreeRequests.ParentRef
  * Uses RiskLeafFormState for reactive state and validation.
  */
 object RiskLeafFormView:
+
+  private val SubmitLeafLabel: String    = "Submit Leaf"
+  private val DraftNewLeafLabel: String  = "Draft New Leaf"
+  private val SaveLabel: String          = "Save"
+  private val EditLabel: String          = "Edit"
+  private val ClearFormLabel: String     = "Clear Form"
+  private val ShowPreviewLabel: String   = "Show preview"
+  private val AddLeafHeader: String      = "Add Risk Leaf"
+  private val DistributionTypeLabel: String = "Distribution Type"
+  private val FormDescription: String =
+    "Configure a risk leaf node with either a metalog or a lognormal distribution."
+  private val NamePlaceholder: String        = "e.g., Cyber Attack Risk"
+  private val ProbabilityPlaceholder: String = "e.g., 40 (= 40%)"
+  private val DiscardPortfolioDraft: String =
+    "This will discard the portfolio you're currently editing. Continue?"
+  private val NoTooltip: String = ""
+
+  /** The `inputmode` of the probability input, a contract with the browser:
+    * it offers a keyboard with a decimal point. */
+  private val DecimalInputMode: String = "decimal"
+
+  private def lockedHeader(leaf: SafeName.SafeName): String  = s"Risk Leaf: ${leaf.value}"
+  private def editingHeader(leaf: SafeName.SafeName): String = s"Edit Risk Leaf: ${leaf.value}"
 
   /** @param saving True while the tree is being saved: the form is locked, and
     *               its buttons are blocked with the reason, so an edit made
@@ -77,8 +102,8 @@ object RiskLeafFormView:
     // a label; Locked unlocks a copy for editing — a new, uncommitted draft —
     // and gets the "Draft New" label instead.
     val addSubmitLabel: Signal[String] = leafMode.map {
-      case FormMode.Blank | FormMode.Templating(_) => "Submit Leaf"
-      case _                                        => "Draft New Leaf"
+      case FormMode.Blank | FormMode.Templating(_) => SubmitLeafLabel
+      case _                                        => DraftNewLeafLabel
     }
     val addSubmitBlockedBy: Signal[List[String]] = leafMode.combineWith(state.blockingReasons, saving).map {
       case (_, _, true)                     => List(BlockedMessages.TreeSaving)
@@ -89,8 +114,8 @@ object RiskLeafFormView:
       case (_, reasons, _)                  => reasons
     }
     val editSaveLabel: Signal[String] = leafMode.map {
-      case FormMode.Editing(_) => "Save"
-      case _                   => "Edit"
+      case FormMode.Editing(_) => SaveLabel
+      case _                   => EditLabel
     }
     val editSaveBlockedBy: Signal[List[String]] = leafMode.combineWith(state.blockingReasons, saving).map {
       case (_, _, true)                     => List(BlockedMessages.TreeSaving)
@@ -117,22 +142,24 @@ object RiskLeafFormView:
       case _                                        => true
     }
     val headerText: Signal[String] = leafMode.map {
-      case FormMode.Locked(t)  => s"Risk Leaf: ${t.name.value}"
-      case FormMode.Editing(t) => s"Edit Risk Leaf: ${t.name.value}"
-      case _                   => "Add Risk Leaf"
+      case FormMode.Locked(t)  => lockedHeader(t.name)
+      case FormMode.Editing(t) => editingHeader(t.name)
+      case _                   => AddLeafHeader
     }
 
     // Activating a collapsed leaf form = the same Inactive→Drafting transition
     // the "Add Leaf" button runs from Inactive (reclaims `activeForm` from a
     // portfolio, discarding an unsaved portfolio draft only after confirming).
+    // Called from a click: the portfolio form's dirty flag is read as it is
+    // at that click.
     def activateForm(): Unit =
-      proceedOrConfirm(builderState.portfolioFormDirtyVar.now(), "This will discard the portfolio you're currently editing. Continue?") { () =>
+      proceedOrConfirm(builderState.portfolioFormDirtyVar.now(), DiscardPortfolioDraft) { () =>
         builderState.activeForm.set(FormMode.Drafting(FormKind.Leaf))
       }
 
+    // The three click handlers below read the form mode as it is at the click.
     def onAddSubmitClick(): Unit =
-      val raw = builderState.activeForm.now()
-      raw.forLeaf match
+      builderState.activeForm.now().forLeaf match
         // Blank here means raw is Blank or this form's own Drafting — a
         // Portfolio target folds to Inactive, never Blank — so there is no
         // other-form draft to protect on this branch; submit directly.
@@ -189,7 +216,7 @@ object RiskLeafFormView:
       cls := "risk-leaf-form",
       p(
         cls := "form-description",
-        "Configure a risk leaf node with either a metalog or a lognormal distribution."
+        FormDescription
       ),
 
       // When the active target is this leaf, populate the form from its saved
@@ -200,13 +227,13 @@ object RiskLeafFormView:
       // copied from holds root, root is still genuinely taken (by the
       // untouched source) — reset the copy to Unset instead of silently
       // carrying over a "(root)" selection guaranteed to fail on submit.
-      leafMode.changes --> {
-        case FormMode.Locked(FormTarget.Leaf(n)) =>
-          builderState.leavesVar.now().find(_.name == n).foreach(builderState.populateLeafForm(state, _))
-        case FormMode.Editing(FormTarget.Leaf(n)) =>
-          builderState.leavesVar.now().find(_.name == n).foreach(builderState.populateLeafForm(state, _))
-        case FormMode.Templating(FormTarget.Leaf(n)) =>
-          builderState.leavesVar.now().find(_.name == n).foreach { source =>
+      leafMode.changes.withCurrentValueOf(builderState.leavesVar.signal) --> {
+        case (FormMode.Locked(FormTarget.Leaf(n)), leaves) =>
+          leaves.find(_.name == n).foreach(builderState.populateLeafForm(state, _))
+        case (FormMode.Editing(FormTarget.Leaf(n)), leaves) =>
+          leaves.find(_.name == n).foreach(builderState.populateLeafForm(state, _))
+        case (FormMode.Templating(FormTarget.Leaf(n)), leaves) =>
+          leaves.find(_.name == n).foreach { source =>
             builderState.populateLeafForm(state, source)
             // A template is a new node, so its refusals name the draft rather
             // than the source it was copied from.
@@ -269,7 +296,7 @@ object RiskLeafFormView:
         errorSignal = state.nameError,
         filter = state.nameFilter,
         onBlurCallback = () => state.markTouched(RiskLeafField.Name),
-        placeholderText = "e.g., Cyber Attack Risk",
+        placeholderText = NamePlaceholder,
         disabledSignal = isDisabled,
         lockedSignal = showLockIcon
       ),
@@ -281,15 +308,15 @@ object RiskLeafFormView:
         errorSignal = state.probabilityError,
         filter = state.probabilityFilter,
         onBlurCallback = () => state.markTouched(RiskLeafField.Probability),
-        placeholderText = "e.g., 40 (= 40%)",
-        inputModeAttr = "decimal",
+        placeholderText = ProbabilityPlaceholder,
+        inputModeAttr = DecimalInputMode,
         disabledSignal = isDisabled,
         lockedSignal = showLockIcon
       ),
 
       // Distribution Mode Toggle
       radioGroup(
-        labelText = "Distribution Type",
+        labelText = DistributionTypeLabel,
         options = DistributionMode.options,
         selectedVar = state.distributionModeVar,
         disabledSignal = isDisabled,
@@ -312,16 +339,9 @@ object RiskLeafFormView:
       // immediately right of Add/Submit.
       div(
         cls := "form-actions",
-        // Preview toggle — always enabled; endpoint is public (no workspace key required)
-        label(
-          cls := "form-preview-toggle",
-          input(
-            typ := "checkbox",
-            checked <-- chartState.previewEnabledVar.signal,
-            onChange.mapToChecked --> chartState.previewEnabledVar.writer
-          ),
-          span("Show preview")
-        ),
+        // Preview switch — always enabled; endpoint is public (no workspace key required)
+        Switch(ShowPreviewLabel, chartState.previewEnabledVar.signal, Val(false), Val(NoTooltip),
+          chartState.previewEnabledVar.set).amend(cls := "form-preview-toggle"),
         submitButton(
           textSignal = addSubmitLabel,
           blockedBy = addSubmitBlockedBy,
@@ -331,7 +351,7 @@ object RiskLeafFormView:
           button(
             typ := "button",
             cls := "form-clear",
-            "Clear Form",
+            ClearFormLabel,
             onClick --> (_ => onClearFormClick())
           ),
           clearFormBlockedBy

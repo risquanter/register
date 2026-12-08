@@ -157,9 +157,9 @@ object CompareStateSpec extends ZIOSpecDefault:
     test("pool slots default to the per-slot palette families, distinct from the baseline") {
       val state = new CompareState
       assertTrue(
-        state.baselinePalette.now() == PaletteData.Aqua,
+        state.baselinePalette.now() == PaletteData.Default,
         state.slots.map(_.palette.now()) == CompareState.slotDefaultPalettes,
-        state.slots.head.palette.now() != state.baselinePalette.now()
+        !CompareState.slotDefaultPalettes.contains(PaletteData.Default)
       )
     },
 

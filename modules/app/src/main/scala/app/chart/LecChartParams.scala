@@ -21,12 +21,13 @@ object Interpolation:
   def fromSignal(s: String): Interpolation =
     values.find(_.signalValue == s).getOrElse(default)
 
-/** A show or hide box of the LEC chart. `signalName` is the Vega signal the
+/** An on/off control of the LEC chart. `signalName` is the Vega signal the
   * spec's opacity `expr` reads; `defaultOn` is its initial state. The set of
-  * cases is the single source of truth for the toggle signal declarations in
-  * `LECSpecBuilder` and the checkboxes in `LecChartControls`. The first six
+  * cases is the single source of truth for the signal declarations in
+  * `LECSpecBuilder` and the switches in `LecChartControls`. The first six
   * show a kind of annotation. `Labels` shows the annotations' text, for the
-  * hovered curve only. */
+  * hovered curve only. `Matches` fades the curves of the nodes the card's
+  * last query run did not match. */
 enum LecAnnotation(val signalName: String, val label: String, val defaultOn: Boolean):
   case P90    extends LecAnnotation("showP90", "P90", false)
   case P95    extends LecAnnotation("showP95", "P95", true)
@@ -35,9 +36,10 @@ enum LecAnnotation(val signalName: String, val label: String, val defaultOn: Boo
   case AAL    extends LecAnnotation("showAAL", "AAL", true)
   case NoLoss extends LecAnnotation("showNoLossProbability", "No-loss probability", true)
   case Labels extends LecAnnotation("showLabels", "Labels", true)
+  case Matches extends LecAnnotation("highlightMatches", "Highlight query matches", false)
 
 object LecAnnotation:
-  /** The annotations shown by default (the `defaultOn` cases). */
+  /** The controls on at the start (the `defaultOn` cases). */
   val defaults: Set[LecAnnotation] = values.filter(_.defaultOn).toSet
 
 /** The user's LEC chart-control state, and the sole bridge that pushes it onto
@@ -45,7 +47,7 @@ object LecAnnotation:
   * `LECChartView` applies it to each embedded view. */
 final case class ChartParams(interpolation: Interpolation, annotations: Set[LecAnnotation]):
 
-  /** Flip one annotation's visibility. */
+  /** Flip one control. */
   def toggle(a: LecAnnotation): ChartParams =
     val next = if annotations.contains(a) then annotations - a else annotations + a
     copy(annotations = next)

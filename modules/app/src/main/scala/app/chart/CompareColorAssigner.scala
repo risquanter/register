@@ -15,6 +15,8 @@ object CompareColorAssigner:
     * own visible set — each branch card holds its own grid, so the sides'
     * checked boxes need not agree.
     *
+    * @param matched The nodes the side's last query run matched, whose
+    *   curves the matches highlight keeps at full strength.
     * @param slotLabel Stable series-id suffix ("active"/"s1"/"s2"…) — the
     *   side's chart identity, unique even when two sides pin the same
     *   branch + tree to different commits.
@@ -28,6 +30,7 @@ object CompareColorAssigner:
   final case class OverlaySide(
     curves:       Map[NodeId, List[(GridColumn, LECNodeCurve)]],
     visible:      Set[NodeId],
+    matched:      Set[NodeId],
     palette:      Vector[HexColor],
     slotLabel:    String,
     displayLabel: String,
@@ -60,7 +63,8 @@ object CompareColorAssigner:
             s.overrides.getOrElse(key, ColorAssigner.shade(s.palette, key)),
             s"${LECSpecBuilder.seriesIdOf(key)}@${s.slotLabel}",
             LECSpecBuilder.labelOf(curve, column),
-            Some(s.displayLabel)
+            Some(s.displayLabel),
+            s.matched.contains(nid)
           )
         }
       }

@@ -1,11 +1,13 @@
 package app.chart
 
+import scala.scalajs.js
+
 import zio.test.*
 
-/** Pure tests for the LEC chart-control model — the enums that are the single
-  * source of truth for the Vega toggle signals and the `ChartParams` state the
-  * control panel drives. (`ChartParams.applyTo` is a Vega-view side effect,
-  * exercised in the manual pass, not here.)
+/** Tests for the LEC chart-control model — the enums that are the single
+  * source of truth for the Vega signals and the `ChartParams` state the
+  * control panel drives. `ChartParams.applyTo` is run against a stand-in for
+  * a Vega view that records the signals set on it.
   */
 object LecChartParamsSpec extends ZIOSpecDefault:
 
@@ -22,6 +24,29 @@ object LecChartParamsSpec extends ZIOSpecDefault:
       assertTrue(
         LecAnnotation.defaults == Set(LecAnnotation.P95, LecAnnotation.AAL, LecAnnotation.NoLoss, LecAnnotation.Labels),
         LecAnnotation.values.filter(_.defaultOn).toSet == LecAnnotation.defaults
+      )
+    },
+
+    test("the matches highlight is off at the start, and a toggle turns it on") {
+      assertTrue(
+        !LecAnnotation.Matches.defaultOn,
+        !ChartParams.default.annotations.contains(LecAnnotation.Matches),
+        ChartParams.default.toggle(LecAnnotation.Matches).annotations.contains(LecAnnotation.Matches)
+      )
+    },
+
+    test("applyTo sets every control's signal on the view, the matches highlight among them") {
+      val signals = js.Dictionary.empty[js.Any]
+      val view    = js.Dynamic.literal()
+      val setSignal: js.Function2[String, js.Any, js.Dynamic] = (name, value) => { signals(name) = value; view }
+      val run: js.Function0[js.Dynamic]                        = () => view
+      view.updateDynamic("signal")(setSignal)
+      view.updateDynamic("run")(run)
+      ChartParams.default.toggle(LecAnnotation.Matches).applyTo(view)
+      assertTrue(
+        signals(LecAnnotation.Matches.signalName).asInstanceOf[Boolean],
+        signals(LecAnnotation.P90.signalName).asInstanceOf[Boolean] == false,
+        LecAnnotation.values.forall(a => signals.contains(a.signalName))
       )
     },
 

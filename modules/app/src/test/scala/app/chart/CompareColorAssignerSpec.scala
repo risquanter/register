@@ -33,12 +33,24 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
     palette: Vector[HexColor],
     slotLabel: String,
     displayLabel: String = "main · Demo Tree",
-    overrides: Map[CurveKey, HexColor] = Map.empty
+    overrides: Map[CurveKey, HexColor] = Map.empty,
+    matched: Set[NodeId] = Set.empty
   ) = CompareColorAssigner.OverlaySide(
     curves.view.mapValues(c => List(GridColumn.Inherent -> c)).toMap,
-    visible, palette, slotLabel, displayLabel, overrides)
+    visible, matched, palette, slotLabel, displayLabel, overrides)
 
   def spec = suite("CompareColorAssigner.pairForOverlay")(
+
+    test("a side's matched nodes mark its own series and no other side's") {
+      val paired = CompareColorAssigner.pairForOverlay(Vector(
+        side(Map(leaf1 -> curve(leaf1), leaf2 -> curve(leaf2)), Set(leaf1, leaf2), PaletteData.Orange, "active",
+          matched = Set(leaf1)),
+        side(Map(leaf1 -> curve(leaf1)), Set(leaf1), PaletteData.Purple, "s1")
+      ))
+      assertTrue(
+        paired.filter(_.matched).map(_.seriesId) == Vector(s"${leaf1.value}@active")
+      )
+    },
 
     test("a node selected on both sides yields two entries with slot-label series ids") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
@@ -164,7 +176,7 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
       val paired = CompareColorAssigner.pairForOverlay(Vector(
         CompareColorAssigner.OverlaySide(
           Map(leaf1 -> List(GridColumn.Inherent -> inherent, columnA -> mitigated)),
-          Set(leaf1), PaletteData.Purple, "s1", "main · Demo Tree", Map.empty)
+          Set(leaf1), Set.empty, PaletteData.Purple, "s1", "main · Demo Tree", Map.empty)
       ))
       assertTrue(
         paired.map(_.seriesId).toSet == Set(s"${leaf1.value}@s1", s"${leaf1.value}~A@s1"),

@@ -4,20 +4,15 @@ import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.string.Match
 
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
-import com.risquanter.register.domain.data.iron.HexColorStr
 
 /** Eight non-neutral palette families for LEC chart curve colouring.
   *
   * Each family provides 8 hex shades in light-to-dark order (200 → 900),
-  * trimmed from the full Tailwind-derived 13-shade ramp (§2.7).
+  * trimmed from a Tailwind-derived 13-shade ramp.
   *
-  * Hash-based rotation selects the shade for each node within a family.
-  * The three category families used by `ColorAssigner`:
-  *   - Green  — query-matched nodes
-  *   - Aqua   — user-selected nodes
-  *   - Purple — nodes in both sets (overlap)
-  *
-  * All 8 families are available for the colour picker grid.
+  * A card draws its curves in the shades of one family, and
+  * `ColorAssigner.shade` picks the shade of each curve. All 8 families are
+  * available for the colour picker grid and as a card's family.
   */
 object PaletteData:
 
@@ -66,6 +61,11 @@ object PaletteData:
     "#a7f3d0", "#6ee7b7", "#34d399", "#10b981",
     "#0e8b63", "#0b5b46", "#093f34", "#072e27"
   ).map(hex)
+
+  /** The family a card starts with where nothing else assigns one: the first
+    * card of the Analyze view, and the Design view's tree. Chosen by this
+    * project. */
+  val Default: Vector[HexColor] = Orange
 
   /** All 8 families with their stable names, in picker grid order
     * (light-to-dark per row). The names label the cells in `SlotPalettePicker`;

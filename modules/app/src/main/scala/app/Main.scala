@@ -61,7 +61,7 @@ object Main:
       wsState.keySignal, treeListState, designScenarioState.activeBranch.signal,
       atSignal = Val(Option.empty[CommitHash]),
       treeChoices = EventStream.empty,
-      userPalette = Val(PaletteData.Aqua),
+      userPalette = Val(PaletteData.Default),
       branchDisplay = Some(BranchBar.branchDisplayName),
       sendStructure = sendStructure,
       sendCurves = sendCurves

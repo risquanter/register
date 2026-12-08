@@ -1972,23 +1972,6 @@ button.summary-list-entry:hover {
   padding: var(--sp-2) var(--sp-1);
 }
 
-.form-preview-toggle input[type="checkbox"] {
-  accent-color: var(--accent);
-  width: 14px;
-  height: 14px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.form-preview-toggle input[type="checkbox"]:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
-
-.form-preview-toggle:has(input:disabled) {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
 
 /* =============================================
    Submit Feedback
@@ -2587,6 +2570,72 @@ button.summary-list-entry:hover {
   opacity: 0.5;
 }
 /* end of curve sample toggle */
+
+/* ── Switch ──
+   An on/off setting that takes effect at once: a native checkbox with the
+   switch role, laid invisibly over a track with a thumb. The sizes are chosen
+   by this project: a 28 by 16 pixel track and a 12 pixel thumb. */
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+  color: var(--foreground-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.switch-input {
+  position: absolute;
+  left: 0;
+  width: 28px;
+  height: 16px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.switch-track {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 28px;
+  height: 16px;
+  border: 1px solid var(--foreground-muted);
+  border-radius: 8px;
+  background-color: var(--surface-overlay);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: var(--foreground-muted);
+  transition: transform 0.12s, background-color 0.12s;
+}
+.switch-input:checked + .switch-track {
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+.switch-input:checked + .switch-track::after {
+  transform: translateX(12px);
+  background-color: var(--surface);
+}
+.switch-input:focus-visible + .switch-track {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+.switch-input:disabled {
+  cursor: not-allowed;
+}
+.switch:has(.switch-input:disabled) {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+/* end of switch */
 .mitigation-name-cell {
   display: flex;
   align-items: center;

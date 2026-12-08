@@ -5,7 +5,7 @@ import zio.NonEmptyChunk
 
 import scala.scalajs.js
 
-import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel}
+import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel, Switch}
 import app.chart.{LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, PaletteData, PinnedAxes}
 import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CardSeed, CompareLayout, CompareState, CompareSlot, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
@@ -100,12 +100,14 @@ object AnalyzeView:
   private val HiddenPicker: String = "none"
 
   /** One comparand slot's Overlay-chart inputs, combined per emission: the
-    * curves its card draws, the nodes its card holds a checked box for, its chosen
-    * target, its palette family, its legend origin ("branch · tree"), and the
-    * colours picked for its curves. */
+    * curves its card draws, the nodes its card holds a checked box for, those
+    * of them its last query run matched, its chosen target, its palette
+    * family, its legend origin ("branch · tree"), and the colours picked for
+    * its curves. */
   private final case class SlotOverlayInput(
     curves:         LoadState[DrawnCurves],
     visible:        Set[NodeId],
+    matched:        Set[NodeId],
     target:         CompareTarget,
     palette:        Vector[HexColor],
     origin:         Option[String],
@@ -139,7 +141,7 @@ object AnalyzeView:
     designUnsaved: Signal[Boolean]
   ): HtmlElement =
 
-    /** The baseline slot's colour family (default Aqua). Slot-keyed, not
+    /** The baseline slot's colour family. Slot-keyed, not
       * branch: colours the baseline's overlay curves, its side-by-side panel
       * and card swatch, matching the single chart's own `curveColorMap` (whose
       * `TreeViewState` is built on this same `baselinePalette` in `Main`). */
@@ -189,7 +191,8 @@ object AnalyzeView:
     val slotOverlayInputs: Signal[Vector[SlotOverlayInput]] =
       Signal.combineSeq(compareSlots.map { slot =>
         slot.treeViewState.chartState.drawnCurves
-          .combineWithFn(slot.treeViewState.chartState.visibleCurves, slot.state.target.signal, slot.state.palette.signal,
+          .combineWithFn(slot.treeViewState.chartState.visibleCurves, slot.treeViewState.chartState.matchedDrawn,
+            slot.state.target.signal, slot.state.palette.signal,
             slot.treeViewState.chartOrigin,
             slot.treeViewState.chartState.explicitColors)(SlotOverlayInput.apply)
       }).map(_.toVector)
@@ -217,7 +220,8 @@ object AnalyzeView:
       compareState.layout.signal
         .combineWith(
           treeViewState.chartState.specSignal
-            .combineWith(treeViewState.chartState.drawnCurves, visibleNodeIds, activePalette,
+            .combineWith(treeViewState.chartState.drawnCurves, visibleNodeIds, treeViewState.chartState.matchedDrawn,
+              activePalette,
               treeViewState.chartOrigin,
               treeViewState.chartState.explicitColors),
           compareState.rowTargets
@@ -225,7 +229,7 @@ object AnalyzeView:
             .combineWith(slotOverlayInputs, scenarioState.activeBranch.signal)
         )
         .map {
-          case (layout, (singleSpec, thisCurves, thisVisible, thisPalette, thisOrigin, thisExplicitColors),
+          case (layout, (singleSpec, thisCurves, thisVisible, thisMatched, thisPalette, thisOrigin, thisExplicitColors),
                 (rowTs, hidden, baselineHidden, slotInputs, activeBranch)) =>
             // Visible comparand sides: the engaged ones minus the eye-hidden
             // ones.
@@ -237,7 +241,7 @@ object AnalyzeView:
                 if baselineHidden then LoadState.Idle else singleSpec
               case (CompareLayout.Overlay, false) =>
                 val baselineSide =
-                  Option.unless(baselineHidden)(CompareColorAssigner.OverlaySide(curvesOf(thisCurves), thisVisible, thisPalette, BaselineSlotLabel,
+                  Option.unless(baselineHidden)(CompareColorAssigner.OverlaySide(curvesOf(thisCurves), thisVisible, thisMatched, thisPalette, BaselineSlotLabel,
                     thisOrigin.getOrElse(BranchBar.branchDisplayName(activeBranch)) + BaselineLegendMark,
                     thisExplicitColors))
                 val comparandSides = visibleComparands.map(pi => (pi, slotInputs(pi)))
@@ -248,7 +252,7 @@ object AnalyzeView:
                   case None =>
                     val sides = baselineSide.toVector ++ comparandSides.map { (pi, input) =>
                       val branchName = input.target.toCoordinate.map(c => BranchBar.branchDisplayName(c.branch)).getOrElse(NoBranchName)
-                      CompareColorAssigner.OverlaySide(curvesOf(input.curves), input.visible, input.palette, comparandSlotLabel(pi),
+                      CompareColorAssigner.OverlaySide(curvesOf(input.curves), input.visible, input.matched, input.palette, comparandSlotLabel(pi),
                         input.origin.getOrElse(branchName), input.explicitColors)
                     }
                     val paired = CompareColorAssigner.pairForOverlay(sides)
@@ -259,15 +263,22 @@ object AnalyzeView:
                       case (false, false) => LoadState.Loading
         }
 
-    /** Per-slot Side-by-side inputs — as `slotOverlayInputs` plus the slot's
-      * own curve colour map, since each panel keeps its normal single-branch
-      * curve colours. */
-    val slotPanelInputs: Signal[Vector[(LoadState[DrawnCurves], Set[NodeId], Map[CurveKey, HexColor], Option[String])]] =
+    /** Per-slot Side-by-side inputs — the slot's drawn curves, its checked
+      * nodes, those of them its last query run matched, its own curve colour
+      * map, since each panel keeps its normal single-branch curve colours,
+      * and its legend origin. */
+    val slotPanelInputs: Signal[Vector[(LoadState[DrawnCurves], Set[NodeId], Set[NodeId], Map[CurveKey, HexColor], Option[String])]] =
       Signal.combineSeq(compareSlots.map { slot =>
         slot.treeViewState.chartState.drawnCurves
-          .combineWith(slot.treeViewState.chartState.visibleCurves, slot.treeViewState.curveColorMap,
-            slot.treeViewState.chartOrigin)
+          .combineWith(slot.treeViewState.chartState.visibleCurves, slot.treeViewState.chartState.matchedDrawn,
+            slot.treeViewState.curveColorMap, slot.treeViewState.chartOrigin)
       }).map(_.toVector)
+
+    /** Whether a card draws a curve of a node its last query run matched. */
+    val matchesDrawn: Signal[Boolean] =
+      Signal.combineSeq(
+        (treeViewState +: compareSlots.map(_.treeViewState)).map(_.chartState.matchedDrawn)
+      ).map(_.exists(_.nonEmpty)).distinct
 
     /** Side-by-side panel specs — the active branch's panel plus one per
       * slot (Idle for a slot that isn't engaged), each branch's own curves
@@ -279,12 +290,13 @@ object AnalyzeView:
       compareState.baselineHidden.signal
         .combineWith(
           treeViewState.chartState.drawnCurves
-            .combineWith(visibleNodeIds, treeViewState.curveColorMap, treeViewState.chartOrigin),
+            .combineWith(visibleNodeIds, treeViewState.chartState.matchedDrawn, treeViewState.curveColorMap,
+              treeViewState.chartOrigin),
           compareState.rowTargets
             .combineWith(compareState.hiddenFlags, slotPanelInputs)
         )
         .map {
-          case (baselineHidden, (thisCurves, thisVisible, thisColors, thisOrigin),
+          case (baselineHidden, (thisCurves, thisVisible, thisMatched, thisColors, thisOrigin),
                 (rowTs, hidden, slotInputs)) =>
             // Panels shown = the engaged slots minus the eye-hidden ones — so
             // the panel grid always agrees with the overlay and the card stack
@@ -293,16 +305,17 @@ object AnalyzeView:
             val visiblePool =
               engagedPoolSlots(rowTs).collect { case (pi, _) if !hidden(pi) => pi }.toSet
             val thisPairs = ColorAssigner.pairWithColors(curvesOf(thisCurves), thisVisible, thisColors)
-            val slotPairs = slotInputs.zipWithIndex.map { case ((curves, visible, colors, _), pi) =>
+            val slotPairs = slotInputs.zipWithIndex.map { case ((curves, visible, _, colors, _), pi) =>
               Option.when(visiblePool.contains(pi))(ColorAssigner.pairWithColors(curvesOf(curves), visible, colors))
             }
             val baselinePairsForPin = if baselineHidden then Vector.empty else thisPairs
             val pinned = PinnedAxes.fromCurves((baselinePairsForPin ++ slotPairs.flatten.flatten).map(_._1))
             val slotSpecs = slotInputs.zip(slotPairs).map {
-              case ((curves, visible, _, origin), Some(pairs)) => panelSpec(curves, visible, pairs, pinned, origin)
-              case (_, None)                                   => LoadState.Idle
+              case ((curves, visible, matched, _, origin), Some(pairs)) =>
+                panelSpec(curves, visible, matched, pairs, pinned, origin)
+              case (_, None) => LoadState.Idle
             }
-            (panelSpec(thisCurves, thisVisible, thisPairs, pinned, thisOrigin), slotSpecs)
+            (panelSpec(thisCurves, thisVisible, thisMatched, thisPairs, pinned, thisOrigin), slotSpecs)
         }
 
     /** Per slot, what seeding its card reads, sampled by the two seeding
@@ -678,20 +691,11 @@ object AnalyzeView:
             .withCurrentValueOf(queryState.instantValidate.signal)
             .collect { case (_, true) => () } --> { _ => queryState.validateNow() }
         ),
-        // Instant validation checkbox
+        // Instant validation switch
         div(
           cls := "form-field query-instant-validate",
-          label(
-            cls := "form-label-inline",
-            input(
-              typ := "checkbox",
-              controlled(
-                checked <-- queryState.instantValidate.signal,
-                onInput.mapToChecked --> queryState.instantValidate
-              )
-            ),
-            span(InstantValidateLabel)
-          )
+          Switch(InstantValidateLabel, queryState.instantValidate.signal, Val(false), Val(NoTooltip),
+            queryState.instantValidate.set)
         ),
         // Inline parse error (client-side validation)
         child.maybe <-- queryState.parseError.map(_.map { msg =>
@@ -741,7 +745,7 @@ object AnalyzeView:
         // The one native control panel (interpolation + annotation toggles) for
         // the whole chart area, driving the shared `chartParams` — so it applies
         // to the single/overlay chart and every side-by-side panel at once.
-        LecChartControls(chartParams.signal, chartParams.setInterpolation, chartParams.toggleAnnotation),
+        LecChartControls(chartParams.signal, matchesDrawn, chartParams.setInterpolation, chartParams.toggleAnnotation),
         div(
           cls := "analyze-lec-chart-area",
           child <-- compareState.layout.signal
@@ -859,12 +863,14 @@ object AnalyzeView:
   private def panelSpec(
     cacheState: LoadState[DrawnCurves],
     visible: Set[NodeId],
+    matched: Set[NodeId],
     pairs: Vector[(LECNodeCurve, GridColumn, HexColor)],
     pinned: Option[PinnedAxes],
     origin: Option[String]
   ): LoadState[js.Dynamic] =
     if visible.isEmpty then LoadState.Idle
-    else cacheState.map(_ => LECSpecBuilder.build(pairs, origin = origin, width = PanelChartWidth, height = PanelChartHeight, pinned = pinned))
+    else cacheState.map(_ =>
+      LECSpecBuilder.build(pairs, matched = matched, origin = origin, width = PanelChartWidth, height = PanelChartHeight, pinned = pinned))
 
   /** One tile of the side-by-side grid: swatch + branch name header over
     * that branch's own chart. */
@@ -904,7 +910,7 @@ object AnalyzeView:
         SlotPalettePicker(
           compareState.baselinePalette.signal,
           compareState.baselinePalette.set,
-          () => compareState.baselinePalette.set(PaletteData.Aqua)
+          () => compareState.baselinePalette.set(PaletteData.Default)
         ),
         // Both pickers are blocked while the baseline is pinned to an earlier
         // commit, which another branch or tree may not hold. The refresh
@@ -1012,22 +1018,16 @@ object AnalyzeView:
       )
     )
 
-  /** A card's Pin curves box: while it is checked, a query run leaves the
+  /** A card's Pin curves switch: while it is on, a query run leaves the
     * card's checked boxes as they are, and the card's marks still move. */
   private def renderPinCurves(chart: LECChartState, disabledWhile: Signal[Boolean]): HtmlElement =
-    label(
-      cls := "form-preview-toggle",
-      title <-- chart.curvesPinned.map(if _ then NoticeMessages.CurvesPinned else NoTooltip),
-      input(
-        typ := "checkbox",
-        disabled <-- disabledWhile,
-        controlled(
-          checked <-- chart.curvesPinned,
-          onInput.mapToChecked --> (on => chart.setCurvesPinned(on))
-        )
-      ),
-      span(PinCurvesLabel)
-    )
+    Switch(
+      PinCurvesLabel,
+      chart.curvesPinned,
+      disabledWhile,
+      chart.curvesPinned.map(if _ then NoticeMessages.CurvesPinned else NoTooltip),
+      chart.setCurvesPinned
+    ).amend(cls := "form-preview-toggle")
 
   /** Mirror toggle: while on, this row's grid follows the baseline's columns,
     * selections and the boxes the user checked there, kept to the nodes in

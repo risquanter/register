@@ -169,16 +169,42 @@ object VegaSpecShared:
   def hoverStoreEmptyTest(hoverParam: String): String =
     s"length(data('${hoverStoreName(hoverParam)}')) == 0"
 
+  /** The param holding the ids of the series the matches highlight keeps at
+    * full strength. A name of this project's, shared by the spec that declares
+    * the param and the expressions that read it. */
+  val MatchedSeriesParam: String = "matchedSeries"
+
+  /** Expr: the matches highlight fades this row. It is on, the chart draws a
+    * matched series, and this row's series is not one.
+    *
+    * {{{
+    * // matchedSeries = ["01HX…"], the highlight on
+    * // a row of series "01HX…"    -> false
+    * // a row of series "01HY…~A"  -> true
+    * // matchedSeries = []          -> false for every row
+    * }}}
+    */
+  val fadedByHighlightTest: String =
+    s"${LecAnnotation.Matches.signalName} && length($MatchedSeriesParam) > 0 && " +
+      s"indexof($MatchedSeriesParam, datum.$SeriesIdField) < 0"
+
+  /** Expr: nothing is hovered, and the matches highlight does not fade this
+    * row. */
+  def restingTest(hoverParam: String): String =
+    s"${hoverStoreEmptyTest(hoverParam)} && !($fadedByHighlightTest)"
+
   /** The hover-follow opacity object shared by every hover-linked annotation
-    * layer — hidden by its own toggle, full when its series is hovered or
-    * nothing is hovered, dimmed otherwise (first matching condition wins,
-    * mirroring the line layer's own hover conditions). */
+    * layer — hidden by its own toggle, full when its series is hovered, full
+    * while nothing is hovered and the matches highlight does not fade it,
+    * dimmed otherwise (first matching condition wins, mirroring the line
+    * layer's own conditions). The spec that uses it declares the matches
+    * signal and `MatchedSeriesParam`. */
   def hoverOpacityConditions(hiddenTest: String, hoverParam: String): js.Dynamic =
     js.Dynamic.literal(
       "condition" -> js.Array[js.Any](
         js.Dynamic.literal("test" -> hiddenTest, "value" -> 0),
         js.Dynamic.literal("param" -> hoverParam, "empty" -> false, "value" -> 1),
-        js.Dynamic.literal("test" -> hoverStoreEmptyTest(hoverParam), "value" -> 1)
+        js.Dynamic.literal("test" -> restingTest(hoverParam), "value" -> 1)
       ),
       "value" -> DimmedOpacity
     )
@@ -210,10 +236,11 @@ object VegaSpecShared:
     *
     * @param hover `Some(link)`: the rules follow the hover selection the same
     *   way the curves do — the hovered series' rules stay at full opacity,
-    *   other series' dim, no hover = all full — and the text is drawn for the
-    *   hovered series only, while the labels toggle is on. Requires the spec
-    *   to declare the selection over a `curveId` field (the LEC chart's
-    *   `"hover"`) and the toggle's signal. `None`: toggle-only visibility —
+    *   other series' dim, no hover = full unless the matches highlight fades
+    *   the series — and the text is drawn for the hovered series only, while
+    *   the labels toggle is on. Requires the spec to declare the selection
+    *   over a `curveId` field (the LEC chart's `"hover"`), the toggle's
+    *   signal, the matches signal and `MatchedSeriesParam`. `None`: toggle-only visibility —
     *   mandatory for a spec without that selection (the distribution preview),
     *   whose missing `<p>_store` dataset would otherwise fail expression
     *   evaluation. */
