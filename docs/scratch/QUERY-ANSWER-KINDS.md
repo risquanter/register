@@ -106,6 +106,13 @@ holds the design and its three open decisions, `QAV-D-1` to `QAV-D-3`.
 runs, is close to 2.1: a loop in the register over a sort's values is the
 same work whether the values are portfolios or mitigations.
 
+This is the gap where a language of its own costs most. SQL returns "which"
+through `GROUP BY … HAVING`, and the engine designs candidates, a listing call
+and limits itself. `docs/PLAN-answer-set-enumeration.md` §3.5 in the
+`vague-quantifier-logic` repository holds the task of comparing that design
+with how SQL databases evaluate `GROUP BY`.
+`docs/scratch/FREE-TEXT-QUERY-TRANSLATOR.md` §2.2 records the verdict.
+
 ### 2.3 Arithmetic on figures
 
 **The question.** "Which leaves does the insurance improve by at least 1
