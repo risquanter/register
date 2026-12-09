@@ -4,9 +4,10 @@
 and no decision is open (§7). The three decision-record passages of §6.2 are
 amended. The plan is not yet presented for approval.
 Implementation starts after `PLAN-MITIGATION-TREE-ROWS.md` (plan code MTR) has
-closed, because the two inventories share files (§5.1). The continuation (§12)
-starts after vql-engine releases the printer fix of the engine plan
-`docs/PLAN-printer-round-trip.md`, in the repository `vague-quantifier-logic`.
+closed, because the two inventories share files (§5.1), and after
+`PLAN-VQL-ENGINE-0-24-ADOPTION.md` (plan code VEA) has closed, because §4 calls
+the vql-engine 0.24.0 members that plan adopts. The continuation (§12) follows
+the main phases.
 **Plan code:** MDV. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-DESIGN-VIEW-INVENTORY.md`,
 which does not exist yet and which the user writes.
 
@@ -78,9 +79,9 @@ here as the plan's scope.
   the notice line that exist (§3.15). Ruled as `MDV-D-3`.
 - **The printer is fixed in the engine.** The user's words: "my preference
   yould be to be printing output that can be parsed back directly." Ruled as
-  `MDV-D-2`. The engine plan is `docs/PLAN-printer-round-trip.md` in the
-  repository `vague-quantifier-logic`, and the rewrite is this plan's
-  continuation (§12).
+  `MDV-D-2`. The engine plan is `docs/archive/plans/DONE_PLAN-printer-round-trip.md`
+  in the repository `vague-quantifier-logic`, released as vql-engine 0.24.0,
+  and the rewrite is this plan's continuation (§12).
 
 ### 1.3 What the plan derived
 
@@ -571,9 +572,9 @@ value, which carries what the formula wrote.
 **`FolSymbols.scala`, `Signatures`, new.**
 
 ```scala
-/** How a node-id literal is read: by its format alone, so reading it needs
-  * no tree. */
-val readNodeIdLiteral: String => Option[NodeId]
+/** How a node-id literal is read: as text between quotes, by its format
+  * alone, so reading it needs no tree. */
+val nodeIdLiteral: LiteralValidator
 
 /** The catalog a targeting predicate binds against when it is written: the
   * node sort, the node-id literal sort, `node_id`, and the predicates
@@ -591,8 +592,8 @@ val nonStructuralPredicates: Set[SymbolName]
 ```
 
 Replace: `RiskTreeKnowledgeBase.schemaFor` writes the node-id validator as
-`(s: String) => NodeId.fromString(s).toOption` and reads `readNodeIdLiteral`
-instead. `targetingCatalog`: keep. `Signatures.catalog` declares every symbol
+`validator(QuerySort.NodeIdLiteral, s => NodeId.fromString(s).toOption)` and
+reads `nodeIdLiteral` instead. `targetingCatalog`: keep. `Signatures.catalog` declares every symbol
 and no validator, so it binds nothing. `nonStructuralPredicates`: keep. It
 follows `targetingForbiddenPredicates`, which is the same set over
 `admittedInTarget`.
@@ -657,7 +658,7 @@ when every predicate the formula uses is structural.
 def requireBindable(predicate: TargetingPredicate, subject: ErrorSubject): Validation[ValidationError, Unit]
 // step 1: FragmentCheck.violations(formula, Fragment.Targeting(Signatures.targetingFunctions, Signatures.nonStructuralPredicates)),
 //         each PredicateNotAllowed → TargetingPredicateNotAllowed, once each, in formula order
-// step 2: QueryBinder.bindSatisfyingFormula(formula, variable, Signatures.targetingCatalog),
+// step 2: QueryBinder.bindSatisfyingFormula(formula, VariableText.of(variable), Signatures.targetingCatalog),
 //         each TypeCheckError → TargetingPredicateUnbindable(problem);
 //         an error BindProblem.fromTypeCheckError does not translate is a defect and throws (ADR-033)
 ```
@@ -1450,7 +1451,8 @@ layout. Option B, three columns at 25%, 35% and 40%, was not taken.
 
 **Ruled 2026-11-26: option A, an engine release.** vql-engine's printer is
 fixed so that its output parses back to the same formula. The engine plan is
-`docs/PLAN-printer-round-trip.md` in the repository `vague-quantifier-logic`.
+`docs/archive/plans/DONE_PLAN-printer-round-trip.md` in the repository
+`vague-quantifier-logic`, released as vql-engine 0.24.0.
 The browser then rewrites as decision 16 ruled, in the continuation (§12).
 Option B, a node picker with no rewrite, was not taken.
 
@@ -1490,7 +1492,7 @@ path inside `create`, and option B refused the read.
 - `StructuralKnowledgeBaseSpec`, new: each of the six predicates and `node_id`
   over a four-node tree; the stage keeps leaves for `Parameter`; the catalog's
   symbol names equal the dispatcher's symbol names.
-- `FolSymbolsSpec`, new: `admittedInTarget` and `structural` for every case;
+- `FolSymbolsSpec`, which the VEA plan creates: `admittedInTarget` and `structural` for every case;
   `nonStructuralPredicates` holds exactly the cases `structural` refuses;
   `fromSymbol` lower-cases.
 - `ValidationMessagesSpec`, new: the three new arms; the admitted-predicate
@@ -1601,10 +1603,11 @@ when the engine release exists.
 
 ## 12. Continuation: the name-to-identifier rewrite
 
-**Status:** waiting for the vql-engine release that the engine plan
-`docs/PLAN-printer-round-trip.md` ships, in the repository
-`vague-quantifier-logic`. That release does not exist yet. This part starts
-when it does, and it ships whole.
+**Status:** vql-engine 0.24.0 is released. It ships the printer fix of the
+engine plan `docs/archive/plans/DONE_PLAN-printer-round-trip.md`, in the
+repository `vague-quantifier-logic`. `PLAN-VQL-ENGINE-0-24-ADOPTION.md` adopts
+it, and this part follows the main phases, which follow that plan. It ships
+whole.
 
 **What it does.** Decision 16 ruled: "The browser replaces every name with its
 identifier and shows the result. It sends only the identifier form." An author
@@ -1617,9 +1620,12 @@ Apply stores the identifier form in the draft. Each name resolves against the
 saved tree the session holds. Node names are unique within a tree, so a name
 names at most one node.
 
-**The engine version.** `build.sbt` pins `vql-engine` at the release the
-engine plan names. The engine is first-party, so the 14-day adoption cooldown
-does not apply (ADR-020 §10).
+**The engine version.** The rewrite needs vql-engine 0.24.0, whose
+`FOLPrinter.print` writes text that `FOLParser.parse` reads back as the same
+formula. `PLAN-VQL-ENGINE-0-24-ADOPTION.md` pins it, with Scala 3.10.1, so
+this part changes no pin. The rewrite writes `node_id("…")`, whose argument is
+text between quotes. A target holds no number, so the engine's split of
+numbers from text (its ADR-026) changes nothing the rewrite prints.
 
 **`app`, `TargetRewrite.scala`, new.**
 
@@ -1645,7 +1651,9 @@ object TargetRewrite:
 ```
 
 The `String` is the author's text before it is refined, as the request field
-is. Keep: no existing member rewrites a formula.
+is. No action (keep): no existing member rewrites a formula. No action (holds,
+inverse pair): `FOLParser.parse` of the printed text gives back the formula
+with each name replaced, which `TargetRewriteSpec` pins as a law test.
 
 **`ErrorLocation.scala`, `FieldProblem`, one new case.**
 
@@ -1653,7 +1661,7 @@ is. Keep: no existing member rewrites a formula.
 case TargetingNodeNameUnknown(name: SafeName.SafeName)
 ```
 
-Its code is `INVALID_FORMAT`. Keep: `TargetingNodeNameReferenced` refuses a
+Its code is `INVALID_FORMAT`. No action (keep): `TargetingNodeNameReferenced` refuses a
 name the server receives, and this refuses a name the browser cannot resolve.
 It is raised only in the browser and never crosses the wire.
 
@@ -1662,7 +1670,7 @@ formula; an unknown name is refused; a formula with no name is returned as
 `create` returns it; the output parses back to the input with each name
 replaced (the engine's round-trip law, observed from register).
 
-**Its inventory amendment** names `build.sbt`,
+**Its inventory amendment** names
 `modules/common/src/main/scala/com/risquanter/register/domain/errors/ErrorLocation.scala`,
 `modules/common/src/main/scala/com/risquanter/register/domain/data/iron/ValidationMessages.scala`,
 `modules/app/src/main/scala/app/state/MitigationFormState.scala`, which the main
