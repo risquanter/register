@@ -3043,3 +3043,37 @@ adds the question item 23 does not ask: what the leftover means.
   `docs/scratch/STORE-IN-SCALA.md` §5.3 considers.
 
 **Status.** Investigation only. Related: items 23 and 63.
+
+## 76. The OCaml and Irmin tooling — update it, and review how it is protected
+
+The Irmin images are built from `containers/builders/Dockerfile.irmin-builder`
+and `containers/prod/Dockerfile.irmin-prod`. Both were left as they were when
+every other dependency moved to its newest version (ruling VEA-D-8,
+2026-12-09). This item holds the two pieces of work they wait for.
+
+**a) The update.** What the dependency survey of 2026-12-09 found:
+
+- OCaml 5.5.0, released 2026-06-19, is the newest OCaml release. OCaml 5.6.0
+  has a Docker tag and no release. The builder uses
+  `ocaml/opam:alpine-3.24-ocaml-5.2`.
+- `ocaml/opam` publishes only rolling tags and rebuilds them every week, so no
+  digest it offers is older than 14 days. The approach found then: pin an OCaml
+  release older than 14 days, at the newest digest of its tag.
+- Irmin 3.11.0 is still the newest Irmin in `ocaml/opam-repository`, so the
+  local `irmin-graphql` patch needs no change for the update.
+- `Dockerfile.irmin-prod` copies the binary from
+  `/home/opam/.opam/5.2/bin/irmin`, a path that names the OCaml switch, so it
+  changes with the OCaml version.
+- `irmin-prod` runs on `alpine:3.24.2`, while the other Alpine images move to
+  3.24.4.
+
+**b) The security approach.** Today the build runs `opam update` against the
+opam repository as it stands at build time. It pins the three Irmin packages,
+and the solver resolves everything beneath them. ADR-020 §1 says: "Pinning the
+transitive set as well needs an opam lock file, which this build does not yet
+produce". Its §12 lists opam as a gap with no signature verification. Options
+seen so far: pin the opam repository to one commit, which fixes every package
+source's checksum, and name every installed package with its version.
+
+**Status.** Open. `PLAN-VQL-ENGINE-0-24-ADOPTION.md` and
+`PLAN-SUPPLY-CHAIN-STRATEGY.md` name this item, and neither depends on it.

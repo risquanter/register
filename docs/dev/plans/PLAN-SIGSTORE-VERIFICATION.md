@@ -1,6 +1,12 @@
 # PLAN — CI Pipeline with Sigstore Signature Verification (TODO 39)
 
-Status: design-level draft — awaiting review. **Scope widened (user
+Status: design-level draft — awaiting review, and on hold since 2026-12-09.
+This plan is updated once the supply-chain strategy document of
+`PLAN-SUPPLY-CHAIN-STRATEGY.md` (plan code SCS) is ready. That strategy places
+this plan's signature verification beside the other defences, such as a lock of
+every artifact by hash, a cooldown and detection, and it may change this plan's
+scope. Its verify script is already the answer to how the sbt hash plugin's own
+jar would be checked (`PLAN-VQL-ENGINE-0-24-ADOPTION.md`, VEA-D-6). **Scope widened (user
 directive 2026-08-10): this plan now covers the repository's full CI
 pipeline** — signature verification/signing (§1–§6) is one stage of it; the
 pipeline stages, static-analysis tooling, and image publishing are §7. Open
