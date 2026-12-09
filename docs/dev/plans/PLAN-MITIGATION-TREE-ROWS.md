@@ -3336,7 +3336,20 @@ module alone. It changes no endpoint and no wire shape.
 7. **The scenario menu is positioned in the viewport**, as the palette
    picker's popover is, because a card clips what overflows it.
 8. **The name of the hovered curve** is the series label the legend shows.
-   It is drawn in the curve's colour above the curve's middle point.
+   It is drawn in the curve's colour, to the right of and above an anchor
+   on the curve. The anchor lies in one of two bands of the probability
+   axis, measured from its foot: from 55% to 80%, or at most 20%. The
+   quantile and AAL labels fill the band from about a third to a half of the
+   axis, and the no-loss rows its top tenth. So a name in either band clears
+   them, whichever labels are shown. A curve starting at or above 55% of the
+   axis is anchored where it falls to 80%, and a lower curve where it falls
+   to 20%. A curve already below its band's top is anchored at its first
+   point, and one that never falls to it at its last point. The 55%, 80% and
+   20% are chosen by this project, and were checked by rendering a 250-pixel
+   chart with every label shown.
+9. **The probability axis's top is computed in one place.**
+   `PinnedAxes.probabilityCeiling` gives it, both for the pinned extents of
+   the side-by-side panels and for an unpinned chart.
 
 The plan's own choices, each reversed by a small edit:
 
@@ -3613,19 +3626,47 @@ def hoveredSeriesOpacity(selection: String): js.Dynamic
 `modules/app/src/main/scala/app/chart/LECSpecBuilder.scala`:
 
 ```scala
-/** How far above its point a curve's name is drawn, in pixels. Chosen by
-  * this project. */
-private val NameOffset: Int = 10
+/** The two heights a curve's name is placed between, as shares of the
+  * probability axis from its foot, and the top of the band below them. */
+private val NameUpperBandTop: Double    = 0.8
+private val NameUpperBandBottom: Double = 0.55
+private val NameLowerBandTop: Double    = 0.2
 
-/** One text mark per series, at the middle point of its curve, drawn while
-  * the series is hovered. */
-private def nameLayer(series: Vector[ChartSeries]): js.Dynamic
+/** How far right of and above its point a curve's name is drawn, in pixels.
+  * Chosen by this project. */
+private val NameOffset: Int = 6
+
+/** The point of `points` a curve's name is drawn at, as (loss, exceedance),
+  * on a probability axis reaching `ceiling`, by rule 8. `None` for a curve
+  * with no point. */
+private[chart] def nameAnchor(points: Vector[LECPoint], ceiling: Double): Option[(Double, Double)]
+
+/** One text mark per series, at its curve's `nameAnchor`, drawn while the
+  * series is hovered. */
+private def nameLayer(series: Vector[ChartSeries], ceiling: Double): js.Dynamic
+
+// in object PinnedAxes:
+/** The top of the probability axis over `curves`: `Headroom` above the
+  * largest starting exceedance, capped at 1.0, and 1.0 with no point. */
+def probabilityCeiling(curves: Iterable[LECNodeCurve]): Double
 ```
+
+`PinnedAxes.fromCurves` reads its probability top from
+`probabilityCeiling`, and `buildSpec` takes
+`pinned.fold(PinnedAxes.probabilityCeiling(ordered.map(_.curve)))(_.probabilityMax)`.
+The anchor is a pair of `Double`s because it is a position on the chart's
+two continuous axes: an interpolated loss is not a whole number of
+millions, so `LECPoint`, whose loss is a `Long`, cannot hold it.
 
 `modules/app/styles/app.css`: `.tree-grid-box`, `--grid-accent` and
 `.tree-grid-cell:hover .node-swatch-trigger` go. `.node-swatch-trigger` is
 a framed box 28 pixels square holding a 20 pixel square, 4 pixels from the
 control, and visible. `.curve-sample` is a framed box 28 pixels high.
+The grid's sticky header row, name column and section rows take offsets of
+minus `.tree-detail-view`'s padding on their side. A sticky offset is
+measured inside the scrolling box's padding, so with offsets of 0 the rows
+scrolled past showed in the padding strip above the header and left of the
+names.
 `.node-swatch-trigger--idle` and `.curve-sample--partial` are new. The
 scenario menu takes `position: fixed`. `--lt-control-h` moves to `:root`, and
 `.scenario-dropdown-trigger` reads it.
@@ -3659,6 +3700,23 @@ scenario menu takes `position: fixed`. `--lt-control-h` moves to `:root`, and
 - `hoveredSeriesOpacity`: keep. The nearest is `hoveredOnlyOpacity`, which
   also follows the Labels switch.
 - `nameLayer`, `NameOffset`: keep. No layer draws a series' name.
+- `nameAnchor`, `NameUpperBandTop`, `NameUpperBandBottom`,
+  `NameLowerBandTop`: keep. No existing member finds where a curve falls to
+  a level.
+- `probabilityCeiling`: replace. `PinnedAxes.fromCurves` and
+  `LECSpecBuilder.buildSpec` each wrote the axis-top rule out, and both
+  call it.
+
+#### Structure check
+
+- No action (none): `nameAnchor` is a lookup with one interpolation step. It
+  is total: an empty curve gives `None`, and a curve that never falls to its
+  level gives its last point.
+- No action (none): `nameLayer` builds zero or one row per series.
+- No action (holds, aggregation): `probabilityCeiling` takes the largest
+  starting exceedance, and the largest does not depend on order or grouping.
+  The empty input has a stated answer, 1.0. Tested with the empty input and
+  with equal starts.
 
 #### ADR alignment
 
@@ -3711,8 +3769,12 @@ Tests in `modules/app/src/test/scala/`:
 - `app/state/LECChartStateSpec.scala`: the colour map follows the palette.
 - `app/chart/LecChartParamsSpec.scala`: the default holds no switch.
 - `app/chart/LECSpecBuilderSpec.scala`: every switch signal is declared
-  `false`; the spec holds one name row per series, at the middle point of
-  its curve.
+  `false`; the spec holds one name row per series, at its anchor;
+  `nameAnchor`, one test per case of rule 8, a test that the bands are
+  shares of the axis, and a test that an empty curve has no anchor; a series
+  with no point has no row among the others; `probabilityCeiling` with
+  unequal starts, equal starts and no point; the unpinned spec's axis top
+  equals the pinned extents' top.
 - `app/chart/VegaSpecSharedSpec.scala`: `hoveredSeriesOpacity` names the
   selection and no switch signal.
 - `app/components/BranchBarSpec.scala`: `triggerText` gives

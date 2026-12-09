@@ -3,7 +3,7 @@ package app.chart
 import scala.scalajs.js
 
 import app.core.NumberFormat
-import com.risquanter.register.domain.data.LECNodeCurve
+import com.risquanter.register.domain.data.{LECNodeCurve, LECPoint}
 import com.risquanter.register.domain.data.LECNodeCurve.QuantileLevel
 import com.risquanter.register.domain.data.iron.{NodeId, Probability}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
@@ -86,9 +86,26 @@ object PinnedAxes:
     * exceedance, capped at 1.0. Chosen by this project: 10% headroom. */
   val Headroom: Double = 1.1
 
-  /** Shared extents over every given curve — the same headroom rule the
-    * unpinned spec applies to its own curves (10% above the largest starting
-    * exceedance, capped at 1.0). `None` when no curve has any points.
+  /** The largest probability, and so the highest the probability axis
+    * reaches. */
+  private val MaxProbability: Double = 1.0
+
+  /** The top of the probability axis over `curves`: `Headroom` above the
+    * largest starting exceedance, capped at `MaxProbability`. With no point on
+    * any curve the axis reaches `MaxProbability`.
+    *
+    * {{{
+    * probabilityCeiling(curves starting at 0.5 and 0.3)   // 0.55
+    * probabilityCeiling(Nil)                               // 1.0
+    * }}}
+    */
+  def probabilityCeiling(curves: Iterable[LECNodeCurve]): Double =
+    curves.flatMap(_.curve.headOption).map(point => point.exceedanceProbability: Double).maxOption
+      .fold(MaxProbability)(start => math.min(MaxProbability, start * Headroom))
+
+  /** Shared extents over every given curve. The probability top is
+    * `probabilityCeiling`, the rule the unpinned spec applies to its own
+    * curves. `None` when no curve has any points.
     *
     * The loss extent covers the annotation values (quantiles, AAL) as well
     * as the curve points: an unpinned spec gets that for free because
@@ -101,11 +118,7 @@ object PinnedAxes:
     Option.when(points.nonEmpty) {
       val annotationValues = withData.flatMap(nc => nc.quantiles.values ++ Seq(nc.averageAnnualLoss))
       val lossMax = (points.map(_.loss.toDouble) ++ annotationValues).max
-      val probabilityMax = math.min(
-        1.0,
-        withData.flatMap(_.curve.headOption).map(_.exceedanceProbability).maxOption.getOrElse(1.0) * Headroom
-      )
-      PinnedAxes(lossMax, probabilityMax)
+      PinnedAxes(lossMax, probabilityCeiling(withData))
     }
 
 /** Client-side Vega-Lite v6 specification builder for LEC curves.
@@ -305,11 +318,8 @@ object LECSpecBuilder:
     // Stable ordering: sort by seriesId for deterministic domain/range
     val ordered = series.sortBy(_.seriesId)
 
-    // Y-axis ceiling: pinned extent if given, else adaptive (capped at 1.0)
-    val yCeiling = pinned.map(_.probabilityMax).getOrElse(math.min(
-      1.0,
-      ordered.flatMap(_.curve.curve.headOption).map(_.exceedanceProbability).max * PinnedAxes.Headroom
-    ))
+    // Y-axis ceiling: the pinned extent if given, else the one these curves set
+    val yCeiling = pinned.fold(PinnedAxes.probabilityCeiling(ordered.map(_.curve)))(_.probabilityMax)
 
     // Legend labelExpr: map seriesId → the caller-supplied legend lines.
     // The expr returns an ARRAY per entry — Vega stacks array text as one
@@ -562,7 +572,7 @@ object LECSpecBuilder:
     noLossLayer(noLossRows, hover).foreach(allLayers.push(_))
     allLayers.push(lineLayer)
     allLayers.push(markerLayer)
-    allLayers.push(nameLayer(ordered))
+    allLayers.push(nameLayer(ordered, yCeiling))
     allLayers.push(pointLayer)
 
     // Responsive sizing: "container" lets vega-embed's ResizeObserver size the
@@ -604,24 +614,63 @@ object LECSpecBuilder:
   /** The field of a name row that holds the series' legend label. */
   private[chart] val NameField: String = "curveName"
 
-  /** How far above its point a curve's name is drawn, in pixels. Chosen by
-    * this project. */
-  private val NameOffset: Int = 10
+  /** The two heights a curve's name is placed between, as shares of the
+    * probability axis from its foot, and the top of the band below them. The
+    * quantile and AAL labels fill the band from a third to a half of the axis,
+    * and the no-loss rows its top tenth. A name drawn above a point in either
+    * band clears both, whichever of them are shown. Chosen by this project,
+    * and checked by rendering a 250-pixel chart. */
+  private val NameUpperBandTop: Double    = 0.8
+  private val NameUpperBandBottom: Double = 0.55
+  private val NameLowerBandTop: Double    = 0.2
 
-  /** One text mark per series, at the middle point of its curve, drawn while
-    * the series is hovered and at no other time. The text is the series'
-    * legend label, in the curve's colour. A series with no point has no row.
+  /** How far right of and above its point a curve's name is drawn, in pixels.
+    * Chosen by this project. */
+  private val NameOffset: Int = 6
+
+  /** The point of `points` a curve's name is drawn at, as (loss, exceedance),
+    * on a probability axis reaching `ceiling`. A curve starting in the upper
+    * band is anchored where it falls to that band's top, and one starting
+    * lower where it falls to the lower band's top. A curve already at or
+    * below its band's top is anchored at its first point, and one that never
+    * falls to it at its last point. The anchor between two points is
+    * interpolated on the straight line joining them. `None` for a curve with
+    * no point.
+    *
+    * {{{
+    * nameAnchor(Vector((0, 0.9), (10, 0.7), (20, 0.5)), 1.0)   // Some((5.0, 0.8))
+    * nameAnchor(Vector((0, 0.4), (10, 0.1)), 1.0)              // Some((6.67, 0.2))
+    * }}}
     */
-  private def nameLayer(series: Vector[ChartSeries]): js.Dynamic =
+  private[chart] def nameAnchor(points: Vector[LECPoint], ceiling: Double): Option[(Double, Double)] =
+    points.headOption.map { first =>
+      val start: Double = first.exceedanceProbability
+      val bandTop = if start >= NameUpperBandBottom * ceiling then NameUpperBandTop else NameLowerBandTop
+      val level   = math.min(start, bandTop * ceiling)
+      points.indexWhere(_.exceedanceProbability <= level) match
+        case -1 => (points.last.loss.toDouble, points.last.exceedanceProbability)
+        case 0  => (first.loss.toDouble, start)
+        case i  =>
+          val (above, below) = (points(i - 1), points(i))
+          val share = (above.exceedanceProbability - level) / (above.exceedanceProbability - below.exceedanceProbability)
+          (above.loss + (below.loss - above.loss) * share, level)
+    }
+
+  /** One text mark per series, at its curve's `nameAnchor` on a probability
+    * axis reaching `ceiling`, drawn while the series is hovered and at no
+    * other time. The text is the series' legend label, in the curve's colour.
+    * A series with no point has no row.
+    */
+  private def nameLayer(series: Vector[ChartSeries], ceiling: Double): js.Dynamic =
     val values = js.Array[js.Any]()
     series.foreach { s =>
-      s.curve.curve.lift(s.curve.curve.size / 2).foreach { point =>
+      nameAnchor(s.curve.curve, ceiling).foreach { (loss, exceedance) =>
         values.push(js.Dynamic.literal(
           VegaSpecShared.SeriesIdField -> s.seriesId,
           NameField    -> s.label,
           "color"      -> (s.colour.value: String),
-          "loss"       -> point.loss.toDouble,
-          "exceedance" -> (point.exceedanceProbability: Double)
+          "loss"       -> loss,
+          "exceedance" -> exceedance
         ))
       }
     }
@@ -631,6 +680,7 @@ object LECSpecBuilder:
         "type"     -> "text",
         "align"    -> "left",
         "baseline" -> "bottom",
+        "dx"       -> NameOffset,
         "dy"       -> -NameOffset,
         "fontSize" -> VegaSpecShared.LabelFontSize,
         "color"    -> js.Dynamic.literal("expr" -> "datum.color"),

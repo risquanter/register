@@ -3,12 +3,13 @@ package app.chart
 import scala.scalajs.js
 
 import zio.test.*
-import io.github.iltotore.iron.autoRefine
+import io.github.iltotore.iron.{autoRefine, refineUnsafe}
 
 import com.risquanter.register.domain.data.{LECNodeCurve, LECPoint}
-import com.risquanter.register.domain.data.iron.{NodeId, SafeName}
+import com.risquanter.register.domain.data.iron.{NodeId, ProbabilityConstraint, SafeName}
 
-/** Tests for what a built LEC spec declares for the matches highlight. */
+/** Tests for what a built LEC spec declares: the matches highlight, the
+  * switch signals, the hovered curve's name and the probability axis. */
 object LECSpecBuilderSpec extends ZIOSpecDefault:
 
   private val fraud  = NodeId.fromString("01HX9ABCDE0000000000000001").toOption.get
@@ -72,7 +73,7 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
       })
     },
 
-    test("the spec holds one name row per series, at the middle point of its curve, with its legend label") {
+    test("the spec holds one name row per series, at its anchor, with its legend label") {
       val rows = nameRows(build(Set.empty))
       assertTrue(
         rows.map(_.selectDynamic(VegaSpecShared.SeriesIdField).asInstanceOf[String]).toSet ==
@@ -85,8 +86,88 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
     test("a name is drawn for the hovered series whatever the switches say") {
       val opacity = js.JSON.stringify(nameLayer(build(Set.empty)).encoding.opacity)
       assertTrue(LecAnnotation.values.forall(a => !opacity.contains(a.signalName)))
+    },
+
+    test("a curve starting above the upper band is anchored where it falls to the band's top") {
+      val anchor = LECSpecBuilder.nameAnchor(points(0L -> 0.9, 10L -> 0.7, 20L -> 0.5), ceiling = 1.0)
+      assertTrue(near(anchor, 5.0, 0.8))
+    },
+
+    test("a curve starting inside the upper band is anchored at its first point") {
+      val anchor = LECSpecBuilder.nameAnchor(points(0L -> 0.6, 10L -> 0.3, 20L -> 0.05), ceiling = 1.0)
+      assertTrue(near(anchor, 0.0, 0.6))
+    },
+
+    test("a curve starting below the upper band is anchored where it falls to the lower band's top") {
+      val anchor = LECSpecBuilder.nameAnchor(points(0L -> 0.4, 10L -> 0.1), ceiling = 1.0)
+      assertTrue(near(anchor, 20.0 / 3.0, 0.2))
+    },
+
+    test("a curve starting inside the lower band is anchored at its first point") {
+      val anchor = LECSpecBuilder.nameAnchor(points(0L -> 0.1, 10L -> 0.05), ceiling = 1.0)
+      assertTrue(near(anchor, 0.0, 0.1))
+    },
+
+    test("the bands are shares of the axis, so a lower ceiling raises a curve into the upper band") {
+      val anchor = LECSpecBuilder.nameAnchor(points(0L -> 0.4, 10L -> 0.1), ceiling = 0.5)
+      assertTrue(near(anchor, 0.0, 0.4))
+    },
+
+    test("a curve that never falls to its band's top is anchored at its last point") {
+      val anchor = LECSpecBuilder.nameAnchor(points(0L -> 0.4, 10L -> 0.3), ceiling = 1.0)
+      assertTrue(near(anchor, 10.0, 0.3))
+    },
+
+    test("a curve with no point has no anchor") {
+      assertTrue(LECSpecBuilder.nameAnchor(Vector.empty, ceiling = 1.0).isEmpty)
+    },
+
+    test("a series with no point has no name row among the others") {
+      val empty = curve(outage).copy(curve = Vector.empty)
+      val spec  = LECSpecBuilder.build(
+        Vector((curve(fraud), GridColumn.Inherent, colour), (empty, GridColumn.Residual, colour)),
+        Set.empty, origin = None, pinned = None)
+      assertTrue(
+        nameRows(spec).map(_.selectDynamic(VegaSpecShared.SeriesIdField).asInstanceOf[String]) ==
+          List(LECSpecBuilder.seriesIdOf(CurveKey(fraud, GridColumn.Inherent)))
+      )
+    },
+
+    test("the axis top is the largest start plus headroom, and 1.0 with no point") {
+      val lower = curve(outage).copy(curve = Vector(LECPoint(100L, 0.3)))
+      assertTrue(
+        PinnedAxes.probabilityCeiling(List(curve(fraud), lower)) == 0.5 * PinnedAxes.Headroom,
+        PinnedAxes.probabilityCeiling(List(curve(fraud), curve(outage))) == 0.5 * PinnedAxes.Headroom,
+        PinnedAxes.probabilityCeiling(Nil) == 1.0
+      )
+    },
+
+    test("the unpinned spec and the pinned extents take the same axis top") {
+      val nodeCurves = curves.map(_._1)
+      assertTrue(
+        yDomainTop(build(Set.empty)) == PinnedAxes.probabilityCeiling(nodeCurves),
+        PinnedAxes.fromCurves(nodeCurves).map(_.probabilityMax) == Some(PinnedAxes.probabilityCeiling(nodeCurves))
+      )
     }
   )
+
+  /** Curve points from (loss, exceedance) pairs. */
+  private def points(pairs: (Long, Double)*): Vector[LECPoint] =
+    pairs.toVector.map((loss, exceedance) => LECPoint(loss, exceedance.refineUnsafe[ProbabilityConstraint]))
+
+  /** Whether `anchor` is the point (loss, exceedance), to rounding. */
+  private def near(anchor: Option[(Double, Double)], loss: Double, exceedance: Double): Boolean =
+    anchor.exists((l, e) => math.abs(l - loss) < Tolerance && math.abs(e - exceedance) < Tolerance)
+
+  /** How far a computed coordinate may differ from the expected one, from
+    * floating-point rounding. */
+  private val Tolerance: Double = 1e-9
+
+  /** The top of the y domain the spec's line layer declares. */
+  private def yDomainTop(spec: js.Dynamic): Double =
+    spec.layer.asInstanceOf[js.Array[js.Dynamic]].toList
+      .find(layer => js.JSON.stringify(layer.mark).contains("\"line\""))
+      .get.encoding.y.scale.domain.asInstanceOf[js.Array[Double]](1)
 
   /** The layer of `spec` whose rows carry a series' name. */
   private def nameLayer(spec: js.Dynamic): js.Dynamic =

@@ -68,6 +68,8 @@ A setting that takes effect the moment you change it is a switch: the controls o
 
 Move the pointer over a curve, or over its cell in the card. The curve's name is drawn above it on the chart, in the curve's colour. The name is the one the legend shows.
 
+The name stands near the left end of the curve, at a height where no label of the chart is drawn. A curve that starts high on the chart carries its name where it has fallen to about four fifths of the axis. A curve that starts lower carries it where it has fallen to about a fifth. The percentile and AAL labels, and the no-loss line, stay clear of the name whichever of them are switched on.
+
 ### Picking a colour
 
 Click the filled square beside a checked control to pick a colour for that one curve. A picked colour replaces the automatic one, and the curve keeps it through later query runs. Removing the curve's column forgets the colour.

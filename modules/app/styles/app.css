@@ -2447,7 +2447,10 @@ button.summary-list-entry:hover {
 /* A loaded tree card's grid: one table whose rows are the tree's mitigations
    and nodes and whose columns are selections. The header row and the name
    column stay in view while the card scrolls. Their background is the card's,
-   so the rows scrolling under them do not show through. */
+   so the rows scrolling under them do not show through. A sticky offset is
+   measured inside the scrolling box's padding, so each offset below is minus
+   .tree-detail-view's padding on that side: the header and the name column
+   stop at the box's edge, and no row shows between them and it. */
 .tree-grid {
   border-collapse: separate;
   border-spacing: 0;
@@ -2464,14 +2467,14 @@ button.summary-list-entry:hover {
 }
 .tree-grid thead th {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--sp-4));
   z-index: 2;
   background-color: var(--surface-raised);
   padding-bottom: var(--sp-1);
 }
 .tree-grid-name {
   position: sticky;
-  left: 0;
+  left: calc(-1 * var(--sp-6));
   z-index: 1;
   background-color: var(--surface-raised);
   padding-right: var(--sp-2);
@@ -2695,7 +2698,7 @@ button.summary-list-entry:hover {
    hides the section's rows. */
 .tree-grid-section td {
   position: sticky;
-  left: 0;
+  left: calc(-1 * var(--sp-6));
 }
 .tree-section-title {
   display: flex;
