@@ -19,15 +19,16 @@ import com.risquanter.register.http.endpoints.WorkspaceTreeEndpoints
   * Structural wrapper that composes components into the Analyze layout:
   *
   *   analyze-panel (one column, page-level scroll)
-  *   ├── saved-tree-panel (Load Trees), full width
-  *   │   ├── title row: "Load Trees" + sliding Stacked ⇄ Side-by-side toggle
+  *   ├── saved-tree-panel (Load Trees), full width, framed like the Query panel
+  *   │   ├── title row: "Load Trees" + refresh of every card + sliding
+  *   │   │   Stacked ⇄ Side-by-side toggle
   *   │   ├── slot-card stack — one BranchCard per slot, stacked or side by
   *   │   │   side (scrolling sideways past each card's minimum width), each
-  *   │   │   with its (tree, branch) picker in the header and its own
-  *   │   │   TreeDetailView in the body: baseline first (swatch + selects +
-  *   │   │   refresh + copy + Pin curves + eye), then one comparand card per
-  *   │   │   row (swatch + selects + copy + Pin curves + mirror + eye +
-  *   │   │   remove; ✎ markers + mirror lock in the body)
+  *   │   │   with its (scenario, tree) picker and palette control in the
+  *   │   │   header and its own TreeDetailView in the body: baseline first
+  *   │   │   (copy + Pin curves + eye), then one comparand card per row
+  *   │   │   (copy + Pin curves + mirror + eye + remove; ✎ markers + mirror
+  *   │   │   lock in the body)
   *   │   └── footer: add-tree button + sliding Overlay ⇄ Side-by-side toggle
   *   ├── Query textarea (monospace) + Run button + parse error
   *   ├── QueryResultCard (satisfied badge, proportion, matches)
@@ -62,6 +63,10 @@ object AnalyzeView:
   private val MirrorOffTooltip: String     = "Mirror the baseline's checked boxes and its query"
   private val ShowInChartTooltip: String   = "Show in chart"
   private val HideFromChartTooltip: String = "Hide from chart"
+
+  /** The tooltip of the Load Trees panel's refresh button. */
+  private val RefreshAllTooltip: String =
+    "Refresh all trees: reload every card's tree list, tree and curves, and run the last query again"
 
   /** The label of a card's box that holds its checked boxes against a run. */
   private val PinCurvesLabel: String = "Pin curves"
@@ -337,14 +342,32 @@ object AnalyzeView:
     // header, its own tree view in the body — baseline first, one comparand card
     // per tree (keyed by pool index so a card keeps its element and picker DOM as
     // rows change). Comparand cards carry the ✎ markers and the mirror lock, and
-    // start collapsed, expanding when their tree loads. The title row switches
-    // the cards between stacked and side by side; the add-tree button and the
-    // chart layout toggle sit in the footer below the cards.
+    // start collapsed, expanding when their tree loads. The title row holds the
+    // refresh of every card and the switch between stacked and side by side.
+    // The add-tree button and the chart layout toggle sit in the footer below
+    // the cards.
     val savedTreePanel = div(
       cls := "saved-tree-panel",
       div(
         cls := "load-trees-header",
         h3(cls := "load-trees-title", LoadTreesTitle),
+        button(
+          cls := "refresh-btn",
+          tpe := "button",
+          title := RefreshAllTooltip,
+          Icons.refresh("refresh-icon"),
+          // A card not holding a tree ignores the tree reload (a slot's
+          // selectedTreeId is cleared whenever its row is torn down). The last
+          // query runs again against the reloaded tree, and a mirroring slot
+          // runs it again when its own tree arrives.
+          onClick --> { _ =>
+            (treeViewState +: compareSlots.map(_.treeViewState)).foreach { view =>
+              view.loadTreeList()
+              view.refreshSelectedTree()
+            }
+            queryState.reloadResult()
+          }
+        ),
         renderSlidingToggle(compareState.cardLayout.signal, CardLayout.values.toSeq, _.label, compareState.cardLayout.set)
       ),
       div(
@@ -356,14 +379,7 @@ object AnalyzeView:
         BranchCard(
           header = renderBaselineHead(
             treeViewState, scenarioState, appConfigState, compareState,
-            baselineHistoryState, pickersBlockedBy,
-            // The slot refresh is a no-op for slots not holding a tree (a slot's
-            // selectedTreeId is cleared whenever its row is torn down), so it's safe
-            // to pass ungated. The last query runs again against the reloaded
-            // tree, and a mirroring slot runs it again when its own tree arrives.
-            onRefreshExtra = () =>
-              compareSlots.foreach(_.treeViewState.refreshSelectedTree())
-              queryState.reloadResult()
+            baselineHistoryState, pickersBlockedBy
           ),
           // The override link edits the head of the active branch, so it is
           // offered only while the baseline shows the head; the body is built
@@ -894,17 +910,17 @@ object AnalyzeView:
       LECChartView(spec, bridge, paramStore)
     )
 
-  /** Header for the baseline slot card: swatch + tree/branch picker (the bare
-    * `TreeListView`, which keeps the tree-list loading logic) + refresh + the
-    * baseline eye — one picker row (the baseline carries a single action). */
+  /** Header for the baseline slot card: a picker row (scenario + tree, the
+    * bare `TreeListView`, which keeps the tree-list loading logic, then the
+    * palette control at the row's end), the history slider, and an action row
+    * (copy, Pin curves, eye). */
   private def renderBaselineHead(
     treeViewState: TreeViewState,
     scenarioState: ScenarioState,
     appConfigState: AppConfigState,
     compareState: CompareState,
     baselineHistoryState: TreeHistoryState,
-    pickersBlockedBy: Signal[List[String]],
-    onRefreshExtra: () => Unit
+    pickersBlockedBy: Signal[List[String]]
   ): HtmlElement =
     // Whether the baseline card's scenario menu is open.
     val scenarioMenuOpen: Var[Boolean] = Var(false)
@@ -912,16 +928,11 @@ object AnalyzeView:
       cls := "slot-card-content",
       div(
         cls := "slot-card-picker",
-        SlotPalettePicker(
-          compareState.baselinePalette.signal,
-          compareState.baselinePalette.set,
-          () => compareState.baselinePalette.set(CardPalette.Default)
-        ),
         // Both pickers are blocked while the baseline is pinned to an earlier
-        // commit, which another branch or tree may not hold. The refresh
-        // button is not. A blocked scenario control is inert, so neither the
-        // pointer nor the keyboard opens its menu. Its wrapper is hidden with
-        // it while scenarios are off.
+        // commit, which another branch or tree may not hold. The panel's
+        // refresh button is not. A blocked scenario control is inert, so
+        // neither the pointer nor the keyboard opens its menu. Its wrapper is
+        // hidden with it while scenarios are off.
         TreeListView(
           treeViewState,
           onNewTree = None,
@@ -937,8 +948,12 @@ object AnalyzeView:
             ).amend(display <-- appConfigState.scenariosEnabled.signal.map(if _ then ShownPicker else HiddenPicker))
           ),
           selectBlockedBy = pickersBlockedBy,
-          onRefreshExtra = onRefreshExtra,
           bare = true
+        ),
+        SlotPalettePicker(
+          compareState.baselinePalette.signal,
+          compareState.baselinePalette.set,
+          () => compareState.baselinePalette.set(CardPalette.Default)
         )
       ),
       // History slider under the picker: rewind the baseline to an earlier stop.
@@ -969,10 +984,11 @@ object AnalyzeView:
       )
     )
 
-  /** Header for a comparand slot card: picker row (swatch + tree/branch picker)
-    * over an action row (copy, mirror, eye, remove) so the buttons never crowd
-    * the selects in a narrow card. Mirror makes this slot's grid follow the
-    * baseline's; eye hides only its chart contribution; remove tears it down. */
+  /** Header for a comparand slot card: picker row (scenario + tree, then the
+    * palette control at the row's end) over an action row (copy, Pin curves,
+    * mirror, eye, remove) so the buttons never crowd the selects in a narrow
+    * card. Mirror makes this slot's grid follow the baseline's; eye hides only
+    * its chart contribution; remove tears it down. */
   private def renderComparandHead(
     scenarioState: ScenarioState,
     slot: CompareSlot,
@@ -984,12 +1000,12 @@ object AnalyzeView:
       cls := "slot-card-content",
       div(
         cls := "slot-card-picker",
+        renderBranchPicker(scenarioState, slot),
         SlotPalettePicker(
           slot.state.palette.signal,
           slot.state.palette.set,
           () => slot.state.palette.set(slot.state.defaultPalette)
-        ),
-        renderBranchPicker(scenarioState, slot)
+        )
       ),
       // History slider under the picker: rewind this comparand to an earlier
       // stop (past-vs-current against the baseline at head).

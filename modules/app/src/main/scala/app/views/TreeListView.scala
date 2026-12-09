@@ -43,22 +43,19 @@ object TreeListView:
     *                       above this component instead.
     * @param selectBlockedBy Why the tree `<select>` is blocked, or empty while
     *                       it is not. The refresh button is never blocked.
-    * @param onRefreshExtra Called on the refresh button alongside the panel's
-    *                       own list + selected-tree refresh — Analyze passes the
-    *                       compare card's refresh so a failed fetch there is
-    *                       recoverable from the same control.
     * @param bare           When true, renders only the picker controls
     *                       (leadingControl + tree selector) with no box,
-    *                       header/title, or slot labels — for use inside a
-    *                       slot-card header (Analyze baseline). When false, the
-    *                       boxed list with title (Design).
+    *                       header/title, slot labels or refresh button — for
+    *                       use inside a slot-card header (Analyze baseline),
+    *                       whose panel holds the refresh. When false, the boxed
+    *                       list with title and a refresh button beside the tree
+    *                       select (Design).
     */
   def apply(
     state: TreeViewState,
     onNewTree: Option[() => Unit],
     leadingControl: Option[HtmlElement],
     selectBlockedBy: Signal[List[String]],
-    onRefreshExtra: () => Unit = () => (),
     bare: Boolean = false
   ): HtmlElement =
     // Remembers the last successfully loaded list so a refetch (branch switch,
@@ -77,9 +74,9 @@ object TreeListView:
       state.availableTrees.combineWith(lastKnownTrees.signal).map {
         case (LoadState.Loaded(trees), _) =>
           if trees.isEmpty then renderPlaceholder(NoSavedTrees)
-          else renderSelector(trees, state, selectBlockedBy, onRefreshExtra)
+          else renderSelector(trees, state, selectBlockedBy, bare)
         case (LoadState.Loading, Some(prev)) if prev.nonEmpty =>
-          renderSelector(prev, state, selectBlockedBy, onRefreshExtra)
+          renderSelector(prev, state, selectBlockedBy, bare)
         case (LoadState.Loading, _) => renderPlaceholder(LoadingTrees)
         case (LoadState.Failed(failure), _) => FailureNotice(failure, Some(() => state.loadTreeList()))
         case (LoadState.Idle, _) => renderPlaceholder(WaitingToLoad)
@@ -145,7 +142,7 @@ object TreeListView:
     trees:           List[TreeSummaryResponse],
     state:           TreeViewState,
     selectBlockedBy: Signal[List[String]],
-    onRefreshExtra:  () => Unit
+    bare:            Boolean
   ): HtmlElement =
     val selectedValue: Signal[String] = state.selectedTreeId.signal.map {
       case Some(id) => id.value
@@ -169,14 +166,18 @@ object TreeListView:
         ),
         selectBlockedBy
       ),
-      button(
-        cls := "refresh-btn",
-        Icons.refresh("refresh-icon"),
-        title := RefreshTooltip,
-        onClick --> { _ =>
-          state.loadTreeList()
-          state.refreshSelectedTree()
-          onRefreshExtra()
-        }
-      )
+      Option.unless(bare)(renderRefresh(state))
+    )
+
+  /** The boxed list's refresh button: it reloads the tree list and the
+    * selected tree. */
+  private def renderRefresh(state: TreeViewState): HtmlElement =
+    button(
+      cls := "refresh-btn",
+      Icons.refresh("refresh-icon"),
+      title := RefreshTooltip,
+      onClick --> { _ =>
+        state.loadTreeList()
+        state.refreshSelectedTree()
+      }
     )

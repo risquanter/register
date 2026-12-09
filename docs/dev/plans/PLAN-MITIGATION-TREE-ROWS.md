@@ -2029,7 +2029,10 @@ branch and version, and the baseline's over `analyzeCompareState.baselineAt.sign
 **`TreeListView`**, in `modules/app/src/main/scala/app/views/TreeListView.scala`.
 `apply` gains one required parameter, and `renderSelector` wraps the tree
 `<select>` in `FormInputs.blockable` with it. The refresh button is not
-wrapped. `DesignView.scala` passes `Signal.fromValue(Nil)`.
+wrapped. `DesignView.scala` passes `Signal.fromValue(Nil)`. The refresh button
+is drawn only in the boxed list of the Design view. The Analyze cards are
+refreshed together by the button in the Load Trees panel's title row, which
+reloads every card's tree list, tree and curves and runs the last query again.
 
 ```scala
 def apply(
@@ -2037,7 +2040,6 @@ def apply(
   onNewTree: Option[() => Unit],
   leadingControl: Option[HtmlElement],
   selectBlockedBy: Signal[List[String]],
-  onRefreshExtra: () => Unit = () => (),
   bare: Boolean = false
 ): HtmlElement
 ```
@@ -3317,7 +3319,9 @@ module alone. It changes no endpoint and no wire shape.
    own family, so the column's position no longer moves the shade on.
 3. **A card's swatch** in its header, and in the title of its Side by side
    panel, is the Inherent family's mid shade. The palette picker shows each
-   palette as a cell of two halves, its Inherent and its Residual family.
+   palette as two swatches in one framed box, its Inherent and its Residual
+   family, with the palette's name. The card's own box stands at the right
+   end of its picker row.
 4. **A mitigation row's control** is drawn in the mid shade of its column's
    family while the mitigation applies. A Mitigations line whose mitigation
    applies at only some of its nodes shows the control at half strength with
@@ -3620,7 +3624,8 @@ private def nameLayer(series: Vector[ChartSeries]): js.Dynamic
 
 `modules/app/styles/app.css`: `.tree-grid-box`, `--grid-accent` and
 `.tree-grid-cell:hover .node-swatch-trigger` go. `.node-swatch-trigger` is
-20 pixels square, 12 pixels from the control, and visible.
+a framed box 28 pixels square holding a 20 pixel square, 4 pixels from the
+control, and visible. `.curve-sample` is a framed box 28 pixels high.
 `.node-swatch-trigger--idle` and `.curve-sample--partial` are new. The
 scenario menu takes `position: fixed`. `--lt-control-h` moves to `:root`, and
 `.scenario-dropdown-trigger` reads it.
@@ -3901,7 +3906,7 @@ tree:
 ### Part C — a comparison card is filled once (MTR-D-23)
 
 25. With the card from step 24 (Mirror off, on `with-controls`), click the
-    baseline's refresh button. Both cards keep their boxes.
+    refresh button in the Load Trees title row. Both cards keep their boxes.
 26. Uncheck every box on the card. Click refresh. The card stays empty. Move
     the baseline's slider to its first stop. The card stays empty. Move the
     slider back to the rightmost stop.
@@ -3918,7 +3923,8 @@ tree:
 
 30. Set the baseline to `with-controls` and click an earlier stop. The branch
     picker and the tree picker are disabled, and their hover box says to
-    return the slider to the latest version. The refresh button works.
+    return the slider to the latest version. The Load Trees refresh button
+    works.
 31. Click the rightmost stop. Both pickers are enabled.
 32. Set the baseline to `scratch` and click an earlier stop. In **Design**,
     delete the scenario `scratch`. Back in **Analyze**, the baseline is on
@@ -3994,9 +4000,11 @@ control.
     second card's curves are tangerine, emerald, blue and lemon. The third's
     are purple, pink, green and yellow. The **+ Compare tree** button is
     disabled at three cards.
-48. **The palette picker.** Each cell shows a palette as two halves. Picking
-    one recolours the card's curves. **↺ Auto** returns the card's own
-    palette.
+48. **The palette picker.** Each card's palette box stands at the right end
+    of its picker row, at the same position on every card. Click it. Each
+    line shows a palette as two swatches in a framed box, with its name and
+    no other squares. Picking one recolours the card's curves. **↺ Auto**
+    returns the card's own palette.
 49. **The cell.** With nothing drawn, every node cell shows an unchecked
     control and an empty square, lined up in each column under the middle of
     its title. Check one. The square fills with the curve's colour. Click

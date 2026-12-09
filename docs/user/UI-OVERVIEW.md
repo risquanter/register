@@ -52,9 +52,9 @@ An example on the first card. The card draws `Outage`, which you checked yoursel
 
 ### The controls of a card's table
 
-Every cell that draws or applies something holds the same control: a small frame with the column's marker. The frame is empty while the control is unchecked. While it is checked, it shows a short line with the marker, in colour.
+Every cell that draws or applies something holds the same control: a framed box with the column's marker. The marker is faint while the control is unchecked. While it is checked, the box shows a short line with the marker, in colour.
 
-- **In a node's row**, the control draws that node's curve under the column. Beside it stands a square. The square is empty while the curve is not drawn, and filled with the curve's colour while it is.
+- **In a node's row**, the control draws that node's curve under the column. Beside it stands a second framed box holding a square. The square is empty while the curve is not drawn, and filled with the curve's colour while it is.
 - **In a mitigation's row**, under a column of your own, the control applies the mitigation in that column's selection. It draws nothing. Under **Inherent** and **Residual** a mitigation's row is empty, because Inherent applies no mitigation and Residual applies all of them.
 - **A mitigation's line in the Mitigations section** shows its control at half strength, in a dashed frame, while the mitigation is applied at only some of the nodes it is scoped at. A click then applies it at all of them.
 
@@ -74,7 +74,7 @@ Click the filled square beside a checked control to pick a colour for that one c
 
 ### Changing a card's palette
 
-A card's header shows a swatch in the colours of its Inherent and Residual families. Click it to give the card another of the three palettes. In the **Overlay** chart, which draws all cards together, the palette therefore says which card a curve comes from. In the **Side by side** layout each card has its own chart.
+A card's header ends with a framed box holding two squares, in the colours of its Inherent and Residual families. Click it to give the card another of the three palettes. In the **Overlay** chart, which draws all cards together, the palette therefore says which card a curve comes from. In the **Side by side** layout each card has its own chart.
 
 ## Choosing a scenario and a tree
 

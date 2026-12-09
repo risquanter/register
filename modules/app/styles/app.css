@@ -2310,12 +2310,25 @@ button.summary-list-entry:hover {
    ============================================= */
 /* A full-width band between the query result and the chart, as tall as its
    cards. */
+/* The Load Trees band is a panel framed like the Query panel. */
 .saved-tree-panel {
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
   min-width: 0;
   gap: var(--sp-4);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--sp-4);
+}
+/* Its cards sit one step darker than the panel, so they read as cards inside
+   it. The table's sticky cells take the card's background, so the rows
+   scrolling under them do not show through. */
+.saved-tree-panel .slot-card,
+.saved-tree-panel .tree-grid thead th,
+.saved-tree-panel .tree-grid-name {
+  background-color: var(--surface);
 }
 
 /* ---- Tree List View ---- */
@@ -2537,30 +2550,36 @@ button.summary-list-entry:hover {
 }
 
 /* ── Curve sample toggle ──
-   A cell control of a card's table: a short line with the column's marker,
-   in its colour (--curve-colour) while it is checked, and an empty outline
+   A cell control of a card's table: a framed box holding a short line with
+   the column's marker, in its colour (--curve-colour) while it is checked, and
    with the marker faint otherwise. A control standing for a mitigation
    applied at some of its nodes only is drawn at half strength in a dashed
-   outline. */
+   frame. The box is 28 pixels high, a size chosen by this project to sit
+   below the header controls' 32. */
 .curve-sample {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 1.25rem;
+  width: 2.75rem;
+  height: 28px;
+  box-sizing: border-box;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 3px;
-  background: transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
   color: var(--foreground-muted);
   cursor: pointer;
   vertical-align: middle;
+  transition: background-color 0.15s;
+}
+.curve-sample:hover:not(:disabled) {
+  background: var(--surface-overlay-hover);
 }
 .curve-sample-line {
   position: absolute;
-  left: 3px;
-  right: 3px;
+  left: 5px;
+  right: 5px;
   top: 50%;
   height: 2px;
   margin-top: -1px;
@@ -2754,15 +2773,19 @@ button.summary-list-entry:hover {
 /* ── Slot cards: one card per slot (picker in header, tree in body).
    An open card is as tall as its tree, up to its cap; a collapsed card shrinks
    to its header row. Reused for the Design view's collapsible forms. ── */
+/* The title, the refresh of every card beside it, and the card layout switch
+   at the row's end. */
 .load-trees-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-3);
+}
+.load-trees-header > .compare-layout-toggle {
+  margin-left: auto;
 }
 .load-trees-title {
   font-family: var(--font-mono);
-  font-size: var(--text-base);
+  font-size: var(--text-lg);
   font-weight: var(--font-weight-medium);
   color: var(--foreground);
   margin: 0;
@@ -2778,11 +2801,12 @@ button.summary-list-entry:hover {
 }
 
 /* Side by side, the cards share the width in one row, each at least
-   --slot-card-min-w wide; past that the row scrolls sideways. Each card keeps
-   its own height. */
+   --slot-card-min-w wide; past that the row scrolls sideways. Every card is as
+   tall as the tallest in the row, so a card holding a short tree keeps the
+   empty space inside its frame. */
 .slot-card-stack--side-by-side {
   flex-direction: row;
-  align-items: flex-start;
+  align-items: stretch;
   overflow-x: auto;
 }
 .slot-card-stack--side-by-side > .slot-card {
@@ -2802,10 +2826,10 @@ button.summary-list-entry:hover {
   }
 }
 
-/* Each card is as tall as its own content (collapsed = header only; expanded =
-   header + its tree, capped below). Stacked, a card never grows, so adding or
-   removing a slot doesn't resize the others; side by side, the cards share
-   the row's width (above). */
+/* Stacked, each card is as tall as its own content (collapsed = header only;
+   expanded = header + its tree, capped below), so adding or removing a slot
+   doesn't resize the others. Side by side, the cards share the row's width
+   and take the height of the tallest (above). */
 .slot-card {
   display: flex;
   flex-direction: column;
@@ -3072,22 +3096,32 @@ button.summary-list-entry:hover {
 
 /* ── A node cell's swatch ──
    It stands beside the cell's control at all times, with the control's
-   height, so the two read as one unit centred under the column's title. The
-   sizes are chosen by this project: 20 pixels square, 12 pixels from the
-   control. */
+   height, so the two read as one unit centred under the column's title. It is
+   a framed box like the control, holding a square in the curve's colour. The
+   colour is set inline as the background and clipped to the content box. The
+   first inset shadow paints the frame's fill around it, the second the
+   square's outline. The sizes are chosen by this project: a 28 pixel box
+   holding a 20 pixel square, 4 pixels from the control. */
 .node-swatch-trigger {
   display: inline-block;
   vertical-align: middle;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 3px;
   flex-shrink: 0;
-  margin-left: 0.75rem;
-  border-radius: 3px;
-  cursor: pointer;
+  margin-left: var(--sp-1);
+  background-clip: content-box;
   border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 3px var(--surface-overlay), inset 0 0 0 4px var(--border);
+  cursor: pointer;
 }
-/* The swatch of a curve that is not drawn: an empty square with an unchecked
-   control's frame, which opens nothing. */
+.node-swatch-trigger:hover:not(.node-swatch-trigger--idle) {
+  box-shadow: inset 0 0 0 3px var(--surface-overlay-hover), inset 0 0 0 4px var(--border);
+}
+/* The swatch of a curve that is not drawn: the frame around an empty square,
+   which opens nothing. */
 .node-swatch-trigger--idle {
   background: transparent;
   cursor: default;
@@ -3158,25 +3192,38 @@ button.summary-list-entry:hover {
   display: inline-flex;
 }
 
-/* Two swatches of the curve swatch's size joined inside one outline, so the
-   pair reads as one control. */
+/* Two swatches of the curve swatch's size, 4 pixels apart, in one framed box,
+   so the pair reads as one control. In the popover's rows the box is the
+   table cells' 28 pixels high. */
 .slot-palette-pair {
   display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
   flex-shrink: 0;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  background: var(--surface-overlay);
   border: 1px solid var(--border);
-  border-radius: 3px;
-  overflow: hidden;
+  border-radius: var(--radius-md);
 }
-.slot-palette-half {
+.slot-palette-swatch {
   width: 1.25rem;
   height: 1.25rem;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 3px;
 }
 
+/* In the card header the box is as tall as the header's other controls. */
 .slot-palette-trigger {
+  height: var(--lt-control-h, 32px);
+  padding: 0 5px;
   cursor: pointer;
+  transition: background-color 0.15s;
 }
 .slot-palette-trigger:hover {
-  box-shadow: 0 0 0 1px var(--foreground);
+  background: var(--surface-overlay-hover);
 }
 
 /* Viewport-positioned (top/left set inline from the swatch's bounding box):
@@ -3211,15 +3258,6 @@ button.summary-list-entry:hover {
 .slot-palette-label {
   flex: 1;
   white-space: nowrap;
-}
-.slot-palette-strip {
-  display: flex;
-  gap: 2px;
-}
-.slot-palette-strip-cell {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
 }
 
 /* =============================================

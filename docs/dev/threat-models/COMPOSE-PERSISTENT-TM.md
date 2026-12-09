@@ -122,7 +122,7 @@ id is the `refId` of an asset, a data store or an actor. An arrow's label
 begins with the `refId` of a flow. Who can reach a process without a drawn flow
 is read from §2.
 
-**System version:** 0.28.12
+**System version:** 0.28.13
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid

@@ -776,7 +776,7 @@ The script's last lines print the address to open:
   ✔  Open in app   : http://localhost:18080/w/<workspace key>
 ```
 
-Open it, and choose **Analyze** in the left sidebar. The Analyze view has the **Load Trees** panel at the top, the query pane below it, and the chart below that. The switch in the **Load Trees** title row puts the tree cards **Side by side**, sharing the width, or **Stacked**, one under the other at full width.
+Open it, and choose **Analyze** in the left sidebar. The Analyze view has the **Load Trees** panel at the top, the query pane below it, and the chart below that. The switch in the **Load Trees** title row puts the tree cards **Side by side**, sharing the width and the height of the tallest, or **Stacked**, one under the other at full width. The button beside the title refreshes every card: their tree lists, their trees and their curves, and the last query.
 
 The first card in **Load Trees** is the baseline card. It has two controls: the scenario first, then the tree, because a tree list is the list of one scenario. Choose `with-controls` and then **Regional Bank Risk Register**. The card opens when the tree has loaded. The scenario control appears only on the Irmin stack, because the in-memory stack has no scenarios.
 
@@ -832,7 +832,7 @@ Click a column's title to hide its curves, and click it again to show them. The 
 
 ### Pick a curve's colour and read its figures
 
-Move the pointer over the `Enterprise` cell under `A`. A swatch appears in the cell. Click it and pick a colour. The `Enterprise (A)` curve and its cell take that colour, and the other two `Enterprise` curves keep theirs. A picked colour belongs to that one curve, and removing column `A` forgets it.
+Check the `Enterprise` cell under `A`. The square beside its control fills with the curve's colour. Click the square and pick a colour. The `Enterprise (A)` curve and its cell take that colour, and the other two `Enterprise` curves keep theirs. A picked colour belongs to that one curve, and removing column `A` forgets it.
 
 The chart writes a curve's figures only while the pointer is over that curve, or over its cell: the percentile labels, the average annual loss and the chance of no loss. The pointer over a node's name emphasises every curve of that node. The **Labels** switch in the chart's control panel turns this text off and on.
 
