@@ -2437,6 +2437,15 @@ button.summary-list-entry:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
+/* While the box holds the grid, the grid's header and name cells carry the
+   space at the top and the left, so the box carries none there. */
+.tree-detail-view:has(> .tree-grid) {
+  padding-top: 0;
+  padding-left: 0;
+}
+.tree-detail-view:has(> .tree-grid) > .pinned-banner {
+  margin: var(--sp-4) 0 var(--sp-2) var(--sp-6);
+}
 
 .tree-detail-placeholder {
   color: var(--foreground-muted);
@@ -2447,10 +2456,10 @@ button.summary-list-entry:hover {
 /* A loaded tree card's grid: one table whose rows are the tree's mitigations
    and nodes and whose columns are selections. The header row and the name
    column stay in view while the card scrolls. Their background is the card's,
-   so the rows scrolling under them do not show through. A sticky offset is
-   measured inside the scrolling box's padding, so each offset below is minus
-   .tree-detail-view's padding on that side: the header and the name column
-   stop at the box's edge, and no row shows between them and it. */
+   so the rows scrolling under them do not show through. The header cells
+   carry the space above the grid, and the name cells and section rows carry
+   the space at its left, so the header and the name column start at the
+   box's edge and stay there while the rows scroll under them. */
 .tree-grid {
   border-collapse: separate;
   border-spacing: 0;
@@ -2467,17 +2476,22 @@ button.summary-list-entry:hover {
 }
 .tree-grid thead th {
   position: sticky;
-  top: calc(-1 * var(--sp-4));
+  top: 0;
   z-index: 2;
   background-color: var(--surface-raised);
+  padding-top: var(--sp-4);
   padding-bottom: var(--sp-1);
 }
 .tree-grid-name {
   position: sticky;
-  left: calc(-1 * var(--sp-6));
+  left: 0;
   z-index: 1;
   background-color: var(--surface-raised);
   padding-right: var(--sp-2);
+}
+/* Two classes, so the left space outranks the reset of .tree-grid td. */
+.tree-grid .tree-grid-name {
+  padding-left: var(--sp-6);
 }
 .tree-grid thead th.tree-grid-corner {
   z-index: 3;
@@ -2488,7 +2502,8 @@ button.summary-list-entry:hover {
 .tree-grid th.tree-grid-col,
 .tree-grid td.tree-grid-cell {
   text-align: center;
-  padding: 0 var(--sp-3);
+  padding-left: var(--sp-3);
+  padding-right: var(--sp-3);
 }
 .tree-grid td.tree-grid-cell {
   padding-top: var(--sp-0-5);
@@ -2698,7 +2713,8 @@ button.summary-list-entry:hover {
    hides the section's rows. */
 .tree-grid-section td {
   position: sticky;
-  left: calc(-1 * var(--sp-6));
+  left: 0;
+  padding-left: var(--sp-6);
 }
 .tree-section-title {
   display: flex;

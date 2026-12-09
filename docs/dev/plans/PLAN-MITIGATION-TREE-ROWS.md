@@ -3663,10 +3663,16 @@ millions, so `LECPoint`, whose loss is a `Long`, cannot hold it.
 a framed box 28 pixels square holding a 20 pixel square, 4 pixels from the
 control, and visible. `.curve-sample` is a framed box 28 pixels high.
 The grid's sticky header row, name column and section rows take offsets of
-minus `.tree-detail-view`'s padding on their side. A sticky offset is
-measured inside the scrolling box's padding, so with offsets of 0 the rows
-scrolled past showed in the padding strip above the header and left of the
-names.
+0. While `.tree-detail-view` holds the grid (`:has(> .tree-grid)`), it has
+no top or left padding. The header cells carry 16 pixels of top padding,
+and the name cells and section rows carry 24 pixels of left padding, which
+was the box's padding on those sides. A sticky offset is measured inside the
+scrolling box's padding. With that padding kept, offsets of 0 showed the
+scrolled rows in the strip above the header and left of the names. Offsets
+of minus the padding hid them, but the header then moved 16 pixels before it
+stuck. With the space moved into the cells, the header and the name column
+start at the box's edge and never move. The history banner takes that space
+as its own margin while the grid is shown.
 `.node-swatch-trigger--idle` and `.curve-sample--partial` are new. The
 scenario menu takes `position: fixed`. `--lt-control-h` moves to `:root`, and
 `.scenario-dropdown-trigger` reads it.
