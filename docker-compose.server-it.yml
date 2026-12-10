@@ -35,7 +35,8 @@ services:
       - persistence
 
   spicedb:
-    image: authzed/spicedb:latest
+    # Pinned by digest (ADR-020 §1); bump tag and digest together.
+    image: authzed/spicedb:v1.57.1@sha256:9ea6df2d3cca23ed63aa7205639cf6babaaf1dc9a264ffb1f50c6455658fd6ba
     # serve + memory datastore: full token enforcement (required for T-S6 invalid-token test).
     # --grpc-preshared-key matches SpiceDbCompose.TestToken; any request with a different
     # bearer token gets HTTP 401 → AuthServiceUnavailable in the Scala adapter.

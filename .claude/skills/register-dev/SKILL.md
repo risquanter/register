@@ -374,9 +374,9 @@ What each tier needs, and whether it can build it on demand:
 | Tier | Needs | On demand? |
 |---|---|---|
 | `commonJVM/test`, `app/test` | nothing | no Docker at all |
-| `server/test` | `postgres:17-alpine` | yes — public image, pulled |
+| `server/test` | `postgres:18.6-alpine3.24`, fixed by digest in `docker-compose.yml` | yes — public image, pulled |
 | `serverIt/test` | `local/irmin-prod:3.11-p2`, `authzed/spicedb:latest` | irmin is a **fixed** tag, unaffected by version bumps; build it once (see Image Builds). spicedb is pulled |
-| BATS A/B/C, manual stack | `local/register-server:${APP_VERSION}`, `local/frontend:${APP_VERSION}`, `local/bats-runner:1.11` | server and frontend build on first `up` after a bump; the runner is built once |
+| BATS A/B/C, manual stack | `local/register-server:${APP_VERSION}`, `local/frontend:${APP_VERSION}`, `local/bats-runner:1.14` | server and frontend build on first `up` after a bump; the runner is built once |
 
 So the unit and integration tiers never need a rebuild after a cleanup. Only the
 BATS suites and the manual Docker stack do, and only when the version has moved
@@ -637,7 +637,7 @@ requires neither, because it builds its own first stage inline (ADR-026 §4).
 ```bash
 # GraalVM builder base (~1-2 min; first-party libs resolve from Maven Central)
 docker build -f containers/builders/Dockerfile.graalvm-builder \
-  -t local/graalvm-builder:21 containers/builders/
+  -t local/graalvm-builder:25 containers/builders/
 
 # Irmin builder base (~15-40 min first run; rebuild only on Irmin/OCaml version change)
 docker build -f containers/builders/Dockerfile.irmin-builder \
@@ -670,7 +670,7 @@ rebuild is needed — images resolve the new version from Maven Central.
 
 ## BATS Smoke Tests
 
-Requires pre-built production images and the `local/bats-runner:1.11` image.
+Requires pre-built production images and the `local/bats-runner:1.14` image.
 
 **Before every suite A/C run, clear the leaked `register` compose stack first**
 — see "Leaked Docker state cleanup" above (Mechanism 2:
@@ -681,7 +681,7 @@ labels). It is a mandatory pre-step, not just crash recovery.
 ```bash
 # Build BATS runner (once)
 docker build -f containers/dev/Dockerfile.bats-runner \
-  -t local/bats-runner:1.11 containers/dev/
+  -t local/bats-runner:1.14 containers/dev/
 
 # Build both application images one at a time, then run the named suites, each
 # against a cleared `register` stack. Name only the suites that are due.

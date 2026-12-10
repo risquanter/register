@@ -360,7 +360,7 @@ docker inspect register-test --format='{{.State.ExitCode}}'
 Three automated [BATS](https://github.com/bats-core/bats-core) suites validate Docker
 images, compose topology, nginx routing, and end-to-end persistence **after**
 container images are built. Tests run inside a purpose-built runner image
-(`local/bats-runner:1.11`) that contains bash, bats-core 1.11, curl, jq, httpie,
+(`local/bats-runner:1.14`) that contains bash, bats-core 1.14, curl, jq, httpie,
 and the Docker CLI with its compose and buildx plugins. Each suite starts its own
 stack, and the application services are `pull_policy: build`, so compose builds
 their images on every run — the buildx plugin is what makes those builds use
@@ -404,7 +404,7 @@ docker build -f containers/prod/Dockerfile.irmin-prod \
 
 ```bash
 docker build -f containers/dev/Dockerfile.bats-runner \
-  -t local/bats-runner:1.11 containers/dev/
+  -t local/bats-runner:1.14 containers/dev/
 ```
 
 3. **Docker socket access**: The runner needs access to the host Docker socket
@@ -432,14 +432,14 @@ labels.
 ```bash
 # Suite C — quickest, no Irmin dependency (start here)
 docker compose -p register down -v --remove-orphans 2>/dev/null || true
-docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.11 tests/bats/suite-c-in-memory.bats
+docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.14 tests/bats/suite-c-in-memory.bats
 
 # Suite A — E2E with Irmin persistence (REGISTER_REPOSITORY_TYPE=irmin)
 docker compose -p register down -v --remove-orphans 2>/dev/null || true
-docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.11 tests/bats/suite-a-full-prod.bats
+docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.14 tests/bats/suite-a-full-prod.bats
 
 # Suite B — standalone Irmin image validation
-docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.11 tests/bats/suite-b-irmin-prod.bats
+docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.14 tests/bats/suite-b-irmin-prod.bats
 ```
 
 Why each flag — the runner drives the **host's** Docker daemon from inside a
@@ -477,7 +477,7 @@ When upgrading dependencies (alpine, bats-core, docker CLI, etc.):
 
 1. Update pinned versions in `containers/dev/Dockerfile.bats-runner`
 2. If bats-core version changes, update the SHA256 checksum in the Dockerfile
-3. Rebuild the runner image: `docker build -f containers/dev/Dockerfile.bats-runner -t local/bats-runner:1.11 containers/dev/`
+3. Rebuild the runner image: `docker build -f containers/dev/Dockerfile.bats-runner -t local/bats-runner:1.14 containers/dev/`
 4. Re-run all three suites to validate
 
 When adding new test cases, follow the naming convention `@test "X## — description"` where `X` is the suite letter and `##` is the zero-padded number.

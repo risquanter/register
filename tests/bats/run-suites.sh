@@ -85,5 +85,5 @@ for suite in "${suites[@]}"; do
     --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp \
     -v /var/run/docker.sock:/var/run/docker.sock \
     -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" \
-    local/bats-runner:1.11 "$suite"
+    local/bats-runner:1.14 "$suite"
 done

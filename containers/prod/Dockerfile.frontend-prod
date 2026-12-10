@@ -2,10 +2,10 @@
 # Frontend SPA — Production Image
 # ============================================================================
 # Multi-stage build:
-#   Stage 1 (builder): node:22-alpine + OpenJDK 21 + sbt
+#   Stage 1 (builder): node:26-alpine + OpenJDK + sbt
 #                      → sbt compiles Scala.js (app/fullLinkJS)
 #                      → vite bundles SPA assets → modules/app/dist/
-#   Stage 2 (runtime): nginx:1.27.5-alpine-slim, uid 101, port 8080
+#   Stage 2 (runtime): nginx:1.31.10-alpine-slim, uid 101, port 8080
 #                      nginx.conf baked in — no runtime ConfigMap dependency
 #
 # Implements ADR-INFRA-007: nginx SPA file server + Accept-header router.
@@ -29,13 +29,13 @@
 # ============================================================================
 # Stage 1: Build — Scala.js compilation (sbt) + asset bundling (Vite)
 # ============================================================================
-# Pinned by digest (ADR-020 §1): the tag fixes Node 22.23.3 on Alpine 3.24, and
+# Pinned by digest (ADR-020 §1): the tag fixes Node 26.13.1 on Alpine 3.24, and
 # the digest fixes the exact image bytes, so a moved tag cannot change the build.
 # Bump tag and digest together; `docker buildx imagetools inspect <tag>` prints
 # the digest.
-FROM node:22.23.3-alpine3.24@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS builder
+FROM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS builder
 
-# OpenJDK 21 is required by sbt / Scala.js compiler.
+# A JDK is required by sbt / Scala.js compiler.
 # Versions are exact (ADR-020 §1). They come from the Alpine 3.24 branch this
 # base image carries; `apk policy <package>` reports the current revision.
 RUN apk add --no-cache \
@@ -48,8 +48,8 @@ RUN apk add --no-cache \
 # SHA256 verified against the official release checksum published at:
 #   https://github.com/sbt/sbt/releases/download/v<VERSION>/sbt-<VERSION>.tgz.sha256
 # Update both SBT_VERSION and SBT_SHA256 together when bumping (ADR-020 §2).
-ARG SBT_VERSION=1.12.0-RC1
-ARG SBT_SHA256=16a47628ac572108374d2443e66482c245b80b3e825873fbe96de4f7bf2e6483
+ARG SBT_VERSION=1.13.1
+ARG SBT_SHA256=4a20e36c1642b6d5be34ef641d2ed6c8c0d464e6145283730d5566716e4083be
 RUN wget -q "https://github.com/sbt/sbt/releases/download/v${SBT_VERSION}/sbt-${SBT_VERSION}.tgz" \
         -O /tmp/sbt.tgz && \
     echo "${SBT_SHA256}  /tmp/sbt.tgz" | sha256sum -c - && \
@@ -115,9 +115,8 @@ RUN --mount=type=cache,id=register-coursier,target=/root/.cache/coursier \
 # ============================================================================
 # Stage 2: Runtime — nginx serving static assets
 # ============================================================================
-# 1.27.5 confirmed from `Server: nginx/1.27.5` response header.
 # Pinned by digest (ADR-020 §1); bump tag and digest together.
-FROM nginx:1.27.5-alpine-slim@sha256:b947b2630c97622793113555e13332eec85bdc7a0ac6ab697159af78942bb856
+FROM nginx:1.31.10-alpine-slim@sha256:c293b28729906d97fa5302fce3bd79bd27a3ea9a5d9604e21c6ff0ebf14549fc
 
 LABEL maintainer="risquanter"
 LABEL description="Risk Register SPA — nginx frontend (production)"

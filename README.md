@@ -110,7 +110,7 @@ images itself on first start.
 
 ```bash
 docker build -f containers/builders/Dockerfile.graalvm-builder \
-  -t local/graalvm-builder:21 containers/builders/
+  -t local/graalvm-builder:25 containers/builders/
 ```
 
 ### 4. Start the stack

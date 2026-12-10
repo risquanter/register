@@ -13,17 +13,17 @@
 #           Follows ADR-020 supply chain security policy.
 #
 # Build:  docker build -f containers/dev/Dockerfile.bats-runner \
-#           -t local/bats-runner:1.11 containers/dev/
+#           -t local/bats-runner:1.14 containers/dev/
 # Run:    docker run --rm \
 #           -v /var/run/docker.sock:/var/run/docker.sock \
 #           -v "$PWD/tests/bats:/tests" \
 #           --network host \
-#           local/bats-runner:1.11 /tests/suite-c-in-memory.bats
+#           local/bats-runner:1.14 /tests/suite-c-in-memory.bats
 # ============================================================================
 
-# alpine:3.24.2 — the one Alpine branch every image in this repository uses.
+# Alpine 3.24 — the one Alpine branch every image in this repository uses.
 # Pinned by digest (ADR-020 §1); bump tag and digest together.
-FROM alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 LABEL maintainer="risquanter"
 LABEL description="BATS test runner for container smoke/integration tests"
@@ -73,10 +73,12 @@ RUN apk add --no-cache \
 # --------------------------------------------------------------------------
 # bats-core — pinned version with SHA256 verification (ADR-020 §2).
 # Source: https://github.com/bats-core/bats-core/releases
-# Update BATS_VERSION and BATS_SHA256 together when bumping.
+# bats-core publishes no checksum file, so BATS_SHA256 is the SHA-256 of the
+# release archive itself. Update BATS_VERSION and BATS_SHA256 together when
+# bumping.
 # --------------------------------------------------------------------------
-ARG BATS_VERSION=1.11.1
-ARG BATS_SHA256=5c57ed9616b78f7fd8c553b9bae3c7c9870119edd727ec17dbd1185c599f79d9
+ARG BATS_VERSION=1.14.0
+ARG BATS_SHA256=bb537b70b15b732f6d8827dd6578e3d8ce166636ce1f18ea9a074184fcce9177
 RUN wget -q "https://github.com/bats-core/bats-core/archive/refs/tags/v${BATS_VERSION}.tar.gz" \
         -O /tmp/bats.tar.gz && \
     echo "${BATS_SHA256}  /tmp/bats.tar.gz" | sha256sum -c - && \

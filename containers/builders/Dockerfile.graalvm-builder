@@ -10,13 +10,14 @@
 # layers — nothing is copied from the build context.
 #
 # Build:  docker build -f containers/builders/Dockerfile.graalvm-builder \
-#           -t local/graalvm-builder:21 containers/builders/
+#           -t local/graalvm-builder:25 containers/builders/
 #         (run from the register project root)
 # ============================================================================
 
-# 21.0.2-muslib names the exact GraalVM version behind the 21-muslib tag, and
-# the digest fixes the image bytes (ADR-020 §1). Bump tag and digest together.
-FROM ghcr.io/graalvm/native-image-community:21.0.2-muslib@sha256:9c27f6de343cc74e0e20db1a682405424ef18c3431c08bdf7ccf6dc64ce5be60
+# 25i6-25.0.5.1-muslib-ol9-20261124 names the exact GraalVM build behind the
+# 25-muslib tag, and the digest fixes the image bytes (ADR-020 §1). Bump tag and
+# digest together.
+FROM ghcr.io/graalvm/native-image-community:25i6-25.0.5.1-muslib-ol9-20261124@sha256:94e570aa559a607cddf700a8d4708d4f0dad6e70833e838daf767e8287adb4da
 
 LABEL maintainer="risquanter"
 LABEL description="GraalVM native-image builder with sbt"
@@ -38,8 +39,8 @@ RUN microdnf install -y \
 # SHA256 verified against the official release checksum published at:
 #   https://github.com/sbt/sbt/releases/download/v<VERSION>/sbt-<VERSION>.tgz.sha256
 # Update both SBT_VERSION and SBT_SHA256 together when bumping (ADR-020 §2).
-ARG SBT_VERSION=1.12.0-RC1
-ARG SBT_SHA256=16a47628ac572108374d2443e66482c245b80b3e825873fbe96de4f7bf2e6483
+ARG SBT_VERSION=1.13.1
+ARG SBT_SHA256=4a20e36c1642b6d5be34ef641d2ed6c8c0d464e6145283730d5566716e4083be
 RUN wget -q "https://github.com/sbt/sbt/releases/download/v${SBT_VERSION}/sbt-${SBT_VERSION}.tgz" -O sbt.tgz && \
     echo "${SBT_SHA256}  sbt.tgz" | sha256sum -c - && \
     tar -xzf sbt.tgz -C /opt && \

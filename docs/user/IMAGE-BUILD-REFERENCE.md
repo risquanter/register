@@ -14,7 +14,7 @@ changes.
 # Rebuild when: GraalVM version changes or sbt version changes.
 # First-party libraries resolve from Maven Central — no sibling checkouts.
 docker build -f containers/builders/Dockerfile.graalvm-builder \
-  -t local/graalvm-builder:21 containers/builders/
+  -t local/graalvm-builder:25 containers/builders/
 
 # Irmin builder base — OCaml toolchain + opam packages (~15-40 min, once)
 # Rebuild when: Irmin version changes or OCaml version changes.
@@ -44,7 +44,7 @@ docker build -f containers/prod/Dockerfile.irmin-prod \
   containers/prod/
 
 # Register server — GraalVM native binary on distroless (~5-10 min)
-# Requires: local/graalvm-builder:21
+# Requires: local/graalvm-builder:25
 docker build -f containers/prod/Dockerfile.register-prod \
   -t local/register-server:${APP_VERSION} .
 
@@ -60,7 +60,7 @@ docker images | grep -E 'irmin|register|graalvm|frontend'
 
 | Image | Rebuild when |
 |-------|-------------|
-| `local/graalvm-builder:21` | GraalVM or sbt version bump |
+| `local/graalvm-builder:25` | GraalVM or sbt version bump |
 | `local/irmin-builder:3.11-p2` | OCaml or Irmin version change |
 | `local/register-server:*` | Server or common source changes — `docker compose up` handles this automatically |
 | `local/frontend:*` | Frontend or common source changes — `docker compose up` handles this automatically |
@@ -87,7 +87,7 @@ APP_VERSION=$(sed -n 's/ThisBuild \/ version[[:space:]]*:= "\(.*\)"/\1/p' build.
 echo "APP_VERSION=${APP_VERSION}" > .env
 
 # 2. Build builder base (use CI cache)
-docker build -f containers/builders/Dockerfile.graalvm-builder -t local/graalvm-builder:21 containers/builders/
+docker build -f containers/builders/Dockerfile.graalvm-builder -t local/graalvm-builder:25 containers/builders/
 
 # 3. Build application images (compose builds them with the version from .env)
 docker compose build

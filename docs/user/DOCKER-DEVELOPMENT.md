@@ -12,7 +12,7 @@
 
 All images are built locally from source. There are two distinct tiers:
 
-**Builder bases** — `local/graalvm-builder:21` and `local/irmin-builder:3.11-p2` — install
+**Builder bases** — `local/graalvm-builder:25` and `local/irmin-builder:3.11-p2` — install
 heavyweight toolchains (GraalVM/sbt, OCaml/opam) once and are reused across all application
 builds. You build these manually; they rarely change. See
 [ADR-026](../dev/ADR-026-container-image-strategy.md) for the image strategy and
@@ -49,7 +49,7 @@ triggers.
 # GraalVM builder base — GraalVM native-image + sbt (~1-2 min, once)
 # First-party libraries resolve from Maven Central — no sibling checkouts needed.
 docker build -f containers/builders/Dockerfile.graalvm-builder \
-  -t local/graalvm-builder:21 containers/builders/
+  -t local/graalvm-builder:25 containers/builders/
 ```
 
 For Irmin persistence, the Irmin builder base is also required. See
