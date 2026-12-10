@@ -49,8 +49,8 @@ Never write the protocol machinery yourself — `.claude/protocol/` other than `
 
 - Reading a file — `Read`.
 - Searching — Bash `grep` and `find`, which are never gated.
-- Editing anything under `modules/` or `build.sbt` — `Edit` or `Write` only. A Bash write there reaches the filesystem without passing the inventory check, which is why it is refused.
-- Running inline code over files outside the gated region — `python3 -c`, which passes. A heredoc into an interpreter is refused whether or not it writes, so for anything longer `Write` the script into the scratchpad and run it by path.
+- Changing any file, anywhere in the repository, gated or not — `Edit` or `Write`. A uniform replacement across a file is `Edit` with `replace_all: true`, one call per file. Bash never writes a file: no `sed -i`, no redirection, no heredoc, no `python3 -c` that writes. Under `modules/` and `build.sbt` this is also enforced, because a Bash write there reaches the filesystem without passing the inventory check.
+- Running inline code that only reads files — `python3 -c`, which passes.
 
 ## The Plan Quality Gate — what G3 actually requires
 

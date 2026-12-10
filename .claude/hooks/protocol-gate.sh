@@ -178,7 +178,10 @@ if [ "$TOOL" = "Bash" ]; then
   CMD="$(jq -r '.tool_input.command // empty' <<<"$INPUT")"
 
   # --- (a) the protocol machinery is user-owned -----------------------------
-  case "$CMD" in
+  # The global ~/.claude/settings.json is the user's own file, not the protocol's.
+  CMD_LOCAL="${CMD//"$HOME/.claude/settings.json"/}"
+  CMD_LOCAL="${CMD_LOCAL//"~/.claude/settings.json"/}"
+  case "$CMD_LOCAL" in
     *".claude/protocol"*|*".claude/bin"*|*".claude/hooks"*|*".claude/settings.json"*)
       deny "Blocked: the working-protocol machinery is user-owned — the approval token (.claude/protocol/), this hook (.claude/hooks/), the approval script (.claude/bin/), and the hook wiring (.claude/settings.json). Only the user creates, refreshes, runs, or removes any of it (working-protocol G7).
 
