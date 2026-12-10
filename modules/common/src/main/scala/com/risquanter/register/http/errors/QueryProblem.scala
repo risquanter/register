@@ -210,6 +210,10 @@ object SyntaxProblem:
 enum LexProblem:
   case UnterminatedLiteral, NewlineInLiteral, RefusedLiteralCharacter
 
+  /** A word or a quoted literal holds more than `limit` characters, the
+    * engine's constant. */
+  case TokenTooLong(limit: NonNegativeInt)
+
 object LexProblem:
   given codec: JsonCodec[LexProblem] = DeriveJsonCodec.gen[LexProblem]
 
@@ -225,6 +229,9 @@ enum NestingProblem:
   case ParenthesesTooDeep(limit: NonNegativeInt)
   case TooManyOperators(limit: NonNegativeInt)
 
+  /** The text holds more than `limit` commas, the engine's constant. */
+  case TooManyCommas(limit: NonNegativeInt)
+
 object NestingProblem:
   given codec: JsonCodec[NestingProblem] = DeriveJsonCodec.gen[NestingProblem]
 
@@ -232,8 +239,8 @@ object NestingProblem:
     given Configuration = Configuration.default.withDiscriminator(QueryPosition.TagField)
     Schema.derived[NestingProblem]
 
-/** Why the query's text was refused: the parser's refusals, and the range
-  * formula's two variable rules. A targeting predicate's text is refused by
+/** Why the query's text was refused: the parser's refusals, and the engine's
+  * checks of the query's variables. A targeting predicate's text is refused by
   * the same formula parser, so its refusal is one of these too. */
 @jsonDiscriminator(QueryPosition.TagField)
 enum ParseProblem:
@@ -253,20 +260,30 @@ enum ParseProblem:
   case AnswerVariableExpected(found: QueryFound)
   case SymbolExpected(expected: QueryGrammarSymbol, before: ParseContext, found: QueryFound)
   /** The text continues after the formula's end. Carries the first remaining
-    * token, at most `TrailingTokensKept` more, and the count of the rest, so
-    * the refusal's size does not grow with the text (ADR-035). */
+    * token, at most seven more, and the count of the rest, as the engine cuts
+    * them, so the refusal's size does not grow with the text (ADR-035). */
   case TrailingTokens(first: QueryToken, rest: List[QueryToken], omitted: NonNegativeInt)
   case Formula(failure: SyntaxProblem)
   case Lexical(failure: LexProblem)
   case Nesting(failure: NestingProblem)
-  case QuantifiedVariableNotInRange(variable: QueryVariableName, rangeVariables: Set[QueryVariableName])
-  case RangeVariablesNotAnswered(rangeVariables: Set[QueryVariableName], answerVariables: List[QueryVariableName])
+
+  /** `rangeVariables` holds at most eight of the range's free variables, in
+    * name order, and `omitted` counts the rest. */
+  case QuantifiedVariableNotInRange(variable: QueryVariableName, rangeVariables: List[QueryVariableName], omitted: NonNegativeInt)
+
+  /** `rangeVariables` holds at most eight of the range's free variables other
+    * than the quantified one, in name order, and `omitted` counts the rest. */
+  case RangeVariablesNotAnswered(rangeVariables: List[QueryVariableName], omitted: NonNegativeInt, answerVariables: List[QueryVariableName])
+
+  /** The scope has a free variable that is neither the quantified variable nor
+    * an answer variable. `scopeVariables` holds at most eight of them, in name
+    * order, and `omitted` counts the rest. */
+  case ScopeVariablesNotAnswered(scopeVariables: List[QueryVariableName], omitted: NonNegativeInt, answerVariables: List[QueryVariableName])
+
+  /** The query names more than `limit` answer variables, the engine's constant. */
+  case TooManyAnswerVariables(limit: NonNegativeInt)
 
 object ParseProblem:
-  /** Tokens a trailing-tokens refusal keeps after the first. Chosen by this
-    * project, equal to the engine's own cut of a refused quantifier prefix. */
-  private val TrailingTokensKept: Int = 7
-
   given codec: JsonCodec[ParseProblem] = DeriveJsonCodec.gen[ParseProblem]
 
   given schema: Schema[ParseProblem] =
@@ -296,26 +313,36 @@ object ParseProblem:
     case ParseRefusal.AnswerVariableExpected(found)    => QueryFound.fromEngine(found).map(AnswerVariableExpected(_))
     case ParseRefusal.SymbolExpected(expected, before, found) =>
       QueryFound.fromEngine(found).map(SymbolExpected(QueryGrammarSymbol.fromEngine(expected), parseContext(before), _))
-    case ParseRefusal.TrailingTokens(first, rest)      => trailing(first, rest)
+    case ParseRefusal.TrailingTokens(first, rest, omitted) => trailing(first, rest, omitted)
     case ParseRefusal.Formula(failure)                 => syntax(failure).map(Formula(_))
-    case ParseRefusal.Lexical(failure)                 => Right(Lexical(lex(failure)))
+    case ParseRefusal.Lexical(failure)                 => lex(failure).map(Lexical(_))
     case ParseRefusal.Nesting(failure)                 => nesting(failure).map(Nesting(_))
 
-  /** A range formula's broken variable rule as this service's value, or the
+  /** A broken rule on the query's variables as this service's value, or the
     * reason the problem is a defect. This service evaluates every query with
     * an empty answer tuple, and refuses every answer variable before the
     * engine sees it, so the two answer-tuple problems are defects. */
   def fromValidation(problem: QueryError.ValidationProblem): Either[String, ParseProblem] = problem match
-    case QueryError.ValidationProblem.QuantifiedVariableNotInRange(variable, rangeVariables) =>
+    case QueryError.ValidationProblem.QuantifiedVariableNotInRange(variable, rangeVariables, omitted) =>
       for
         variable       <- QueryVariableName.fromEngine(variable)
-        rangeVariables <- traverse(rangeVariables.toList)(QueryVariableName.fromEngine)
-      yield QuantifiedVariableNotInRange(variable, rangeVariables.toSet)
-    case QueryError.ValidationProblem.RangeVariablesNotAnswered(rangeVariables, answerVariables) =>
+        rangeVariables <- traverse(rangeVariables)(QueryVariableName.fromEngine)
+        omitted        <- count(omitted, "QuantifiedVariableNotInRange")
+      yield QuantifiedVariableNotInRange(variable, rangeVariables, omitted)
+    case QueryError.ValidationProblem.RangeVariablesNotAnswered(rangeVariables, omitted, answerVariables) =>
       for
-        rangeVariables  <- traverse(rangeVariables.toList)(QueryVariableName.fromEngine)
+        rangeVariables  <- traverse(rangeVariables)(QueryVariableName.fromEngine)
+        omitted         <- count(omitted, "RangeVariablesNotAnswered")
         answerVariables <- traverse(answerVariables)(QueryVariableName.fromEngine)
-      yield RangeVariablesNotAnswered(rangeVariables.toSet, answerVariables)
+      yield RangeVariablesNotAnswered(rangeVariables, omitted, answerVariables)
+    case QueryError.ValidationProblem.ScopeVariablesNotAnswered(scopeVariables, omitted, answerVariables) =>
+      for
+        scopeVariables  <- traverse(scopeVariables)(QueryVariableName.fromEngine)
+        omitted         <- count(omitted, "ScopeVariablesNotAnswered")
+        answerVariables <- traverse(answerVariables)(QueryVariableName.fromEngine)
+      yield ScopeVariablesNotAnswered(scopeVariables, omitted, answerVariables)
+    case QueryError.ValidationProblem.TooManyAnswerVariables(limit) =>
+      count(limit, "TooManyAnswerVariables").map(TooManyAnswerVariables(_))
     case QueryError.ValidationProblem.MissingAnswerValue(variable) =>
       Left(s"an answer tuple was checked for a query with answer variables: ${variable.value}")
     case QueryError.ValidationProblem.AnswerSortMismatch(variable, _, _) =>
@@ -329,13 +356,16 @@ object ParseProblem:
         position <- QueryPosition.fromSource(position)
         failure  <- syntax(failure)
       yield Positioned(position, Formula(failure))
-    case FormulaParseError.Trailing(first, rest, position) =>
+    case FormulaParseError.Trailing(first, rest, omitted, position) =>
       for
         position <- QueryPosition.fromSource(position)
-        problem  <- trailing(first, rest)
+        problem  <- trailing(first, rest, omitted)
       yield Positioned(position, problem)
     case FormulaParseError.Lex(failure, position) =>
-      QueryPosition.fromSource(position).map(Positioned(_, Lexical(lex(failure))))
+      for
+        position <- QueryPosition.fromSource(position)
+        failure  <- lex(failure)
+      yield Positioned(position, Lexical(failure))
     case FormulaParseError.Nesting(failure, position) =>
       for
         position <- QueryPosition.fromSource(position)
@@ -381,11 +411,17 @@ object ParseProblem:
       s"The text nests its parentheses deeper than $limit levels"
     case Nesting(NestingProblem.TooManyOperators(limit)) =>
       s"The text holds more than $limit operators and quantified variables"
-    case QuantifiedVariableNotInRange(variable, _) =>
+    case Nesting(NestingProblem.TooManyCommas(limit)) =>
+      s"The text holds more than $limit commas"
+    case QuantifiedVariableNotInRange(variable, _, _) =>
       s"The quantified variable '${QueryVariableName.text(variable)}' must occur free in the range formula"
-    case RangeVariablesNotAnswered(rangeVariables, answerVariables) =>
-      val unanswered = (rangeVariables -- answerVariables.toSet).toList.map(QueryVariableName.text).sorted
-      s"The range formula's variables ${unanswered.map(v => s"'$v'").mkString(", ")} must also be answer variables"
+    case RangeVariablesNotAnswered(rangeVariables, omitted, answerVariables) =>
+      val unanswered = rangeVariables.filterNot(answerVariables.contains)
+      s"The range formula's variables ${variablesWords(unanswered)}${omittedClause(omitted)} must also be answer variables"
+    case ScopeVariablesNotAnswered(scopeVariables, omitted, _) =>
+      s"The scope formula uses ${variablesWords(scopeVariables)}${omittedClause(omitted)}, and a scope may use only the quantified variable and the answer variables"
+    case TooManyAnswerVariables(limit) =>
+      s"A query names at most $limit answer variables"
 
   private def syntaxSentence(failure: SyntaxProblem): String = failure match
     case SyntaxProblem.FormulaExpected() =>
@@ -406,8 +442,19 @@ object ParseProblem:
     case LexProblem.NewlineInLiteral        => "A quoted literal holds a line break before its closing '\"'"
     case LexProblem.RefusedLiteralCharacter =>
       "A quoted literal holds a character other than letters, digits, spaces and / _ . + -"
+    case LexProblem.TokenTooLong(limit) =>
+      s"A word or a quoted literal is longer than $limit characters"
 
-  /** The clause naming how many trailing tokens a refusal left out.
+  /** The variables as a sentence lists them, in the refusal's order.
+    *
+    * {{{
+    * variablesWords(List(Word(QueryWord("y")), Word(QueryWord("z"))))  // 'y', 'z'
+    * }}}
+    */
+  private def variablesWords(variables: List[QueryVariableName]): String =
+    variables.map(v => s"'${QueryVariableName.text(v)}'").mkString(", ")
+
+  /** The clause naming how many tokens or names a refusal left out.
     *
     * {{{
     * omittedClause(0)    // ""
@@ -445,10 +492,11 @@ object ParseProblem:
     case vql.error.ParseContext.Denominator          => ParseContext.Denominator
     case vql.error.ParseContext.ToleranceOrEnd       => ParseContext.ToleranceOrEnd
 
-  private def lex(failure: LexFailure): LexProblem = failure match
-    case LexFailure.UnterminatedLiteral     => LexProblem.UnterminatedLiteral
-    case LexFailure.NewlineInLiteral        => LexProblem.NewlineInLiteral
-    case LexFailure.RefusedLiteralCharacter => LexProblem.RefusedLiteralCharacter
+  private def lex(failure: LexFailure): Either[String, LexProblem] = failure match
+    case LexFailure.UnterminatedLiteral     => Right(LexProblem.UnterminatedLiteral)
+    case LexFailure.NewlineInLiteral        => Right(LexProblem.NewlineInLiteral)
+    case LexFailure.RefusedLiteralCharacter => Right(LexProblem.RefusedLiteralCharacter)
+    case LexFailure.TokenTooLong(limit)     => count(limit, "TokenTooLong").map(LexProblem.TokenTooLong(_))
 
   private def syntax(failure: SyntaxFailure): Either[String, SyntaxProblem] = failure match
     case SyntaxFailure.FormulaExpected                 => Right(SyntaxProblem.FormulaExpected())
@@ -465,14 +513,15 @@ object ParseProblem:
   private def nesting(failure: NestingFailure): Either[String, NestingProblem] = failure match
     case NestingFailure.ParenthesesTooDeep(limit) => count(limit, "ParenthesesTooDeep").map(NestingProblem.ParenthesesTooDeep(_))
     case NestingFailure.TooManyOperators(limit)   => count(limit, "TooManyOperators").map(NestingProblem.TooManyOperators(_))
+    case NestingFailure.TooManyCommas(limit)      => count(limit, "TooManyCommas").map(NestingProblem.TooManyCommas(_))
 
-  /** The trailing tokens refined, the list cut to `TrailingTokensKept`. */
-  private def trailing(first: TokenKind, rest: List[TokenKind]): Either[String, ParseProblem] =
-    val (kept, left) = rest.splitAt(TrailingTokensKept)
+  /** The trailing tokens refined, in the engine's order and cut. */
+  private def trailing(first: TokenKind, rest: List[TokenKind], omitted: Int): Either[String, ParseProblem] =
     for
-      first <- QueryToken.fromEngine(first)
-      kept  <- tokens(kept)
-    yield TrailingTokens(first, kept, NonNegativeInt.count(left.size))
+      first   <- QueryToken.fromEngine(first)
+      rest    <- tokens(rest)
+      omitted <- count(omitted, "TrailingTokens")
+    yield TrailingTokens(first, rest, omitted)
 
   private def tokens(kinds: List[TokenKind]): Either[String, List[QueryToken]] =
     traverse(kinds)(QueryToken.fromEngine)

@@ -59,3 +59,5 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - docs/dev/decision-records/ADR-020-supply-chain-security.md
 - docs/dev/decision-records/ADR-026-container-image-strategy.md
 - docs/dev/decision-records/ADR-027-frontend-nginx-serving.md
+- modules/common/src/test/scala/com/risquanter/register/domain/data/TargetingPredicateSpec.scala
+- modules/server/src/test/scala/com/risquanter/register/domain/errors/FailureSpec.scala

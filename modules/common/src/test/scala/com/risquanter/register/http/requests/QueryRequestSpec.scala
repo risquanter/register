@@ -5,10 +5,10 @@ import zio.json.DecoderOps
 import zio.prelude.NonEmptyList
 import zio.test.*
 
-import com.risquanter.register.domain.data.iron.{QueryText, QueryVariable}
+import com.risquanter.register.domain.data.iron.{QueryText, QueryVariable, QueryWord}
 import com.risquanter.register.common.FolSymbols.QueryGrammarSymbol
 import com.risquanter.register.http.errors.{
-  LexProblem, NestingProblem, ParseProblem, Positioned, QueryFound, QueryPosition, QueryProblem, QueryToken
+  LexProblem, NestingProblem, ParseProblem, Positioned, QueryFound, QueryPosition, QueryProblem, QueryToken, QueryVariableName
 }
 
 /** The query request's decoder, which bounds the text's length, and
@@ -47,6 +47,18 @@ object QueryRequestSpec extends ZIOSpecDefault:
         val y      = QueryVariable.fromString("y").toOption.get
         assertTrue(result == Left(QueryProblem.AnswerVariablesNotSupported(
           NonEmptyList(Positioned(QueryPosition.Unknown(), y)))))
+      },
+      test("a query naming five answer variables is refused with the engine's limit of four") {
+        val result = QueryRequest.resolve(request("Q[>=]^{1/2} x (leaf(x), leaf(x)) (a, b, c, d, e)"))
+        assertTrue(result match
+          case Left(QueryProblem.Unparseable(Positioned(_, ParseProblem.TooManyAnswerVariables(limit)))) => limit == 4
+          case _ => false)
+      },
+      test("a scope using a variable neither quantified nor answered is Unparseable, naming that variable") {
+        val result = QueryRequest.resolve(request("""Q[>=]^{1/2} x (leaf(x), gt_loss(p95(y, "inherent"), 5))"""))
+        val y      = QueryVariableName.Word(QueryWord.fromString("y").toOption.get)
+        assertTrue(result == Left(QueryProblem.Unparseable(
+          Positioned(QueryPosition.Unknown(), ParseProblem.ScopeVariablesNotAnswered(List(y), 0, Nil)))))
       },
       test("text the parser refuses is Unparseable, carrying the token the parser found") {
         val result = QueryRequest.resolve(request("Q[>=]^{1/2 x (leaf(x), leaf(x))"))

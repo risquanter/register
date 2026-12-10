@@ -189,6 +189,16 @@ object MitigationScopeResolverSpec extends ZIOSpecDefault with TestHelpers:
         )
       },
 
+      test("a node id written as a number is a literal of the kind its sort does not take") {
+        val mNumId = mit("m-numid", "eq(x, node_id(42))", resultSpec)
+        for
+          r   <- newResolver
+          out <- r.resolve(ctx(rev1), mkTree(mNumId))
+        yield assertTrue(
+          out.outcomes(mNumId.id) == ScopeOutcome.Failed(NonEmptyChunk(BindProblem.LiteralKindMismatch(literal("42"), QuerySort.NodeIdLiteral)))
+        )
+      },
+
       test("a target whose variable is a mitigation fails with a sort mismatch") {
         // The literal names the tree's own mitigation, so the bind succeeds and
         // the sort of `x` is what refuses the target.

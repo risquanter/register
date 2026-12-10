@@ -2,7 +2,7 @@ package com.risquanter.register.services
 
 import zio.*
 
-import com.risquanter.register.domain.data.iron.{TreeId, WorkspaceId, SeedEntityId, BranchRef, CommitHash}
+import com.risquanter.register.domain.data.iron.{TreeId, WorkspaceId, SeedEntityId, BranchRef, CommitHash, QueryText}
 import com.risquanter.register.domain.errors.{ErrorLocation, Failure, FieldProblem, TrustZone, ValidationError}
 import com.risquanter.register.http.errors.QueryProblem
 import com.risquanter.register.http.responses.QueryResponse
@@ -17,8 +17,8 @@ import vql.logic.ParsedQuery
   * `QueryRequest.resolve()`) and evaluates it against a risk tree's
   * structural and simulation data using the `vql.typed` many-sorted pipeline.
   *
-  * No parsing or raw-string validation happens here — ADR-001 §2:
-  * no validation happens in service methods.
+  * No parsing or raw-string validation happens here: a service method
+  * receives values already validated (ADR-001).
   */
 trait QueryService:
 
@@ -27,12 +27,13 @@ trait QueryService:
     * Steps:
     * 1. Load tree + ensure all leaf simulations are cached
     * 2. Build `RiskTreeKnowledgeBase` → `TypeCatalog` + `RuntimeModel`
-    * 3. Call `VagueSemantics.evaluateTyped(parsed, catalog, model)`
+    * 3. Evaluate with `VagueSemantics.evaluateTyped` over every element
     * 4. Order the matched nodes by their figure
     * 5. Map `EvaluationOutput[Value]` → `QueryResponse`
     *
     * @param wsId   Workspace that owns the target risk tree
     * @param treeId  Target risk tree identifier
+    * @param text    The query's text as the request sent it, which the answer echoes
     * @param parsed  Pre-parsed query (from `QueryRequest.resolve()`)
     * @param branch Target branch. The controller must have already verified
     *   `branch` belongs to `wsId` — see `ActiveBranch.resolve`; this method
@@ -43,8 +44,8 @@ trait QueryService:
     *   largest figure first
     */
   def evaluate(
-    wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, seedEntityId: SeedEntityId.SeedEntityId,
-    branch: BranchRef, at: Option[CommitHash]
+    wsId: WorkspaceId, treeId: TreeId, text: QueryText.QueryText, parsed: ParsedQuery,
+    seedEntityId: SeedEntityId.SeedEntityId, branch: BranchRef, at: Option[CommitHash]
   )(using Checked[Authority]): IO[Failure, QueryResponse]
 
 object QueryService:
@@ -70,7 +71,7 @@ object QueryService:
         ZIO.die(new IllegalStateException(s"The query engine reported a fault in this service's knowledge base: $reason"))
 
   def evaluate(
-    wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, seedEntityId: SeedEntityId.SeedEntityId,
-    branch: BranchRef, at: Option[CommitHash]
+    wsId: WorkspaceId, treeId: TreeId, text: QueryText.QueryText, parsed: ParsedQuery,
+    seedEntityId: SeedEntityId.SeedEntityId, branch: BranchRef, at: Option[CommitHash]
   )(using Checked[Authority]): ZIO[QueryService, Failure, QueryResponse] =
-    ZIO.serviceWithZIO[QueryService](_.evaluate(wsId, treeId, parsed, seedEntityId, branch, at))
+    ZIO.serviceWithZIO[QueryService](_.evaluate(wsId, treeId, text, parsed, seedEntityId, branch, at))

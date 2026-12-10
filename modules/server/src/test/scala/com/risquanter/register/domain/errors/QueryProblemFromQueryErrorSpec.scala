@@ -37,7 +37,7 @@ object QueryProblemFromQueryErrorSpec extends ZIOSpecDefault:
 
   /** A bind-phase literal the given sort cannot read. */
   private def unreadable(name: String, sort: QuerySort): TypeCheckError =
-    TypeCheckError.UnparseableConstant(LiteralText(name), TypeId(sort.symbol), LiteralText(name))
+    TypeCheckError.UnparseableConstant(TypeId(sort.symbol), LiteralText(name))
 
   private def unpositioned[P](problem: P): Positioned[P] = Positioned(QueryPosition.Unknown(), problem)
 
@@ -65,11 +65,11 @@ object QueryProblemFromQueryErrorSpec extends ZIOSpecDefault:
     },
     test("a range formula's broken variable rule is the caller's text refused") {
       val err = QE.ValidationError(
-        QE.ValidationProblem.QuantifiedVariableNotInRange(VariableText.of("x"), Set(VariableText.of("y"))),
+        QE.ValidationProblem.QuantifiedVariableNotInRange(VariableText.of("x"), List(VariableText.of("y")), 0),
         SourcePosition.Unknown
       )
       assertTrue(QueryProblem.fromQueryError(err) == Right(QueryProblem.Unparseable(unpositioned(
-        ParseProblem.QuantifiedVariableNotInRange(QueryVariableName.Word(word("x")), Set(QueryVariableName.Word(word("y"))))
+        ParseProblem.QuantifiedVariableNotInRange(QueryVariableName.Word(word("x")), List(QueryVariableName.Word(word("y"))), 0)
       ))))
     },
     test("an unparseable query reaches the wire as PARSE_ERROR") {
@@ -153,7 +153,7 @@ object QueryProblemFromQueryErrorSpec extends ZIOSpecDefault:
       assertTrue(QueryProblem.fromQueryError(err) == Left("EvaluationError: PredicateRefused"))
     },
     test("an unbound variable names the variable and none of the bound names") {
-      val err = QE.UnboundVariableError(VariableText.of("x"), Set("<caller text>"))
+      val err = QE.UnboundVariableError(VariableText.of("x"), Set(VariableText.of("y")))
       assertTrue(QueryProblem.fromQueryError(err) == Left("UnboundVariableError: x"))
     }
   )
@@ -186,7 +186,7 @@ object QueryProblemFromQueryErrorSpec extends ZIOSpecDefault:
       diesWithIllegalState(QE.EvaluationError(QE.EvaluationFailure.PredicateRefused(SymbolName("leaf"), "Division by zero")))
     },
     test("an unbound variable is a defect") {
-      diesWithIllegalState(QE.UnboundVariableError(VariableText.of("x"), Set("y", "z")))
+      diesWithIllegalState(QE.UnboundVariableError(VariableText.of("x"), Set(VariableText.of("y"), VariableText.of("z"))))
     }
   )
 

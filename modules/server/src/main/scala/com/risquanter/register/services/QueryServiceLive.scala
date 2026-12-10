@@ -5,7 +5,7 @@ import zio.telemetry.opentelemetry.tracing.Tracing
 import io.opentelemetry.api.trace.SpanKind
 
 import com.risquanter.register.domain.data.{MitigationSelection, RiskTree}
-import com.risquanter.register.domain.data.iron.{TreeId, WorkspaceId, SeedEntityId, BranchRef, CommitHash, Revision}
+import com.risquanter.register.domain.data.iron.{TreeId, WorkspaceId, SeedEntityId, BranchRef, CommitHash, QueryText, Revision}
 import com.risquanter.register.domain.errors.Failure
 import com.risquanter.register.foladapter.{RiskTreeKnowledgeBase, QueryResponseBuilder}
 import com.risquanter.register.common.ValuationBasis
@@ -16,7 +16,7 @@ import com.risquanter.register.services.cache.{CachedResultResolver, MitigationS
 
 import vql.logic.ParsedQuery
 import vql.semantics.VagueSemantics
-import vql.sampling.{SamplingParams, HDRConfig}
+import vql.sampling.{EvaluationMode, HDRConfig}
 import vql.typed.{FolModel, QueryBinder, BoundQuery, BoundFormula, BoundTerm, BoundVar}
 import com.risquanter.register.auth.{Authority, Checked}
 
@@ -59,8 +59,8 @@ class QueryServiceLive private (
     ).unit
 
   override def evaluate(
-    wsId: WorkspaceId, treeId: TreeId, parsed: ParsedQuery, seedEntityId: SeedEntityId.SeedEntityId,
-    branch: BranchRef, at: Option[CommitHash]
+    wsId: WorkspaceId, treeId: TreeId, text: QueryText.QueryText, parsed: ParsedQuery,
+    seedEntityId: SeedEntityId.SeedEntityId, branch: BranchRef, at: Option[CommitHash]
   )(using Checked[Authority]): IO[Failure, QueryResponse] =
     traced("evaluate") {
       for
@@ -117,15 +117,14 @@ class QueryServiceLive private (
                       .orDieWith(e => new IllegalStateException(
                         s"The knowledge base for tree ${treeId.value} does not satisfy its catalog: ${e.formatted}"))
 
-        // 7. Evaluate via vql.typed pipeline
-        queryText = parsed.toString
-        _ <- tracing.setAttribute("query.text", queryText)
+        // 7. Evaluate via vql.typed pipeline, over every element of the range
+        _ <- tracing.setAttribute("query.text", text.value)
         output <- ZIO.fromEither(
                     VagueSemantics.evaluateTyped(
                       query = parsed,
                       folModel = folModel,
                       answerTuple = Map.empty,
-                      samplingParams = SamplingParams.exact,
+                      mode = EvaluationMode.Exact,
                       hdrConfig = HDRConfig.default
                     )
                   ).catchAll(QueryService.refused)
@@ -143,7 +142,7 @@ class QueryServiceLive private (
                         selection = MitigationSelection.Inherent, resolvedScopes = resolved.appliedScopes)
 
         // 9. Build response
-        response = QueryResponseBuilder.from(output, queryText, QueryResponseBuilder.ranked(matched, inherent))
+        response = QueryResponseBuilder.from(output, text, QueryResponseBuilder.ranked(matched, inherent))
       yield response
     }
 
@@ -180,9 +179,9 @@ object MitigationSelectionScan:
         .toSet
 
     def fromSlot(term: BoundTerm): Set[MitigationSelection] = term match
-      case BoundTerm.ConstRef(ValuationBasis.Inherent.symbol, _) => Set(MitigationSelection.Inherent)
-      case BoundTerm.ConstRef(ValuationBasis.Residual.symbol, _) => Set(MitigationSelection.Residual)
-      case BoundTerm.VarRef(BoundVar(_, sort)) if sort == RiskTreeKnowledgeBase.MitigationSort => everyMitigation
+      case BoundTerm.ConstRef(ValuationBasis.Inherent.literal, _) => Set(MitigationSelection.Inherent)
+      case BoundTerm.ConstRef(ValuationBasis.Residual.literal, _) => Set(MitigationSelection.Residual)
+      case BoundTerm.VarRef(BoundVar(_, RiskTreeKnowledgeBase.MitigationSort)) => everyMitigation
       case _ => Set.empty
 
     // The mitigation slot's position in each value function's catalog signature.

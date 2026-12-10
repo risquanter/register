@@ -13,7 +13,7 @@ import com.risquanter.register.foladapter.RiskTreeKnowledgeBase.given
 import io.github.iltotore.iron.refineEither
 import io.github.iltotore.iron.constraint.numeric.GreaterEqual
 
-import vql.typed.{TypeCatalog, TypeId, SymbolName, RuntimeModel, OrderedDomain, Value}
+import vql.typed.{LiteralValidator, TypeCatalog, TypeId, SymbolName, RuntimeModel, OrderedDomain, Value}
 import vql.typed.{Extract, extract}
 import vql.typed.MapDispatcher
 
@@ -377,19 +377,23 @@ object RiskTreeKnowledgeBase:
     // validator: a node position takes `node_id("…")` or `node_named("…")`, and
     // a valuation position takes a constant or a bound variable, so a bare
     // quoted literal in either fails to bind.
-    val literalValidators: Map[TypeId, String => Option[Any]] = Map(
-      NodeNameLiteralSort       -> ((s: String) => riskNameToId.get(s)),                 // node_named's argument
-      NodeIdLiteralSort         -> ((s: String) => NodeId.fromString(s).toOption),       // node_id's argument
-      LossSort                  -> ((s: String) => s.toLongOption.filter(_ >= 0L)),
-      ProbabilitySort           -> ((s: String) => s.toDoubleOption.filter(d => d >= 0.0 && d <= 1.0)),
-      MitigationNameLiteralSort -> ((s: String) => mitigationNameToId.get(s)),           // mitigation_named's 2nd arg
-      MitigationIdLiteralSort   -> ((s: String) => MitigationId.fromString(s).toOption)  // mitigation_id's 2nd arg
-    )
+    val literalValidators: Map[TypeId, LiteralValidator] = List(
+      validator(QuerySort.NodeNameLiteral,       s => riskNameToId.get(s)),                // node_named's argument
+      validator(QuerySort.NodeIdLiteral,         s => NodeId.fromString(s).toOption),      // node_id's argument
+      validator(QuerySort.Loss,                  s => s.toLongOption.filter(_ >= 0L)),
+      validator(QuerySort.Probability,           s => s.toDoubleOption.filter(d => d >= 0.0 && d <= 1.0)),
+      validator(QuerySort.MitigationNameLiteral, s => mitigationNameToId.get(s)),          // mitigation_named's 2nd arg
+      validator(QuerySort.MitigationIdLiteral,   s => MitigationId.fromString(s).toOption) // mitigation_id's 2nd arg
+    ).flatten.toMap
 
     val catalog: TypeCatalog = TypeCatalog.unsafe(
       Signatures.types, Signatures.constants, Signatures.functions, Signatures.predicates, literalValidators)
 
     Schema(tree, catalog, riskNameCollisions, riskNameToId, mitigationNameCollisions, mitigationNameToId)
+
+  /** The validator for a sort that takes a literal, its kind read from the sort. */
+  private def validator(sort: QuerySort, parse: String => Option[Any]): Option[(TypeId, LiteralValidator)] =
+    sort.literalKind.map(kind => sort.typeId -> LiteralValidator(kind, parse))
 
   /** Canonical sort id for tree nodes (leaves and portfolios). Shared with
     * [[QueryResponseBuilder]] so the id projection uses one declaration. */

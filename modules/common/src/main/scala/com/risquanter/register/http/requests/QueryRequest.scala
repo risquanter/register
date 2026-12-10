@@ -2,6 +2,7 @@ package com.risquanter.register.http.requests
 
 import zio.json.{DeriveJsonCodec, JsonCodec}
 import zio.prelude.NonEmptyList
+import lexer.VariableText
 import vql.parser.VagueQueryParser
 import vql.logic.ParsedQuery
 
@@ -21,7 +22,7 @@ final case class QueryRequest(query: QueryText.QueryText)
 object QueryRequest:
   given JsonCodec[QueryRequest] = DeriveJsonCodec.gen
 
-  /** Inbound parse boundary (ADR-001 §1 — parse-don't-validate).
+  /** The query text parsed once, where the request enters (ADR-001).
     *
     * Parses the text with the engine's `VagueQueryParser.parse` and refuses a
     * query the service cannot answer: text the parser refused, and a query
@@ -52,7 +53,7 @@ object QueryRequest:
               NonEmptyList(head, tail*).map(name => Positioned(QueryPosition.Unknown(), answerVariable(name)))))
 
   /** A name the parser accepted as a variable, as the variable it is. */
-  private def answerVariable(name: String): QueryVariable.QueryVariable =
-    QueryVariable.fromString(name).fold(
+  private def answerVariable(name: VariableText): QueryVariable.QueryVariable =
+    QueryVariable.fromString(name.value).fold(
       reason => throw new IllegalStateException(s"The query parser accepted a variable outside QueryVariable's rule: $reason"),
       identity)

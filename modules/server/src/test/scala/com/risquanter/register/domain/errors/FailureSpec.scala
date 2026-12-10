@@ -59,6 +59,12 @@ object FailureSpec extends ZIOSpecDefault:
   private val answerVariables: QueryProblem =
     QueryProblem.AnswerVariablesNotSupported(NonEmptyList(Positioned(QueryPosition.Unknown(), QueryVariable.fromString("y").toOption.get)))
 
+  /** A refusal names up to eight variables of up to 64 characters each, so its
+    * sentence can be longer than the log line holds. */
+  private val longRefusal: ParseProblem =
+    ParseProblem.RangeVariablesNotAnswered(
+      List.tabulate(8)(i => QueryVariableName.Word(word(s"v$i" + "x" * 62))), 3, Nil)
+
   private def rejectedAt(zone: TrustZone): Failure =
     Failure.rejected(zone, NonEmptyChunk(nameRequired), Nil)
 
@@ -202,12 +208,7 @@ object FailureSpec extends ZIOSpecDefault:
         assertTrue(ValidationMessages.render(FieldProblem.Query(unparseable)) == "A quoted literal is not closed with '\"' (at character 7)")
       },
       test("a refused query's sentence reaches the log line cut to 300 characters, and a tree's wire answer whole") {
-        // The lexer bounds a word's characters and not its length, so a long
-        // variable name makes a sentence longer than the log line holds.
-        val problem = QueryProblem.Unparseable(Positioned(
-          QueryPosition.At(2),
-          ParseProblem.QuantifiedVariableNotInRange(QueryVariableName.Word(word("x" * 400)), Set.empty)
-        ))
+        val problem = QueryProblem.Unparseable(Positioned(QueryPosition.At(2), longRefusal))
         val sentence = QueryProblem.describe(problem)
         val failure = Failure.rejected(
           TrustZone.Client,
@@ -227,8 +228,7 @@ object FailureSpec extends ZIOSpecDefault:
         )
       },
       test("a refused targeting predicate's sentence reaches the log line cut to 300 characters") {
-        val problem = Positioned(QueryPosition.At(2),
-          ParseProblem.QuantifiedVariableNotInRange(QueryVariableName.Word(word("x" * 400)), Set.empty))
+        val problem = Positioned(QueryPosition.At(2), longRefusal)
         val sentence = ValidationMessages.render(FieldProblem.TargetingPredicateUnparseable(problem))
         val failure = Failure.rejected(
           TrustZone.Client,

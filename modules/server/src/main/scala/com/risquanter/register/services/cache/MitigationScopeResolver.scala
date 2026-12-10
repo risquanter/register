@@ -114,7 +114,7 @@ object MitigationScopeResolver:
       case Right(formula) =>
         FOLUtil.fvFOL(formula).distinct match
           case variable :: Nil =>
-            QueryBinder.bindSatisfyingFormula(formula, variable, kb.catalog) match
+            QueryBinder.bindSatisfyingFormula(formula, VariableText.of(variable), kb.catalog) match
               case Left(Nil) =>
                 defect("the binder refused a targeting predicate with no error")
               case Left(head :: tail) =>
@@ -124,10 +124,10 @@ object MitigationScopeResolver:
                   case Some(QuerySort.Node) =>
                     TypedSemantics.satisfyingSet(bound, boundVar, kb.model) match
                       case Left(qe)      => defect(s"a bound targeting predicate failed to evaluate: ${qe.getClass.getSimpleName}")
-                      case Right(values) => Right(values.flatMap(_.extract[NodeId].toOption))
+                      case Right(values) => Right(values.flatMap(_.extract[NodeId].toOption).toSet)
                   case Some(_) | None =>
                     Left(NonEmptyChunk(bindProblem(TypeCheckError.TypeMismatch(
-                      QuerySort.Node.typeId, boundVar.sort, MismatchSite.Variable(VariableText.of(boundVar.name))))))
+                      QuerySort.Node.typeId, boundVar.sort, MismatchSite.Variable(boundVar.name)))))
           case _ =>
             defect("a stored targeting predicate does not have exactly one free variable")
 

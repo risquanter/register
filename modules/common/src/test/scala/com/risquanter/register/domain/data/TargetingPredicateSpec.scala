@@ -3,7 +3,7 @@ package com.risquanter.register.domain.data
 import io.github.iltotore.iron.autoRefine
 import zio.test.*
 import zio.json.{EncoderOps, DecoderOps}
-import com.risquanter.register.domain.data.iron.{NodeId, SafeId, ValidationMessages}
+import com.risquanter.register.domain.data.iron.{NodeId, NonNegativeInt, SafeId, ValidationMessages}
 import com.risquanter.register.domain.errors.{ErrorLocation, ErrorSubject, FieldName, FieldProblem, SubmittedMitigations, ValidationErrorCode}
 import com.risquanter.register.http.errors.{LexProblem, NestingProblem, ParseProblem, Positioned, QueryPosition, QueryToken}
 
@@ -30,6 +30,9 @@ object TargetingPredicateSpec extends ZIOSpecDefault:
   /** The source length bound, from `TargetingSource`. */
   private val MaxSourceLength: Int = 2048
 
+  /** The largest comma count the engine parses, from vql-engine's `NestingBound.MaxCommas`. */
+  private val MaxCommas: NonNegativeInt = 42
+
   def spec = suite("TargetingPredicateSpec")(
     suite("accepts")(
       test("a plain single-variable predicate") {
@@ -45,9 +48,14 @@ object TargetingPredicateSpec extends ZIOSpecDefault:
         val source = "leaf(x)" + " " * (MaxSourceLength - "leaf(x)".length)
         assertTrue(source.length == MaxSourceLength, TargetingPredicate.create(source, ErrorSubject.Request).toEither.isRight)
       },
-      test("the longest argument list the length bound admits parses") {
-        val source = "p(" + List.fill(1023)("x").mkString(",") + ")"
-        assertTrue(source.length <= MaxSourceLength, TargetingPredicate.create(source, ErrorSubject.Request).toEither.isRight)
+      test("the longest argument list the engine admits parses, and one more argument is refused before parsing") {
+        val longest = "p(" + List.fill(MaxCommas + 1)("x").mkString(",") + ")"
+        val tooLong = "p(" + List.fill(MaxCommas + 2)("x").mkString(",") + ")"
+        assertTrue(
+          TargetingPredicate.create(longest, ErrorSubject.Request).toEither.isRight,
+          firstProblem(tooLong) == Some(FieldProblem.TargetingPredicateUnparseable(
+            Positioned(QueryPosition.Unknown(), ParseProblem.Nesting(NestingProblem.TooManyCommas(MaxCommas)))))
+        )
       }
     ),
     suite("ofNode")(
@@ -98,11 +106,19 @@ object TargetingPredicateSpec extends ZIOSpecDefault:
             word.value == "leaf"
           case _ => false)
       },
-      test("a source of 2 046 trailing commas is refused with eight tokens and the count of the rest") {
-        assertTrue(firstProblem("p " + "," * 2046) match
-          case Some(FieldProblem.TargetingPredicateUnparseable(Positioned(_, ParseProblem.TrailingTokens(_, rest, omitted)))) =>
-            rest.size == 7 && omitted == 2038
-          case _ => false)
+      test("a source of 1 023 trailing words is refused with eight tokens and the count of the rest") {
+        val source = "p " + "x " * 1023
+        assertTrue(
+          source.length <= MaxSourceLength,
+          firstProblem(source) match
+            case Some(FieldProblem.TargetingPredicateUnparseable(Positioned(_, ParseProblem.TrailingTokens(_, rest, omitted)))) =>
+              rest.size == 7 && omitted == 1015
+            case _ => false
+        )
+      },
+      test("a source of 2 046 commas is refused before parsing by the comma limit") {
+        assertTrue(firstProblem("p " + "," * 2046) == Some(FieldProblem.TargetingPredicateUnparseable(
+          Positioned(QueryPosition.Unknown(), ParseProblem.Nesting(NestingProblem.TooManyCommas(MaxCommas))))))
       },
       test("a literal holding a character outside its alphabet is a lexical refusal, with no text") {
         assertTrue(firstProblem("""eq(x, node_id("a<b"))""") match

@@ -1,8 +1,9 @@
 package com.risquanter.register.common
 
-import lexer.GrammarSymbol
+import lexer.{GrammarSymbol, LiteralText}
 import sttp.tapir.Schema
 import sttp.tapir.generic.Configuration
+import vql.error.LiteralKind
 import vql.typed.{FunctionSig, PredicateSig, SymbolName, TypeCatalog, TypeDecl, TypeId}
 import zio.json.{DeriveJsonCodec, JsonCodec, jsonDiscriminator}
 
@@ -107,6 +108,21 @@ object FolSymbols:
 
     /** The type the engine's catalog declares for this sort. */
     def typeId: TypeId = TypeId(symbol)
+
+    /** How a literal of this sort is written: a number without quotes, or text
+      * between quotes. `None` for a sort no literal stands in, which a variable or
+      * a function fills.
+      *
+      * {{{
+      * QuerySort.Loss.literalKind           // Some(LiteralKind.Numeral)
+      * QuerySort.NodeIdLiteral.literalKind  // Some(LiteralKind.Text)
+      * QuerySort.Node.literalKind           // None
+      * }}}
+      */
+    def literalKind: Option[LiteralKind] = this match
+      case NodeNameLiteral | NodeIdLiteral | MitigationNameLiteral | MitigationIdLiteral => Some(LiteralKind.Text)
+      case Loss | Probability                                                         => Some(LiteralKind.Numeral)
+      case Node | Mitigation                                                          => None
 
   object QuerySort:
     /** The key naming which sort a payload states, read by the decoder and
@@ -234,7 +250,7 @@ object FolSymbols:
 
     /** The two valuation bases, which are mitigation-sort constants. They
       * resolve by name and are not members of `∃m : mitigation`. */
-    val constants: Map[String, TypeId] = ValuationBasis.values.map(_.symbol -> mitigation).toMap
+    val constants: Map[LiteralText, TypeId] = ValuationBasis.values.map(_.literal -> mitigation).toMap
 
     val functions: Map[SymbolName, FunctionSig] = Map(
       SymbolName(ValueFunction.P95.symbol)   -> FunctionSig(List(node, mitigation), loss),
@@ -284,4 +300,4 @@ object FolSymbols:
   /** Every function, predicate and constant name of the catalog. */
   val reservedNames: Set[String] =
     Signatures.functions.keySet.map(_.value) ++ Signatures.predicates.keySet.map(_.value) ++
-      Signatures.constants.keySet
+      Signatures.constants.keySet.map(_.value)

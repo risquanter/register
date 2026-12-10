@@ -18,6 +18,7 @@ import com.risquanter.register.testutil.TestHelpers
 import com.risquanter.register.testutil.ConfigTestLoader.withCfg
 
 import vql.parser.VagueQueryParser
+import vql.sampling.{EvaluationMode, HDRConfig}
 import vql.semantics.VagueSemantics
 import vql.error.TypeCheckError
 import vql.typed.{Value, FolModel, QueryBinder, SymbolName}
@@ -639,10 +640,10 @@ object RiskTreeKnowledgeBaseSpec extends ZIOSpecDefault with TestHelpers:
 
   private val constantsSuite = suite("node constants via literal validator")(
     test("C1: 4-node fixture — only the two mitigation aggregate constants; riskNameToId carries the names; the node sort reads no literal; per-sort validators resolve name vs id; no collisions") {
-      val nameV = kb.catalog.literalValidators(nodeNameLiteralSort)
-      val idV   = kb.catalog.literalValidators(nodeIdLiteralSort)
+      val nameV = kb.catalog.literalValidators(nodeNameLiteralSort).parse
+      val idV   = kb.catalog.literalValidators(nodeIdLiteralSort).parse
       assertTrue(
-        kb.catalog.constants.keySet == ValuationBasis.values.map(_.symbol).toSet,
+        kb.catalog.constants.keySet.map(_.value) == ValuationBasis.values.map(_.symbol).toSet,
         kb.riskNameToId.keySet == Set("Root", "IT Risk", "Cyber", "Hardware"),
         !kb.catalog.literalValidators.contains(nodeSort), // a node position takes node_id or node_named
         nameV("Cyber")       == Some(cyberId),   // node_named: name → id
@@ -652,6 +653,9 @@ object RiskTreeKnowledgeBaseSpec extends ZIOSpecDefault with TestHelpers:
         idV("Cyber")         == None,            // node_id rejects a name
         kb.riskNameCollisions.isEmpty
       )
+    },
+    test("each literal validator carries the kind its sort's literalKind gives, and a sort with no kind has no validator") {
+      assertTrue(QuerySort.values.forall(s => kb.catalog.literalValidators.get(s.typeId).map(_.kind) == s.literalKind))
     },
     test("C3: reserved-name collision (\"leaf\") — skipped from constants; predicate retained") {
       val rootIdStr = idStr("root3")
@@ -680,7 +684,7 @@ object RiskTreeKnowledgeBaseSpec extends ZIOSpecDefault with TestHelpers:
       val symbolStrings: Set[String] =
         kb.catalog.functions.keySet.map(_.value) ++
         kb.catalog.predicates.keySet.map(_.value) ++
-        kb.catalog.constants.keySet
+        kb.catalog.constants.keySet.map(_.value)
       val baseline = Set(
         "leaf", "portfolio", "child_of", "descendant_of", "leaf_descendant_of",
         "gt_loss", "gt_prob", "eq",
@@ -734,10 +738,16 @@ object RiskTreeKnowledgeBaseSpec extends ZIOSpecDefault with TestHelpers:
     val parsed = VagueQueryParser.parse(text).toOption.get
     val result = for
       folModel <- FolModel(kb.catalog, kb.model)
-      output   <- VagueSemantics.evaluateTyped(parsed, folModel)
+      output   <- VagueSemantics.evaluateTyped(
+                    query = parsed,
+                    folModel = folModel,
+                    answerTuple = Map.empty,
+                    mode = EvaluationMode.Exact,
+                    hdrConfig = HDRConfig.default
+                  )
     yield output
     result.toOption.map { out =>
-      out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => idToName.get(id); case _ => None })
+      out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => idToName.get(id); case _ => None }).toSet
     }
 
   /** The binder's refusals of a query, empty when it binds. */
@@ -775,6 +785,20 @@ object RiskTreeKnowledgeBaseSpec extends ZIOSpecDefault with TestHelpers:
         case _                                  => false
       } == 2)
     },
+    test("a quoted loss and a bare node id are refused with LiteralKindMismatch at their sorts") {
+      val quotedLoss = bindErrors("""Q[>=]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), "5000000"))""")
+      val bareId     = bindErrors("""Q[>=]^{1/1} x (eq(x, node_id(42)), leaf(x))""")
+      assertTrue(
+        quotedLoss.exists {
+          case TypeCheckError.LiteralKindMismatch(sort, _, text) => sort == lossSort && text.value == "5000000"
+          case _                                                 => false
+        },
+        bareId.exists {
+          case TypeCheckError.LiteralKindMismatch(sort, _, text) => sort == nodeIdLiteralSort && text.value == "42"
+          case _                                                 => false
+        }
+      )
+    },
     test("node_id(\"IT Risk\") → UnparseableConstant on the NodeIdLiteral sort") {
       // A name in an id slot: NodeId.fromString("IT Risk") = None → malformed id.
       val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (eq(x, node_id("IT Risk")), leaf(x))""").toOption.get
@@ -782,8 +806,8 @@ object RiskTreeKnowledgeBaseSpec extends ZIOSpecDefault with TestHelpers:
       assertTrue(
         bound.isLeft,
         bound.left.toOption.exists(_.exists {
-          case TypeCheckError.UnparseableConstant(name, sort, _) => name.value == "IT Risk" && sort == nodeIdLiteralSort
-          case _                                                 => false
+          case TypeCheckError.UnparseableConstant(sort, name) => name.value == "IT Risk" && sort == nodeIdLiteralSort
+          case _                                              => false
         })
       )
     },
@@ -794,8 +818,8 @@ object RiskTreeKnowledgeBaseSpec extends ZIOSpecDefault with TestHelpers:
       assertTrue(
         bound.isLeft,
         bound.left.toOption.exists(_.exists {
-          case TypeCheckError.UnparseableConstant(name, sort, _) => name.value == cyberId.value.toString && sort == nodeNameLiteralSort
-          case _                                                 => false
+          case TypeCheckError.UnparseableConstant(sort, name) => name.value == cyberId.value.toString && sort == nodeNameLiteralSort
+          case _                                              => false
         })
       )
     }
@@ -856,8 +880,8 @@ object RiskTreeKnowledgeBaseSpec extends ZIOSpecDefault with TestHelpers:
 
   private val mitigationReferenceSuite = suite("mitigation-reference predicates (mitigation_named / mitigation_id)")(
     test("per-sort literal validators resolve mitigation name vs id") {
-      val nameV = mitKb.catalog.literalValidators(mitigationNameLiteralSort)
-      val idV   = mitKb.catalog.literalValidators(mitigationIdLiteralSort)
+      val nameV = mitKb.catalog.literalValidators(mitigationNameLiteralSort).parse
+      val idV   = mitKb.catalog.literalValidators(mitigationIdLiteralSort).parse
       assertTrue(
         nameV("Cyber Mitigation") == Some(mCyberId),   // mitigation_named: name → id
         nameV(mCyberId.value)     == None,             // mitigation_named rejects an id

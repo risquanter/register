@@ -468,9 +468,9 @@ object SafeName:
 // QueryVariable: a variable name in query-language text. The query engine's
 // lexer emits a word from the ASCII letters, digits, '_' and "'", and its
 // parser accepts a word as a variable when it starts with a letter and holds
-// only letters, digits and '_'. This is that rule. No maximum length is stated:
-// the query text it comes from has none.
-type QueryVariableConstraint = Match["^[A-Za-z][A-Za-z0-9_]*$"]
+// only letters, digits and '_'. This is that rule. A word holds at most 64
+// characters, the engine's `TokenText.MaxLength`.
+type QueryVariableConstraint = Match["^[A-Za-z][A-Za-z0-9_]*$"] & MaxLength[64]
 type QueryVariableStr = String :| QueryVariableConstraint
 
 object QueryVariable:
@@ -492,8 +492,9 @@ object QueryVariable:
 // QueryWord: a word the query engine's lexer emits, one or more of the ASCII
 // letters, digits, '_' and "'". A predicate, function or variable name in a
 // formula is one. QueryVariable is the narrower rule the parser applies to a
-// quantified or answer variable.
-type QueryWordConstraint = Match["^[A-Za-z0-9_']+$"]
+// quantified or answer variable. A word holds at most 64 characters, the
+// engine's `TokenText.MaxLength`.
+type QueryWordConstraint = Match["^[A-Za-z0-9_']+$"] & MaxLength[64]
 type QueryWordStr = String :| QueryWordConstraint
 
 object QueryWord:
@@ -512,8 +513,9 @@ object QueryWord:
   given JsonDecoder[QueryWord] = JsonDecoder[String].mapOrFail(fromString)
 
 // QueryDecimal: a decimal number in query text, digits, '.', digits. The
-// engine's parser merges it from two digit words around a '.'.
-type QueryDecimalConstraint = Match["^[0-9]+\\.[0-9]+$"]
+// engine's parser merges it from two digit words around a '.', so it holds at
+// most 129 characters, the engine's `TokenText.MaxDecimalLength`.
+type QueryDecimalConstraint = Match["^[0-9]+\\.[0-9]+$"] & MaxLength[129]
 type QueryDecimalStr = String :| QueryDecimalConstraint
 
 object QueryDecimal:
@@ -529,11 +531,13 @@ object QueryDecimal:
   given JsonEncoder[QueryDecimal] = JsonEncoder[String].contramap(_.value)
   given JsonDecoder[QueryDecimal] = JsonDecoder[String].mapOrFail(fromString)
 
-// QueryLiteral: the content of a quoted literal in query text. The engine's
-// lexer refuses any other character in a literal, so the alphabet is the
-// ASCII letters, digits, space, '/', '_', '.', '+' and '-'. It excludes '<',
-// '>', '&', '"', "'", '`' and every control character. It may be empty.
-type QueryLiteralConstraint = Match["^[A-Za-z0-9 /_.+\\-]*$"]
+// QueryLiteral: the text of a literal in query text, a quoted literal's
+// content or a numeral. The engine's lexer refuses any other character in a
+// literal, so the alphabet is the ASCII letters, digits, space, '/', '_', '.',
+// '+' and '-'. It excludes '<', '>', '&', '"', "'", '`' and every control
+// character. It may be empty. It holds at most 129 characters, the engine's
+// `TokenText.MaxDecimalLength`, which is the longest numeral.
+type QueryLiteralConstraint = Match["^[A-Za-z0-9 /_.+\\-]*$"] & MaxLength[129]
 type QueryLiteralStr = String :| QueryLiteralConstraint
 
 object QueryLiteral:

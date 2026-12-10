@@ -1,5 +1,7 @@
 package com.risquanter.register.common
 
+import lexer.LiteralText
+
 /** The two bases a mitigation valuation can be read against.
   *
   * `symbol` is the name the query engine binds, so it is declared rather than
@@ -10,3 +12,6 @@ package com.risquanter.register.common
 enum ValuationBasis(val symbol: String):
   case Inherent extends ValuationBasis("inherent")
   case Residual extends ValuationBasis("residual")
+
+  /** The basis's name as the engine's catalog declares a constant. */
+  val literal: LiteralText = LiteralText(symbol)

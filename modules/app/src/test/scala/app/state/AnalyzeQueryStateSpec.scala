@@ -17,7 +17,8 @@ import com.risquanter.register.http.responses.{QueryMatch, QueryResponse}
   * input, a followed request, the matches a run settles with, and where a
   * refusal of the query text lands. A reload fired by the branch's own change,
   * and a reset that follows a reload, are pinned as the Analyze view wires
-  * them. */
+  * them. Each `.now()` reads the state as it stands at the assertion, which is
+  * the value a test checks. */
 object AnalyzeQueryStateSpec extends ZIOSpecDefault:
 
   /** One send the state started. */
@@ -30,12 +31,15 @@ object AnalyzeQueryStateSpec extends ZIOSpecDefault:
   private val earlier   = CommitHash.fromString("a" * 40).toOption.get
   private val matched   = NodeId.fromString("01HX9ABCDE0000000000000002").toOption.get
 
+  /** The query text the answers echo. */
+  private val echo: QueryText.QueryText = QueryText.fromString("query").toOption.get
+
   private def answer(satisfied: Boolean): QueryResponse =
-    QueryResponse(satisfied, 1.0, 1, 1, 0, Nil, "query")
+    QueryResponse(satisfied, 1.0, 1, 1, 0, Nil, echo)
 
   /** An answer whose one match is `matched`. */
   private val oneMatch: QueryResponse =
-    QueryResponse(true, 1.0, 1, 1, 1, List(QueryMatch(matched, 5L)), "query")
+    QueryResponse(true, 1.0, 1, 1, 1, List(QueryMatch(matched, 5L)), echo)
 
   /** A quoted literal left open, found at character 7. */
   private val unparseable: QueryProblem =

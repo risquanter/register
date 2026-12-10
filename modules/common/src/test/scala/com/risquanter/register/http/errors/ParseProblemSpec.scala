@@ -46,7 +46,7 @@ object ParseProblemSpec extends ZIOSpecDefault:
               Right(ParseProblem.AnswerVariableExpected(QueryFound.Token(QueryToken.Decimal(QueryDecimal.fromString("1.5").toOption.get)))),
             ParseProblem.fromRefusal(ParseRefusal.SymbolExpected(GrammarSymbol.RBrace, vql.error.ParseContext.ToleranceOrEnd, Found.Token(engineX))) ==
               Right(ParseProblem.SymbolExpected(QueryGrammarSymbol.RBrace, ParseContext.ToleranceOrEnd, foundX)),
-            ParseProblem.fromRefusal(ParseRefusal.TrailingTokens(TokenKind.Symbol(GrammarSymbol.RParen), List(engineX))) ==
+            ParseProblem.fromRefusal(ParseRefusal.TrailingTokens(TokenKind.Symbol(GrammarSymbol.RParen), List(engineX), 0)) ==
               Right(ParseProblem.TrailingTokens(QueryToken.Symbol(QueryGrammarSymbol.RParen), List(x), 0)),
             ParseProblem.fromRefusal(ParseRefusal.Formula(SyntaxFailure.ClosingBracketExpected(TokenKind.Symbol(GrammarSymbol.RParen), Found.EndOfInput))) ==
               Right(ParseProblem.Formula(SyntaxProblem.ClosingBracketExpected(QueryToken.Symbol(QueryGrammarSymbol.RParen), QueryFound.EndOfInput()))),
@@ -55,29 +55,48 @@ object ParseProblemSpec extends ZIOSpecDefault:
             ParseProblem.fromRefusal(ParseRefusal.Nesting(NestingFailure.ParenthesesTooDeep(64))) ==
               Right(ParseProblem.Nesting(NestingProblem.ParenthesesTooDeep(64))),
             ParseProblem.fromRefusal(ParseRefusal.Nesting(NestingFailure.TooManyOperators(256))) ==
-              Right(ParseProblem.Nesting(NestingProblem.TooManyOperators(256)))
+              Right(ParseProblem.Nesting(NestingProblem.TooManyOperators(256))),
+            ParseProblem.fromRefusal(ParseRefusal.Nesting(NestingFailure.TooManyCommas(128))) ==
+              Right(ParseProblem.Nesting(NestingProblem.TooManyCommas(128))),
+            ParseProblem.fromRefusal(ParseRefusal.Lexical(LexFailure.TokenTooLong(64))) ==
+              Right(ParseProblem.Lexical(LexProblem.TokenTooLong(64)))
           )
         },
-        test("a trailing list keeps its first token and seven more, and counts the rest") {
-          val rest = List.fill(20)(engineX)
+        test("a trailing list keeps the engine's cut: its first token, seven more, and the count of the rest") {
           assertTrue(
-            ParseProblem.fromRefusal(ParseRefusal.TrailingTokens(engineX, rest)) ==
+            ParseProblem.fromRefusal(ParseRefusal.TrailingTokens(engineX, List.fill(7)(engineX), 13)) ==
               Right(ParseProblem.TrailingTokens(x, List.fill(7)(x), 13))
           )
         },
         test("a negative integer the parser cannot produce is a defect") {
-          assertTrue(ParseProblem.fromRefusal(ParseRefusal.FractionOutOfRange(-1, 2)).isLeft)
+          assertTrue(
+            ParseProblem.fromRefusal(ParseRefusal.FractionOutOfRange(-1, 2)).isLeft,
+            ParseProblem.fromRefusal(ParseRefusal.TrailingTokens(engineX, Nil, -1)).isLeft,
+            ParseProblem.fromRefusal(ParseRefusal.Lexical(LexFailure.TokenTooLong(-1))).isLeft
+          )
         }
       ),
       suite("fromValidation")(
-        test("the range formula's two variable rules are refusals of the text") {
+        test("the rules on the query's variables are refusals of the text") {
           assertTrue(
             ParseProblem.fromValidation(QueryError.ValidationProblem.QuantifiedVariableNotInRange(
-              VariableText.of("x"), Set(VariableText.of("y")))) ==
-              Right(ParseProblem.QuantifiedVariableNotInRange(wordVar("x"), Set(wordVar("y")))),
+              VariableText.of("x"), List(VariableText.of("y")), 0)) ==
+              Right(ParseProblem.QuantifiedVariableNotInRange(wordVar("x"), List(wordVar("y")), 0)),
             ParseProblem.fromValidation(QueryError.ValidationProblem.RangeVariablesNotAnswered(
-              Set(VariableText.of("y"), VariableText.of("z")), List(VariableText.of("z")))) ==
-              Right(ParseProblem.RangeVariablesNotAnswered(Set(wordVar("y"), wordVar("z")), List(wordVar("z"))))
+              List(VariableText.of("y"), VariableText.of("z")), 3, List(VariableText.of("z")))) ==
+              Right(ParseProblem.RangeVariablesNotAnswered(List(wordVar("y"), wordVar("z")), 3, List(wordVar("z")))),
+            ParseProblem.fromValidation(QueryError.ValidationProblem.ScopeVariablesNotAnswered(
+              List(VariableText.of("y")), 0, Nil)) ==
+              Right(ParseProblem.ScopeVariablesNotAnswered(List(wordVar("y")), 0, Nil)),
+            ParseProblem.fromValidation(QueryError.ValidationProblem.TooManyAnswerVariables(4)) ==
+              Right(ParseProblem.TooManyAnswerVariables(4))
+          )
+        },
+        test("a negative count the engine cannot produce is a defect") {
+          assertTrue(
+            ParseProblem.fromValidation(QueryError.ValidationProblem.ScopeVariablesNotAnswered(
+              List(VariableText.of("y")), -1, Nil)).isLeft,
+            ParseProblem.fromValidation(QueryError.ValidationProblem.TooManyAnswerVariables(-1)).isLeft
           )
         },
         test("the two answer-tuple problems are defects") {
@@ -93,9 +112,9 @@ object ParseProblemSpec extends ZIOSpecDefault:
           assertTrue(
             ParseProblem.fromFormulaError(FormulaParseError.Syntax(SyntaxFailure.FormulaExpected, SourcePosition.At(3))) ==
               Right(Positioned(QueryPosition.At(3), ParseProblem.Formula(SyntaxProblem.FormulaExpected()))),
-            ParseProblem.fromFormulaError(FormulaParseError.Trailing(engineX, Nil, SourcePosition.Unknown)) ==
+            ParseProblem.fromFormulaError(FormulaParseError.Trailing(engineX, Nil, 0, SourcePosition.Unknown)) ==
               Right(Positioned(QueryPosition.Unknown(), ParseProblem.TrailingTokens(x, Nil, 0))),
-            ParseProblem.fromFormulaError(FormulaParseError.Trailing(engineX, List.fill(8)(engineX), SourcePosition.Unknown)) ==
+            ParseProblem.fromFormulaError(FormulaParseError.Trailing(engineX, List.fill(7)(engineX), 1, SourcePosition.Unknown)) ==
               Right(Positioned(QueryPosition.Unknown(), ParseProblem.TrailingTokens(x, List.fill(7)(x), 1))),
             ParseProblem.fromFormulaError(FormulaParseError.Lex(LexFailure.RefusedLiteralCharacter, SourcePosition.At(12))) ==
               Right(Positioned(QueryPosition.At(12), ParseProblem.Lexical(LexProblem.RefusedLiteralCharacter))),
@@ -120,7 +139,7 @@ object ParseProblemSpec extends ZIOSpecDefault:
         test("a positioned problem round-trips through JSON") {
           val problems: List[Positioned[ParseProblem]] = List(
             Positioned(QueryPosition.At(4), ParseProblem.SymbolExpected(QueryGrammarSymbol.RBrace, ParseContext.Denominator, foundX)),
-            Positioned(QueryPosition.Unknown(), ParseProblem.RangeVariablesNotAnswered(Set(wordVar("y")), Nil)),
+            Positioned(QueryPosition.Unknown(), ParseProblem.RangeVariablesNotAnswered(List(wordVar("y")), 2, Nil)),
             Positioned(QueryPosition.Unknown(), ParseProblem.Lexical(LexProblem.UnterminatedLiteral)),
             Positioned(QueryPosition.Unknown(), ParseProblem.ToleranceOutOfRange()),
             Positioned(QueryPosition.Unknown(), ParseProblem.Nesting(NestingProblem.TooManyOperators(256))),
@@ -185,16 +204,31 @@ object ParseProblemSpec extends ZIOSpecDefault:
               "The text nests its parentheses deeper than 64 levels",
             at(ParseProblem.Nesting(NestingProblem.TooManyOperators(256))) ==
               "The text holds more than 256 operators and quantified variables",
-            at(ParseProblem.QuantifiedVariableNotInRange(wordVar("x"), Set(wordVar("y")))) ==
+            at(ParseProblem.Nesting(NestingProblem.TooManyCommas(128))) ==
+              "The text holds more than 128 commas",
+            at(ParseProblem.Lexical(LexProblem.TokenTooLong(64))) ==
+              "A word or a quoted literal is longer than 64 characters",
+            at(ParseProblem.QuantifiedVariableNotInRange(wordVar("x"), List(wordVar("y")), 0)) ==
               "The quantified variable 'x' must occur free in the range formula",
+            at(ParseProblem.ScopeVariablesNotAnswered(List(wordVar("y")), 0, Nil)) ==
+              "The scope formula uses 'y', and a scope may use only the quantified variable and the answer variables",
+            at(ParseProblem.ScopeVariablesNotAnswered(List(wordVar("y"), wordVar("z")), 3, Nil)) ==
+              "The scope formula uses 'y', 'z' and 3 more, and a scope may use only the quantified variable and the answer variables",
+            at(ParseProblem.TooManyAnswerVariables(4)) ==
+              "A query names at most 4 answer variables",
             ParseProblem.describe(Positioned(QueryPosition.At(9), ParseProblem.Lexical(LexProblem.UnterminatedLiteral))) ==
               "A quoted literal is not closed with '\"' (at character 9)"
           )
         },
-        test("names only the range variables that are not answer variables") {
-          val problem = ParseProblem.RangeVariablesNotAnswered(Set(wordVar("z"), wordVar("y"), wordVar("w")), List(wordVar("w")))
-          assertTrue(ParseProblem.describe(Positioned(QueryPosition.Unknown(), problem)) ==
-            "The range formula's variables 'y', 'z' must also be answer variables")
+        test("names only the range variables that are not answer variables, and counts the ones the engine left out") {
+          val problem = ParseProblem.RangeVariablesNotAnswered(List(wordVar("w"), wordVar("y"), wordVar("z")), 0, List(wordVar("w")))
+          val cut     = ParseProblem.RangeVariablesNotAnswered(List(wordVar("w"), wordVar("y"), wordVar("z")), 3, List(wordVar("w")))
+          assertTrue(
+            ParseProblem.describe(Positioned(QueryPosition.Unknown(), problem)) ==
+              "The range formula's variables 'y', 'z' must also be answer variables",
+            ParseProblem.describe(Positioned(QueryPosition.Unknown(), cut)) ==
+              "The range formula's variables 'y', 'z' and 3 more must also be answer variables"
+          )
         }
       )
     )

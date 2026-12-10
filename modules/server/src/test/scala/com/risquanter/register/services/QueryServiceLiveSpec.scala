@@ -16,7 +16,7 @@ import com.risquanter.register.domain.data.{
 import com.risquanter.register.simulation.LossDistribution
 import com.risquanter.register.testutil.RiskResultTestSupport.leafOf
 import com.risquanter.register.domain.data.iron.{
-  BranchRef, CommitHash, NodeId, MitigationId, QueryLiteral, Revision, SafeName, SeedEntityId, SeedVarId, TreeId, WorkspaceId
+  BranchRef, CommitHash, NodeId, MitigationId, QueryLiteral, QueryText, Revision, SafeName, SeedEntityId, SeedVarId, TreeId, WorkspaceId
 }
 
 import com.risquanter.register.domain.errors.{
@@ -30,9 +30,13 @@ import com.risquanter.register.telemetry.TelemetryLive
 import com.risquanter.register.testutil.TestHelpers
 import com.risquanter.register.testutil.ConfigTestLoader.withCfg
 
+import vql.error.QueryError
+import vql.logic.ParsedQuery
 import vql.parser.VagueQueryParser
+import vql.result.EvaluationOutput
+import vql.sampling.{EvaluationMode, HDRConfig}
 import vql.semantics.VagueSemantics
-import vql.typed.{FolModel, QueryBinder}
+import vql.typed.{FolModel, QueryBinder, Value}
 
 /** Tests for [[QueryServiceLive]] — specifically [[MitigationSelectionScan]],
   * the part that decides which mitigation valuations a bound query references so
@@ -115,9 +119,23 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
     val parsed = VagueQueryParser.parse(text).toOption.get
     val out = (for
       fm <- FolModel(kb.catalog, kb.model)
-      o  <- VagueSemantics.evaluateTyped(parsed, fm)
+      o  <- evaluateExact(parsed, fm)
     yield o).toOption.get
-    out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => Some(id); case _ => None })
+    out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => Some(id); case _ => None }).toSet
+
+  /** Evaluates every element of the range, with no answer variables, as the service does. */
+  private def evaluateExact(parsed: ParsedQuery, fm: FolModel): Either[QueryError, EvaluationOutput[Value]] =
+    VagueSemantics.evaluateTyped(
+      query = parsed,
+      folModel = fm,
+      answerTuple = Map.empty,
+      mode = EvaluationMode.Exact,
+      hdrConfig = HDRConfig.default
+    )
+
+  /** A query's text, and the query the parser reads from it. */
+  private def query(source: String): (QueryText.QueryText, ParsedQuery) =
+    (QueryText.fromString(source).toOption.get, VagueQueryParser.parse(source).toOption.get)
 
   // ── Spec ───────────────────────────────────────────────────────────
 
@@ -185,8 +203,8 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
       def hits(text: String): Set[NodeId] =
         (for
           fm  <- FolModel(sparseKb.catalog, sparseKb.model)
-          out <- VagueSemantics.evaluateTyped(VagueQueryParser.parse(text).toOption.get, fm)
-        yield out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => Some(id); case _ => None }))
+          out <- evaluateExact(VagueQueryParser.parse(text).toOption.get, fm)
+        yield out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => Some(id); case _ => None }).toSet)
           .toOption.get
       assertTrue(
         hits("""Q[>=]^{1/1} x (leaf(x), gt_prob(lec(x, 0, "inherent"), 0.99))""") == Set(aId, bId),
@@ -282,10 +300,10 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
   private val serviceSuite = suite("QueryServiceLive.evaluate")(
     test("a failure computing a referenced selection reaches the caller as that failure") {
       given Checked[Authority] = TestChecked.value
-      val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (leaf(x), gt_loss(p95(x, "inherent"), 50))""").toOption.get
+      val (text, parsed) = query("""Q[>=]^{1/1} x (leaf(x), gt_loss(p95(x, "inherent"), 50))""")
       (for
         svc  <- ZIO.service[QueryService]
-        exit <- svc.evaluate(WorkspaceId(safeId("qsl-ws")), tree.id, parsed, entity, BranchRef.Main, None).exit
+        exit <- svc.evaluate(WorkspaceId(safeId("qsl-ws")), tree.id, text, parsed, entity, BranchRef.Main, None).exit
       yield assertTrue(exit.causeOption.flatMap(_.failureOption) == Some(resolverFailure)))
         .provide(
           ZLayer.succeed(oneTreeRepo),
@@ -299,10 +317,10 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
       // The bind fails before any selection is computed, so the failing
       // resolver is never reached.
       given Checked[Authority] = TestChecked.value
-      val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (eq(x, node_named("NoSuchNode")), leaf(x))""").toOption.get
+      val (text, parsed) = query("""Q[>=]^{1/1} x (eq(x, node_named("NoSuchNode")), leaf(x))""")
       (for
         svc  <- ZIO.service[QueryService]
-        exit <- svc.evaluate(WorkspaceId(safeId("qsl-ws")), tree.id, parsed, entity, BranchRef.Main, None).exit
+        exit <- svc.evaluate(WorkspaceId(safeId("qsl-ws")), tree.id, text, parsed, entity, BranchRef.Main, None).exit
       yield assertTrue(exit.causeOption.flatMap(_.failureOption) == Some(Failure.rejected(
         TrustZone.Client,
         NonEmptyChunk(ValidationError(
@@ -343,12 +361,12 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
         seedVarHighWater = Some(SeedVarId.fromLong(1000L).toOption.get),
         mitigations = List(mfa)
       )
-      val parsed = VagueQueryParser.parse(
+      val (text, parsed) = query(
         """Q[>=]^{1/2} x (leaf(x), exists m . (mitigation_named(m, "MFA") /\ gt_loss(p95(x, "inherent"), p95(x, m))))"""
-      ).toOption.get
+      )
       (for
         svc      <- ZIO.service[QueryService]
-        response <- svc.evaluate(WorkspaceId(safeId("qsl-mfa-ws")), mfaTree.id, parsed, entity, BranchRef.Main, None)
+        response <- svc.evaluate(WorkspaceId(safeId("qsl-mfa-ws")), mfaTree.id, text, parsed, entity, BranchRef.Main, None)
       yield assertTrue(
         response.matches.map(_.nodeId) == List(aId),
         response.rangeSize == 2,
@@ -367,12 +385,12 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
     test("a query at an earlier commit sees that commit's tree") {
       // The head holds both leaves and the earlier commit holds Alpha alone.
       given Checked[Authority] = TestChecked.value
-      val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (leaf(x), leaf(x))""").toOption.get
-      val wsId   = WorkspaceId(safeId("qsl-at-ws"))
+      val (text, parsed) = query("""Q[>=]^{1/1} x (leaf(x), leaf(x))""")
+      val wsId           = WorkspaceId(safeId("qsl-at-ws"))
       (for
         svc     <- ZIO.service[QueryService]
-        atHead  <- svc.evaluate(wsId, tree.id, parsed, entity, BranchRef.Main, None)
-        earlier <- svc.evaluate(wsId, tree.id, parsed, entity, BranchRef.Main, Some(earlierCommit))
+        atHead  <- svc.evaluate(wsId, tree.id, text, parsed, entity, BranchRef.Main, None)
+        earlier <- svc.evaluate(wsId, tree.id, text, parsed, entity, BranchRef.Main, Some(earlierCommit))
       yield assertTrue(
         atHead.matches.map(_.nodeId).toSet == Set(aId, bId),
         earlier.matches.map(_.nodeId) == List(aId),
@@ -390,12 +408,12 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
     },
     test("a commit the branch does not hold is refused as the curve request refuses it: NotFound at the at parameter") {
       given Checked[Authority] = TestChecked.value
-      val parsed  = VagueQueryParser.parse("""Q[>=]^{1/1} x (leaf(x), leaf(x))""").toOption.get
-      val wsId    = WorkspaceId(safeId("qsl-at-ws"))
-      val outside = CommitHash.fromString("c" * 40).toOption.get
+      val (text, parsed) = query("""Q[>=]^{1/1} x (leaf(x), leaf(x))""")
+      val wsId           = WorkspaceId(safeId("qsl-at-ws"))
+      val outside        = CommitHash.fromString("c" * 40).toOption.get
       (for
         svc      <- ZIO.service[QueryService]
-        exit     <- svc.evaluate(wsId, tree.id, parsed, entity, BranchRef.Main, Some(outside)).exit
+        exit     <- svc.evaluate(wsId, tree.id, text, parsed, entity, BranchRef.Main, Some(outside)).exit
         expected <- RiskTreeRepository.treeAbsent(wsId, tree.id, Revision.Pinned(BranchRef.Main, outside)).flip
       yield assertTrue(exit.causeOption.flatMap(_.failureOption) == Some(expected)))
         .provide(
@@ -409,14 +427,15 @@ object QueryServiceLiveSpec extends ZIOSpecDefault with TestHelpers:
     test("the matches come ordered by their figure, largest first") {
       // Gamma occurs more often than Alpha and loses far more when it does.
       given Checked[Authority] = TestChecked.value
-      val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (leaf(x), leaf(x))""").toOption.get
+      val (text, parsed) = query("""Q[>=]^{1/1} x (leaf(x), leaf(x))""")
       (for
         svc      <- ZIO.service[QueryService]
-        response <- svc.evaluate(WorkspaceId(safeId("qsl-rank-ws")), rankTree.id, parsed, entity, BranchRef.Main, None)
+        response <- svc.evaluate(WorkspaceId(safeId("qsl-rank-ws")), rankTree.id, text, parsed, entity, BranchRef.Main, None)
         figures   = response.matches.map(m => (m.cappedMeanLoss: Long))
       yield assertTrue(
         response.matches.map(_.nodeId) == List(gammaId, aId),
-        figures.head > figures.last
+        figures.head > figures.last,
+        response.queryEcho == text
       ))
         .provide(
           ZLayer.succeed(repoHolding(rankTree)),

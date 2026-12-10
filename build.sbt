@@ -1,5 +1,5 @@
-ThisBuild / version      := "0.28.15"
-ThisBuild / scalaVersion := "3.8.4"
+ThisBuild / version      := "0.28.16"
+ThisBuild / scalaVersion := "3.10.1"  // the version vql-engine 0.24.0 is built with
 
 ThisBuild / scalacOptions ++= Seq(
   "-unchecked",
@@ -7,8 +7,8 @@ ThisBuild / scalacOptions ++= Seq(
   "-feature",
   "-Xlint:type-parameter-shadow",
   "-Xmax-inlines:64",
-  // ADR-035 Decision 1: promote inexhaustive sealed-trait matches to compile errors.
-  // This ensures new AppError subtypes must be handled in WireError.fromAppError.
+  // An inexhaustive match on a sealed type is a compile error, so a new case,
+  // such as a new `AppError` subtype, is handled wherever it is matched (ADR-035).
   "-Wconf:msg=match may not be exhaustive:error",
   // An unused import is reported as a warning. Escalating it to an error takes
   // `-Wconf:msg=unused import:error`, which is added per module as that module
@@ -25,19 +25,23 @@ ThisBuild / testFrameworks += new TestFramework("zio.test.sbt.ZTestFramework")
 
 
 // Dependency versions
-val sttpVersion       = "3.10.1"
-val zioVersion        = "2.1.24"
-val tapirVersion      = "1.13.4"
-val zioLoggingVersion = "2.5.2"
-val zioConfigVersion  = "4.0.2"
-val quillVersion      = "4.8.6"
-val ironVersion       = "3.2.2"
+val sttpVersion       = "3.11.0"
+val zioVersion        = "2.1.27"
+val tapirVersion      = "1.14.1"
+val zioJsonVersion    = "1.1.3"
+val zioPreludeVersion = "1.0.0-RC49"
+val zioLoggingVersion = "2.5.5"
+val zioConfigVersion  = "4.1.2"
+val quillVersion      = "4.9.0"
+val ironVersion       = "3.4.1"
 val zioUlidVersion    = "1.3.1"
-val zioTelemetryVersion = "3.1.13"
-val openTelemetryVersion = "1.57.0"
+val zioTelemetryVersion = "3.1.21"
+val openTelemetryVersion = "1.68.0"
+val flywayVersion     = "13.13.0"
+val scalaJavaTimeVersion = "2.11.0"
 val metalogVersion    = "0.10.1"  // com.risquanter:metalog-distribution (Java)
 // First-party artifact (com.risquanter), exempt from the cooldown (ADR-020 §10).
-val vqlEngineVersion  = "0.23.0"  // com.risquanter:vql-engine (cross-compiled)
+val vqlEngineVersion  = "0.24.0"  // com.risquanter:vql-engine (cross-compiled)
 
 // Common dependencies (shared between JVM and JS)
 val commonDependencies = Seq(
@@ -46,8 +50,8 @@ val commonDependencies = Seq(
   "com.softwaremill.sttp.tapir"   %% "tapir-swagger-ui-bundle" % tapirVersion,
   "com.softwaremill.sttp.client3" %% "zio"                     % sttpVersion,
   "dev.zio"                       %% "zio"                     % zioVersion,
-  "dev.zio"                       %% "zio-json"                % "0.8.0",
-  "dev.zio"                       %% "zio-prelude"             % "1.0.0-RC44",
+  "dev.zio"                       %% "zio-json"                % zioJsonVersion,
+  "dev.zio"                       %% "zio-prelude"             % zioPreludeVersion,
   "dev.zio"                       %% "zio-config"              % zioConfigVersion,
   "dev.zio"                       %% "zio-config-magnolia"     % zioConfigVersion,
   "dev.zio"                       %% "zio-config-typesafe"     % zioConfigVersion,
@@ -65,7 +69,7 @@ val serverDependencies = Seq(
   "com.softwaremill.sttp.tapir"   %% "tapir-sttp-stub-server"            % tapirVersion % Test,
   "dev.zio"                       %% "zio-logging"                       % zioLoggingVersion,
   "dev.zio"                       %% "zio-logging-slf4j2"                % zioLoggingVersion,
-  "ch.qos.logback"                 % "logback-classic"                   % "1.5.23",
+  "ch.qos.logback"                 % "logback-classic"                   % "1.6.8",
   // OpenTelemetry / ZIO Telemetry
   "dev.zio"                       %% "zio-opentelemetry"                 % zioTelemetryVersion,
   "io.opentelemetry"               % "opentelemetry-sdk"                 % openTelemetryVersion,
@@ -73,24 +77,24 @@ val serverDependencies = Seq(
   "io.opentelemetry"               % "opentelemetry-sdk-metrics"         % openTelemetryVersion,
   "io.opentelemetry"               % "opentelemetry-exporter-logging"    % openTelemetryVersion,
   "io.opentelemetry"               % "opentelemetry-exporter-otlp"       % openTelemetryVersion,
-  "io.opentelemetry.semconv"       % "opentelemetry-semconv"             % "1.27.0-alpha",
+  "io.opentelemetry.semconv"       % "opentelemetry-semconv"             % "1.45.0",
   // Test dependencies
   "dev.zio"                       %% "zio-test"                          % zioVersion   % Test,
   "dev.zio"                       %% "zio-test-sbt"                      % zioVersion   % Test,
   "dev.zio"                       %% "zio-test-magnolia"                 % zioVersion   % Test,
   // Other
   "io.github.iltotore"            %% "iron-zio"                          % ironVersion,
-  "org.scala-lang.modules"        %% "scala-parallel-collections"        % "1.0.4",
+  "org.scala-lang.modules"        %% "scala-parallel-collections"        % "1.3.0",
   "com.risquanter"                 % "metalog-distribution"              % metalogVersion,
   // HDR counter-based PRNG (pure Scala, cross-compiled)
   "com.risquanter"                %% "hdr-rng"                           % "0.1.0",
   // STTP zio-json integration for Irmin GraphQL client
   "com.softwaremill.sttp.client3" %% "zio-json"                          % sttpVersion,
   "com.bilal-fazlani"             %% "zio-ulid"                          % zioUlidVersion,
-  "io.getquill"                   %% "quill-jdbc-zio"                    % quillVersion,
-  "org.postgresql"                 % "postgresql"                        % "42.7.7",
-  "org.flywaydb"                   % "flyway-core"                       % "11.5.0",
-  "org.flywaydb"                   % "flyway-database-postgresql"        % "11.5.0"
+  "dev.zio"                       %% "quill-jdbc-zio"                    % quillVersion,
+  "org.postgresql"                 % "postgresql"                        % "42.7.15",
+  "org.flywaydb"                   % "flyway-core"                       % flywayVersion,
+  "org.flywaydb"                   % "flyway-database-postgresql"        % flywayVersion
 )
 
 // Common module (cross-compiled for JVM and JS)
@@ -106,7 +110,7 @@ lazy val common = crossProject(JVMPlatform, JSPlatform)
   )
   .jsSettings(
     libraryDependencies ++= Seq(
-      "io.github.cquiroz" %%% "scala-java-time" % "2.5.0"
+      "io.github.cquiroz" %%% "scala-java-time" % scalaJavaTimeVersion
     )
   )
 
@@ -185,14 +189,14 @@ lazy val app = (project in file("modules/app"))
   .settings(
     name := "register-app",
     libraryDependencies ++= Seq(
-      "com.raquo"                     %%% "laminar"           % "17.2.0",
+      "com.raquo"                     %%% "laminar"           % "17.2.1",
       "com.softwaremill.sttp.tapir"   %%% "tapir-sttp-client" % tapirVersion,
       "com.softwaremill.sttp.tapir"   %%% "tapir-json-zio"    % tapirVersion,
       "com.softwaremill.sttp.client3" %%% "zio"               % sttpVersion,
-      "dev.zio"                       %%% "zio-json"          % "0.8.0",
-      "dev.zio"                       %%% "zio-prelude"       % "1.0.0-RC44",
+      "dev.zio"                       %%% "zio-json"          % zioJsonVersion,
+      "dev.zio"                       %%% "zio-prelude"       % zioPreludeVersion,
       "io.github.iltotore"            %%% "iron"              % ironVersion,
-      "io.github.cquiroz"             %%% "scala-java-time"   % "2.5.0",
+      "io.github.cquiroz"             %%% "scala-java-time"   % scalaJavaTimeVersion,
       // Test dependencies
       "dev.zio"                       %%% "zio-test"          % zioVersion   % Test,
       "dev.zio"                       %%% "zio-test-sbt"      % zioVersion   % Test

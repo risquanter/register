@@ -27,7 +27,7 @@ import com.risquanter.register.http.errors.TreeScope
   *    call is present in this controller, but the SpiceDB backend is not yet
   *    deployed. Currently resolved by [[AuthorizationServiceNoOp]], which
   *    always permits; full enforcement activates once SpiceDB is provisioned.
-  * @see ADR-024 — Application as Pure PEP
+  *    The application reads authorization state and never writes it (ADR-024).
   */
 class QueryController private (
   queryService: QueryService,
@@ -49,7 +49,7 @@ class QueryController private (
         ws     <- workspaceStore.resolveTreeWorkspace(key, treeId)
         branch <- ActiveBranch.resolve(ws.id, activeBranch)
         parsed <- ZIO.fromEither(QueryRequest.resolve(req)).mapError(QueryService.rejected)
-        result <- queryService.evaluate(ws.id, treeId, parsed, ws.seedEntityId, branch, at)
+        result <- queryService.evaluate(ws.id, treeId, req.query, parsed, ws.seedEntityId, branch, at)
       yield result).wireEither(TreeScope.InTree(treeId))
   }
 

@@ -716,11 +716,13 @@ New:
   `literalKind` gives. `gt_loss(p95(x, "inherent"), "5000000")` is refused
   with `LiteralKindMismatch` at `Loss`, and `eq(x, node_id(42))` at
   `NodeIdLiteral`.
-- `QueryServiceLiveSpec`: the answer's `queryEcho` is the request's text. The
-  query of §2.4 is refused with `ScopeVariablesNotAnswered`, and no defect is
-  raised.
+- `QueryServiceLiveSpec`: the answer's `queryEcho` is the request's text.
 - `QueryRequestSpec`: a query with five answer variables is refused with
-  `TooManyAnswerVariables(4)`.
+  `TooManyAnswerVariables(4)`. The query of §2.4 is refused by
+  `QueryRequest.resolve` as `Unparseable(ScopeVariablesNotAnswered(List(y), 0, Nil))`,
+  and no defect is raised. The engine raises that refusal in
+  `ParsedQuery.mk`, while the parser builds the query, so it never reaches
+  `QueryService.evaluate`, which takes a parsed query.
 - `MitigationScopeResolverSpec`: a stored `eq(x, node_id(42))` resolves to
   `ScopeOutcome.Failed` with `LiteralKindMismatch`, and a stored predicate's
   matches are the same set as before.
@@ -842,8 +844,24 @@ from the GitHub release.
 | scala-java-time, both sites | 2.5.0 | 2.11.0 (2026-11-15) |
 | laminar | 17.2.0 | 17.2.1 (2025-03-26) |
 
-Scala stays at 3.10.1 (2026-11-10), the newest release. zio-ulid 1.3.1 and
-quill-jdbc-zio 4.8.6 have no newer release.
+Scala stays at 3.10.1 (2026-11-10), the newest release. zio-ulid 1.3.1 has no
+newer release.
+
+Quill moves from `"io.getquill" %% "quill-jdbc-zio" % "4.8.6"` to
+`"dev.zio" %% "quill-jdbc-zio" % "4.9.0"` (2026-10-27). Its release notes say:
+"Artifacts are published under `dev.zio`, not `io.getquill`." The first survey
+looked only under `io.getquill` and missed it. 4.9.0 is needed, not only newer.
+Quill 4.8.6 does not compile under Scala 3.10, because `->` became an inline
+method and Quill's macro no longer reads `update(_.field -> value)` as an
+assignment. 4.9.0 carries the fix, "adapt to changes in Scala 3.9/3.10"
+(zio/zio-protoquill #809). Checked on 2026-12-10:
+- the OSV database lists no vulnerability or malicious-package entry for
+  `dev.zio:quill-jdbc-zio_3`, `quill-sql_3` or `quill-engine_3` at 4.9.0;
+- the release's POM names `https://github.com/zio/zio-protoquill` as its
+  source, the repository that announces the move;
+- the publisher is the ZIO organisation, already trusted under ADR-020 §11.
+
+The Scala package stays `io.getquill`, so no import changes.
 
 `project/plugins.sbt` and `project/build.properties`:
 
@@ -857,6 +875,16 @@ quill-jdbc-zio 4.8.6 have no newer release.
 | sbt-buildinfo | 0.12.0 | 0.14.0 (2026-11-18) |
 | sbt-native-image | 0.3.4 | 0.7.0 (2026-11-21) |
 | sbt-assembly | 2.1.5 | 2.5.0 (2026-08-27) |
+
+`docs/dev/threat-models/tools/TmCheck.scala`, the threat model's reference
+check, run by scala-cli. Its `//> using` lines move to the versions `build.sbt`
+takes above:
+
+| Pin | Now | Target (published) |
+|---|---|---|
+| `//> using scala` | 3.6.4 | 3.10.1 (2026-11-10) |
+| `//> using dep dev.zio::zio-json` | 0.8.0 | 1.1.3 (2026-11-18) |
+| `//> using dep dev.zio::zio` | 2.1.24 | 2.1.27 (2026-10-13) |
 
 `modules/app/package.json`:
 
@@ -1021,7 +1049,9 @@ plan found, and SCS reads them as input.
   `docs/dev/TODO.md` item 76 covers its update and a review of its security
   approach. Neither this plan nor SCS depends on that item.
 
-Step backs found during implementation are recorded here as they occur.
+Step backs found during implementation are recorded here as they occur. None so
+far. ZIO 2.1.27 compiles the five trace-macro sites under Scala 3.10.1, and
+Quill 4.9.0 compiles the workspace store (§11.1).
 
 ### 11.7 Verification
 
@@ -1045,6 +1075,17 @@ npm audit                         # expected: 0 vulnerabilities
 npm ci
 npm audit                         # expected: 0 vulnerabilities
 npm audit signatures              # expected: no failures
+```
+
+The threat model's reference check, run by the user, because scala-cli fetches
+the script's new dependencies. It passed with Scala CLI 1.18.0, which SDKMAN's
+`scala 3.10.1` candidate carries. `--server=false` compiles without the Bloop
+compile server, because the server scala-cli starts on the development host,
+Bloop 2.0.19, fails on Scala 3.10.1 with a `NoClassDefFoundError`:
+
+```bash
+scala run --server=false docs/dev/threat-models/tools/TmCheck.scala -- docs/dev/threat-models/COMPOSE-PERSISTENT-TM.cdx.json
+# expected: the last line is "decoded, references resolve"
 ```
 
 Images, built by the user. The builders first, then the production images:

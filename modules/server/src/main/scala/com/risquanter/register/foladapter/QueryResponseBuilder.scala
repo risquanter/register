@@ -1,7 +1,7 @@
 package com.risquanter.register.foladapter
 
 import com.risquanter.register.domain.data.LECNodeCurve.QuantileLevel
-import com.risquanter.register.domain.data.iron.NodeId
+import com.risquanter.register.domain.data.iron.{NodeId, QueryText}
 import com.risquanter.register.foladapter.RiskTreeKnowledgeBase.given
 import com.risquanter.register.http.responses.{QueryMatch, QueryResponse}
 import com.risquanter.register.simulation.{LECGenerator, LossDistribution}
@@ -25,8 +25,8 @@ object QueryResponseBuilder:
 
   /** The matched nodes, in the engine's order.
     *
-    * Satisfying elements arrive as `Set[Value]` — sort-tagged runtime values
-    * from the typed pipeline. Node-sorted values are projected to `NodeId` via
+    * Satisfying elements arrive as a `Vector[Value]` in the domain's order:
+    * sort-tagged runtime values from the typed pipeline. Node-sorted values are projected to `NodeId` via
     * `extract[NodeId]`; non-node values (Loss, Probability) are filtered out
     * since they do not represent tree nodes.
     */
@@ -52,10 +52,10 @@ object QueryResponseBuilder:
   /** Builds a response from vql-engine typed evaluation output.
     *
     * @param output    Evaluation output containing result, range, and satisfying elements
-    * @param queryEcho Original query text for echo-back
+    * @param queryEcho The query's text as the request sent it
     * @param matches   The matched nodes with their figures, in the answer's order
     */
-  def from(output: EvaluationOutput[Value], queryEcho: String, matches: List[QueryMatch]): QueryResponse =
+  def from(output: EvaluationOutput[Value], queryEcho: QueryText.QueryText, matches: List[QueryMatch]): QueryResponse =
     QueryResponse(
       satisfied       = output.satisfied,
       proportion      = output.proportion,

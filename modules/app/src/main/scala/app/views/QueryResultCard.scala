@@ -29,6 +29,9 @@ object QueryResultCard:
   private val Satisfied: String    = "SATISFIED"
   private val NotSatisfied: String = "NOT SATISFIED"
 
+  /** A proportion of 1 is 100 percent. */
+  private val PercentPerWhole: Double = 100.0
+
   private val MatchesLabel: String = "Matching nodes:"
   private val NoMatches: String    = "No matching nodes."
 
@@ -67,7 +70,7 @@ object QueryResultCard:
     val (satisfiedCls, satisfiedText) = r.satisfied match
       case true  => ("badge-satisfied", Satisfied)
       case false => ("badge-not-satisfied", NotSatisfied)
-    val pct = (r.proportion * 100).round.toInt
+    val pct = (r.proportion * PercentPerWhole).round.toInt
 
     div(
       cls := "query-result-loaded",
@@ -75,7 +78,7 @@ object QueryResultCard:
       div(
         cls := "query-result-verdict",
         span(cls := s"query-badge $satisfiedCls", satisfiedText),
-        span(cls := "query-echo", r.queryEcho)
+        span(cls := "query-echo", r.queryEcho.value)
       ),
       // Proportion bar
       div(

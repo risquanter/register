@@ -15,6 +15,7 @@ import com.risquanter.register.testutil.TestHelpers
 import com.risquanter.register.testutil.ConfigTestLoader.withCfg
 
 import vql.parser.VagueQueryParser
+import vql.sampling.{EvaluationMode, HDRConfig}
 import vql.semantics.VagueSemantics
 import vql.error.TypeCheckError
 import vql.typed.{FolModel, QueryBinder}
@@ -106,10 +107,16 @@ object BinderIntegrationSpec extends ZIOSpecDefault with TestHelpers:
         val parsed = VagueQueryParser.parse(text).toOption.get
         val result = for
           folModel <- FolModel(kb.catalog, kb.model)
-          output   <- VagueSemantics.evaluateTyped(parsed, folModel)
+          output   <- VagueSemantics.evaluateTyped(
+                        query = parsed,
+                        folModel = folModel,
+                        answerTuple = Map.empty,
+                        mode = EvaluationMode.Exact,
+                        hdrConfig = HDRConfig.default
+                      )
         yield output
         val satisfyingNames = result.toOption.map { out =>
-          out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => idToName.get(id); case _ => None })
+          out.satisfyingElements.flatMap(v => v.raw match { case id: NodeId => idToName.get(id); case _ => None }).toSet
         }
         assertTrue(
           result.isRight,
@@ -127,8 +134,8 @@ object BinderIntegrationSpec extends ZIOSpecDefault with TestHelpers:
         assertTrue(
           bound.isLeft,
           bound.left.toOption.exists(_.exists {
-            case TypeCheckError.UnparseableConstant(name, _, _) => name.value == "Nonexistent"
-            case _                                              => false
+            case TypeCheckError.UnparseableConstant(_, name) => name.value == "Nonexistent"
+            case _                                           => false
           })
         )
       },

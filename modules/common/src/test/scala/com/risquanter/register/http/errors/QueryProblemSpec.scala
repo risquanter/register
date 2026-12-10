@@ -63,6 +63,20 @@ object QueryProblemSpec extends ZIOSpecDefault:
           assertTrue("""{"kind":"Unbound","problems":[]}""".fromJson[QueryProblem].isLeft)
         }
       ),
+      suite("the refusals vql-engine 0.24.0 adds, on the wire")(
+        test("each round-trips through JSON") {
+          val y = QueryVariableName.Word(QueryWord.fromString("y").toOption.get)
+          val problems: List[QueryProblem] = List(
+            QueryProblem.Unparseable(Positioned(QueryPosition.Unknown(), ParseProblem.Lexical(LexProblem.TokenTooLong(64)))),
+            QueryProblem.Unparseable(Positioned(QueryPosition.Unknown(), ParseProblem.Nesting(NestingProblem.TooManyCommas(128)))),
+            QueryProblem.Unparseable(Positioned(QueryPosition.Unknown(), ParseProblem.ScopeVariablesNotAnswered(List(y), 3, Nil))),
+            QueryProblem.Unparseable(Positioned(QueryPosition.Unknown(), ParseProblem.TooManyAnswerVariables(4))),
+            QueryProblem.Unbound(NonEmptyList(Positioned(QueryPosition.Unknown(),
+              BindProblem.LiteralKindMismatch(QueryLiteral.fromString("5000000").toOption.get, QuerySort.Loss))))
+          )
+          assertTrue(problems.forall(p => p.toJson.fromJson[QueryProblem] == Right(p)))
+        }
+      ),
       suite("describe")(
         test("joins each bind problem's sentence") {
           assertTrue(QueryProblem.describe(unbound) ==

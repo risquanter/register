@@ -6,7 +6,7 @@ import sttp.tapir.Schema
 import sttp.tapir.generic.Configuration
 import zio.json.{DeriveJsonCodec, JsonCodec, jsonDiscriminator}
 import lexer.{LiteralText, SymbolText}
-import vql.error.TypeCheckError
+import vql.error.{LiteralKind, TypeCheckError}
 import vql.id.TypeId
 
 import com.risquanter.register.common.FolSymbols.{QueryGrammarSymbol, QuerySort}
@@ -85,6 +85,11 @@ enum BindProblem:
 
   /** A literal the sort it stands in cannot read. */
   case UnreadableLiteral(text: QueryLiteral.QueryLiteral, sort: QuerySort)
+
+  /** A literal of the other kind from the one its sort takes: a number between
+    * quotes where a loss is expected, or a bare number where a node id is
+    * expected. The kind expected is `sort.literalKind`. */
+  case LiteralKindMismatch(text: QueryLiteral.QueryLiteral, sort: QuerySort)
   case SortMismatch(site: MismatchSite, expected: QuerySort, actual: QuerySort)
   case ConflictingSorts(variable: QueryVariableName, left: QuerySort, right: QuerySort)
 
@@ -145,11 +150,17 @@ object BindProblem:
         left     <- sort(left, "ConflictingTypes")
         right    <- sort(right, "ConflictingTypes")
       yield ConflictingSorts(variable, left, right)
-    case TypeCheckError.UnparseableConstant(_, sortId, sourceText) =>
+    case TypeCheckError.UnparseableConstant(sortId, sourceText) =>
       for
         text <- literal(sourceText)
         sort <- sort(sortId, "UnparseableConstant")
       yield UnreadableLiteral(text, sort)
+    case TypeCheckError.LiteralKindMismatch(sortId, expected, sourceText) =>
+      for
+        text <- literal(sourceText)
+        sort <- sort(sortId, "LiteralKindMismatch")
+        _    <- Either.cond(sort.literalKind.contains(expected), (), "LiteralKindMismatch states a kind its sort does not take")
+      yield LiteralKindMismatch(text, sort)
     case TypeCheckError.TypeNotQuantifiable(sortId) =>
       sort(sortId, "TypeNotQuantifiable").map(NotQuantifiable(_))
     case TypeCheckError.UnexpectedFreeVar(name) =>
@@ -161,7 +172,7 @@ object BindProblem:
   def namesAbsentNode(problem: BindProblem): Boolean = problem match
     case UnreadableLiteral(_, sort)    => QuerySort.NodeReferences.contains(sort)
     case UnknownConstant(_) | UnknownPredicate(_) | UnknownFunction(_) | ArityMismatch(_, _, _, _) |
-         SortMismatch(_, _, _) | ConflictingSorts(_, _, _) | UnconstrainedVariable(_) | NotQuantifiable(_) => false
+         LiteralKindMismatch(_, _) | SortMismatch(_, _, _) | ConflictingSorts(_, _, _) | UnconstrainedVariable(_) | NotQuantifiable(_) => false
 
   /** The sentence for one bind problem.
     *
@@ -182,7 +193,15 @@ object BindProblem:
     case UnreadableLiteral(text, sort) if QuerySort.NodeReferences.contains(sort) =>
       s"No node is named ${doubleQuoted(text.value)} in this tree"
     case UnreadableLiteral(text, sort) =>
-      s"${doubleQuoted(text.value)} cannot be read as ${sortWord(sort)}"
+      s"${literalWords(text, sort)} cannot be read as ${sortWord(sort)}"
+    case LiteralKindMismatch(text, sort) =>
+      sort.literalKind match
+        case Some(LiteralKind.Numeral) =>
+          s"${sortWord(sort).capitalize} is written as a number without quotes, and the query writes ${doubleQuoted(text.value)}"
+        case Some(LiteralKind.Text) =>
+          s"${sortWord(sort).capitalize} is written as text between quotes, and the query writes ${text.value}"
+        case None =>
+          s"${literalWords(text, sort)} cannot stand where ${sortWord(sort)} is expected"
     case SortMismatch(site, expected, actual) =>
       s"${siteWords(site)} is ${sortWord(actual)} where ${sortWord(expected)} is expected"
     case ConflictingSorts(variable, left, right) =>
@@ -214,6 +233,18 @@ object BindProblem:
 
   private def argumentWord(count: NonNegativeInt): String =
     if (count: Int) == 1 then "argument" else "arguments"
+
+  /** The literal as the query writes it: bare for a sort that takes numbers,
+    * between double quotes otherwise.
+    *
+    * {{{
+    * literalWords(QueryLiteral("0.5"), QuerySort.Loss)              // 0.5
+    * literalWords(QueryLiteral("IT Risk"), QuerySort.NodeIdLiteral) // "IT Risk"
+    * }}}
+    */
+  private def literalWords(text: QueryLiteral.QueryLiteral, sort: QuerySort): String = sort.literalKind match
+    case Some(LiteralKind.Numeral)     => text.value
+    case Some(LiteralKind.Text) | None => doubleQuoted(text.value)
 
   private def quoted(text: String): String = s"'$text'"
   private def doubleQuoted(text: String): String = "\"" + text + "\""

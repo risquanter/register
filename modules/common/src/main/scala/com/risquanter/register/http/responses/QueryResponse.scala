@@ -1,7 +1,7 @@
 package com.risquanter.register.http.responses
 
 import zio.json.{DeriveJsonCodec, JsonCodec}
-import com.risquanter.register.domain.data.iron.{NodeId, NonNegativeLong}
+import com.risquanter.register.domain.data.iron.{NodeId, NonNegativeLong, QueryText}
 import com.risquanter.register.domain.data.iron.given
 
 /** One node the query matched, with the figure the matches are ordered by:
@@ -24,7 +24,7 @@ object QueryMatch:
   * @param satisfyingCount how many of those nodes satisfy the scope condition
   * @param matches         the nodes that satisfied the condition, largest figure
   *                        first, equal figures by node id
-  * @param queryEcho       the original query text, echoed for display and logging
+  * @param queryEcho       the query's text as the request sent it
   */
 final case class QueryResponse(
   satisfied: Boolean,
@@ -33,7 +33,7 @@ final case class QueryResponse(
   sampleSize: Int,
   satisfyingCount: Int,
   matches: List[QueryMatch],
-  queryEcho: String
+  queryEcho: QueryText.QueryText
 )
 
 object QueryResponse:

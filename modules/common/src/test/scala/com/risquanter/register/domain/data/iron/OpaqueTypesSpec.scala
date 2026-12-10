@@ -8,6 +8,15 @@ import com.risquanter.register.domain.errors.{ErrorLocation, FieldProblem, Valid
 
 object OpaqueTypesSpec extends ZIOSpecDefault {
 
+  /** vql-engine's `TokenText.MaxLength`: the longest word or variable name its lexer emits. */
+  private val MaxWordLength: Int = 64
+
+  /** vql-engine's `TokenText.MaxDecimalLength`: the longest decimal or literal its lexer emits. */
+  private val MaxDecimalLength: Int = 129
+
+  /** A decimal of `length` characters: a digit, a dot, and digits. */
+  private def decimalOf(length: Int): String = "0." + "1" * (length - 2)
+
   def spec = suite("OpaqueTypes")(
     suite("SafeShortStr type alias")(
       test("accepts valid non-blank string under 50 chars") {
@@ -190,6 +199,12 @@ object OpaqueTypesSpec extends ZIOSpecDefault {
           QueryVariable.fromString("x'").isLeft,
           QueryVariable.fromString("é").isLeft
         )
+      },
+      test("accepts a name at the engine's word bound and refuses one character past it") {
+        assertTrue(
+          QueryVariable.fromString("x" * MaxWordLength).isRight,
+          QueryVariable.fromString("x" * (MaxWordLength + 1)).isLeft
+        )
       }
     ),
 
@@ -210,6 +225,12 @@ object OpaqueTypesSpec extends ZIOSpecDefault {
           QueryWord.fromString("<b>").isLeft,
           QueryWord.fromString("é").isLeft
         )
+      },
+      test("accepts a word at the engine's word bound and refuses one character past it") {
+        assertTrue(
+          QueryWord.fromString("w" * MaxWordLength).isRight,
+          QueryWord.fromString("w" * (MaxWordLength + 1)).isLeft
+        )
       }
     ),
 
@@ -223,6 +244,12 @@ object OpaqueTypesSpec extends ZIOSpecDefault {
           QueryDecimal.fromString(".5").isLeft,
           QueryDecimal.fromString("5.").isLeft,
           QueryDecimal.fromString("-0.5").isLeft
+        )
+      },
+      test("accepts a decimal at the engine's decimal bound and refuses one character past it") {
+        assertTrue(
+          QueryDecimal.fromString(decimalOf(MaxDecimalLength)).isRight,
+          QueryDecimal.fromString(decimalOf(MaxDecimalLength + 1)).isLeft
         )
       }
     ),
@@ -243,6 +270,12 @@ object OpaqueTypesSpec extends ZIOSpecDefault {
           QueryLiteral.fromString("a&b").isLeft,
           QueryLiteral.fromString("a\nb").isLeft,
           QueryLiteral.fromString("é").isLeft
+        )
+      },
+      test("accepts a literal at the engine's decimal bound and refuses one character past it") {
+        assertTrue(
+          QueryLiteral.fromString("a" * MaxDecimalLength).isRight,
+          QueryLiteral.fromString("a" * (MaxDecimalLength + 1)).isLeft
         )
       }
     ),

@@ -4,7 +4,7 @@ import io.github.iltotore.iron.autoRefine
 import zio.json.*
 import zio.test.*
 import lexer.{LiteralText, SymbolText, VariableText}
-import vql.error.TypeCheckError
+import vql.error.{LiteralKind, TypeCheckError}
 import vql.id.TypeId
 
 import com.risquanter.register.common.FolSymbols.{QueryGrammarSymbol, QuerySort}
@@ -42,8 +42,13 @@ object BindProblemSpec extends ZIOSpecDefault:
             BindProblem.fromTypeCheckError(TypeCheckError.ConflictingTypes(VariableText.of("x"), node, loss)) ==
               Right(BindProblem.ConflictingSorts(variable("x"), QuerySort.Node, QuerySort.Loss)),
             BindProblem.fromTypeCheckError(TypeCheckError.UnparseableConstant(
-              LiteralText("Cyber"), TypeId(QuerySort.NodeNameLiteral.symbol), LiteralText("Cyber"))) ==
+              TypeId(QuerySort.NodeNameLiteral.symbol), LiteralText("Cyber"))) ==
               Right(BindProblem.UnreadableLiteral(literal("Cyber"), QuerySort.NodeNameLiteral)),
+            BindProblem.fromTypeCheckError(TypeCheckError.LiteralKindMismatch(loss, LiteralKind.Numeral, LiteralText("5000000"))) ==
+              Right(BindProblem.LiteralKindMismatch(literal("5000000"), QuerySort.Loss)),
+            BindProblem.fromTypeCheckError(TypeCheckError.LiteralKindMismatch(
+              TypeId(QuerySort.NodeIdLiteral.symbol), LiteralKind.Text, LiteralText("42"))) ==
+              Right(BindProblem.LiteralKindMismatch(literal("42"), QuerySort.NodeIdLiteral)),
             BindProblem.fromTypeCheckError(TypeCheckError.TypeNotQuantifiable(loss)) ==
               Right(BindProblem.NotQuantifiable(QuerySort.Loss))
           )
@@ -62,6 +67,12 @@ object BindProblemSpec extends ZIOSpecDefault:
             BindProblem.fromTypeCheckError(TypeCheckError.UnexpectedFreeVar(VariableText.of("y"))).isLeft,
             BindProblem.fromTypeCheckError(TypeCheckError.TypeNotQuantifiable(TypeId("Asset"))).isLeft
           )
+        },
+        test("a literal kind the sort does not take is a defect") {
+          assertTrue(
+            BindProblem.fromTypeCheckError(TypeCheckError.LiteralKindMismatch(loss, LiteralKind.Text, LiteralText("5000000"))).isLeft,
+            BindProblem.fromTypeCheckError(TypeCheckError.LiteralKindMismatch(node, LiteralKind.Text, LiteralText("x"))).isLeft
+          )
         }
       ),
       suite("namesAbsentNode")(
@@ -70,6 +81,7 @@ object BindProblemSpec extends ZIOSpecDefault:
             !BindProblem.namesAbsentNode(BindProblem.UnknownConstant(literal("Cyber"))),
             BindProblem.namesAbsentNode(BindProblem.UnreadableLiteral(literal("Cyber"), QuerySort.NodeNameLiteral)),
             !BindProblem.namesAbsentNode(BindProblem.UnreadableLiteral(literal("bad"), QuerySort.NodeIdLiteral)),
+            !BindProblem.namesAbsentNode(BindProblem.LiteralKindMismatch(literal("42"), QuerySort.NodeIdLiteral)),
             !BindProblem.namesAbsentNode(BindProblem.UnknownPredicate(symbol("lef")))
           )
         }
@@ -82,6 +94,7 @@ object BindProblemSpec extends ZIOSpecDefault:
             BindProblem.ArityMismatch(symbol("leaf"), SymbolKind.Function, 1, 2),
             BindProblem.UnknownConstant(literal("Cyber")),
             BindProblem.UnreadableLiteral(literal("Cyber"), QuerySort.NodeNameLiteral),
+            BindProblem.LiteralKindMismatch(literal("5000000"), QuerySort.Loss),
             BindProblem.SortMismatch(MismatchSite.Constant(literal("1")), QuerySort.Loss, QuerySort.Node),
             BindProblem.ConflictingSorts(variable("x"), QuerySort.Node, QuerySort.Mitigation),
             BindProblem.UnconstrainedVariable(variable("x")),
@@ -109,7 +122,15 @@ object BindProblemSpec extends ZIOSpecDefault:
             BindProblem.describe(BindProblem.UnreadableLiteral(literal("Cyber"), QuerySort.NodeNameLiteral)) ==
               "No node is named \"Cyber\" in this tree",
             BindProblem.describe(BindProblem.UnreadableLiteral(literal("abc"), QuerySort.Loss)) ==
-              "\"abc\" cannot be read as a loss",
+              "abc cannot be read as a loss",
+            BindProblem.describe(BindProblem.UnreadableLiteral(literal("x"), QuerySort.MitigationIdLiteral)) ==
+              "\"x\" cannot be read as a mitigation id",
+            BindProblem.describe(BindProblem.LiteralKindMismatch(literal("5000000"), QuerySort.Loss)) ==
+              "A loss is written as a number without quotes, and the query writes \"5000000\"",
+            BindProblem.describe(BindProblem.LiteralKindMismatch(literal("42"), QuerySort.NodeIdLiteral)) ==
+              "A node id is written as text between quotes, and the query writes 42",
+            BindProblem.describe(BindProblem.LiteralKindMismatch(literal("x"), QuerySort.Node)) ==
+              "\"x\" cannot stand where a node is expected",
             BindProblem.describe(BindProblem.SortMismatch(MismatchSite.Variable(variable("x")), QuerySort.Node, QuerySort.Loss)) ==
               "The variable 'x' is a loss where a node is expected",
             BindProblem.describe(BindProblem.SortMismatch(MismatchSite.FunctionReturn(symbol("p95")), QuerySort.Probability, QuerySort.Loss)) ==
