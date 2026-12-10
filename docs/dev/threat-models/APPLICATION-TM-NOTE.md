@@ -51,6 +51,13 @@ of that name in the shell that runs `docker compose` replaces the default
 service. Only register-server has a resource limit
 (APPLICATION-TM §4, T19 and T23).
 
+**Assumption — every container process has an empty effective capability
+set.** A non-root process holds no effective capability unless a file in its
+image grants one (APPLICATION-TM §4, T19). The check, with the `persistence`
+and `observability` profiles up:
+`for c in $(docker compose --profile persistence --profile observability ps -q); do grep CapEff /proc/$(docker inspect -f '{{.State.Pid}}' "$c")/status; done`
+prints `0000000000000000` for every container.
+
 ## All flows
 
 **Observation — compose encrypts no flow.** Every flow in compose is plain HTTP,
@@ -181,20 +188,31 @@ in the `register` namespace.
 
 ## PostgreSQL
 
-**Observation — the image requires a password for connections from other
-containers.** With compose's settings, `postgres:17-alpine` writes a
-`pg_hba.conf` that trusts local and loopback connections and ends in
-`host all all all scram-sha-256`. A connection from another container with a
-wrong password is refused. That is the model's B3 control.
+**Assumption — the image requires a password for connections from other
+containers.** With compose's settings, the image writes a `pg_hba.conf` that
+trusts local and loopback connections and ends in
+`host all all all scram-sha-256`, so a connection from another container with a
+wrong password is refused. That is the model's B3 control. The check, with the
+`persistence` profile up:
+`docker exec register-postgres sh -c 'tail -1 "$PGDATA/pg_hba.conf"'` prints
+`host all all all scram-sha-256`.
 
-**Observation — the application's role is a superuser.** The image creates
-`POSTGRES_USER`, here `register_app`, as a superuser, and
-`select rolsuper from pg_roles` answers true for it (APPLICATION-TM §4, T20).
+**Assumption — the application's role is a superuser.** The image creates
+`POSTGRES_USER`, here `register_app`, as a superuser (APPLICATION-TM §4, T20).
+The check, with the `persistence` profile up:
+`docker exec register-postgres psql -U register_app -d register -tc "select rolsuper from pg_roles where rolname = 'register_app'"`
+prints `t`.
 
-**Observation — its image is not pinned.** Compose runs `postgres:17-alpine`, a
-tag that moves. ADR-020 §1: "Floating ranges or unpinned installs are
-forbidden." Every `FROM` line in `containers/` is pinned by digest. This image
-is not, so a moved tag changes what runs.
+**Assumption — the server runs as uid 70, and the image holds no setuid file.**
+The image sets both, and T19 rests on them. The checks, with the `persistence`
+profile up: `docker top register-postgres -o uid,comm` shows uid 70 for every
+postgres process, and
+`docker run --rm --network none --entrypoint find postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b / -xdev -perm -4000 -type f`
+prints nothing.
+
+**Observation — its image is pinned by digest.** Compose runs
+`postgres:18.6-alpine3.24` with its digest (`docker-compose.yml`), as ADR-020 §1
+requires: "A specific semver tag plus a digest."
 
 **Observation — no BATS suite runs the PostgreSQL workspace store.** Suite A
 starts the `persistence` profile and sets only `REGISTER_REPOSITORY_TYPE=irmin`,
@@ -234,9 +252,14 @@ profile runs.
 process inside the collector container can rewrite the file in the repository
 checkout on the host (APPLICATION-TM §2.5, DF15).
 
-**Observation — its image is pinned by version, not by digest.** Compose runs
-`otel/opentelemetry-collector-contrib:0.95.0`. ADR-020 §1 requires exact pins,
-and the Dockerfiles in `containers/` pin their images by digest as well.
+**Assumption — its image runs as uid 10001.** T19 and T21 rest on it. The
+check:
+`docker image inspect --format '{{.Config.User}}' otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f`
+prints `10001`.
+
+**Observation — its image is pinned by digest.** Compose runs
+`otel/opentelemetry-collector-contrib:0.166.0` with its digest
+(`docker-compose.yml`), as ADR-020 §1 requires.
 
 ## Single-page application
 

@@ -38,10 +38,13 @@ with the sentence "Illustrative estimate, not an expert assessment."
 names an object that exists, and prints the boundaries each flow crosses:
 
 ```
-scala run docs/dev/threat-models/tools/TmCheck.scala -- docs/dev/threat-models/COMPOSE-PERSISTENT-TM.cdx.json
+scala run --server=false docs/dev/threat-models/tools/TmCheck.scala -- docs/dev/threat-models/COMPOSE-PERSISTENT-TM.cdx.json
 ```
 
-It ends with the line `decoded, references resolve`.
+It ends with the line `decoded, references resolve`. `--server=false` makes
+scala-cli compile in its own process. The Bloop compile server it otherwise
+starts, version 2.0.19 on the development host, fails with a
+`NoClassDefFoundError` on the script's Scala 3.10.1.
 
 **What the model leaves out.** Building the images is outside it: ADR-020
 governs the sources a build fetches from. The test stacks and the development
@@ -273,10 +276,11 @@ under its number.
 ## 5. The threats: evidence and outstanding work
 
 The JSON document holds each threat. This section adds, per threat, how far
-the evidence behind it reaches and what work is outstanding. Eighteen of the
+the evidence behind it reaches and what work is outstanding. Seventeen of the
 nineteen threats have no control that stops them as built. The risk of each is
 accepted, with the reason "The system is in development and has no live
-deployment." T5 has a control that a test proves.
+deployment." T5 has a control that a test proves. T18 has a control that no test
+proves. The response to each of these two is `reduce`.
 
 | Threat | Evidence and outstanding work |
 |---|---|
@@ -287,16 +291,16 @@ deployment." T5 has a control that a test proves.
 | T9: One request exhausts the seed-entity counter | Run against `local/register-server:0.25.0` on PostgreSQL. After one such create, `workspace_seed_entity_id_seq` stood at 99999999 |
 | T10: Nothing bounds the simulations in flight | Read from the code. `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md` connects the configured value |
 | T11: Irmin serves any caller with no credential | Suite A reads Irmin on `http://localhost:9080/graphql` with no credential, which shows the read path as built. A write from outside register-server has not been exercised |
-| T12: PostgreSQL accepts a password that is public | The takeover is read from the code, which resolves a key by `key_hash` alone, and has not been run. Checked against `postgres:17-alpine`: `pg_hba.conf` ends in `host all all all scram-sha-256` |
+| T12: PostgreSQL accepts a password that is public | The takeover is read from the code, which resolves a key by `key_hash` alone, and has not been run. Checked against `postgres:17-alpine`: `pg_hba.conf` ends in `host all all all scram-sha-256`. For `postgres:18.6-alpine3.24`, which compose runs, this is assumption AS7 |
 | T13: The collector accepts telemetry from any caller | Read from `otel-collector-config.yaml`. The threat exists only while the `observability` profile runs. Port 8889 serves operation, authorization and simulation counts, labelled by node identifier and failure kind, and no query text, workspace key or workspace identifier (APPLICATION-TM, T13) |
 | T14: Query text leaves register-server in span attributes | Checked at version 0.28.4 with the `observability` profile up: after the queries of `examples/demo-simple-curl.sh`, `docker logs otel-collector` held one summary line for a batch of 27 spans and none of `query.text`, `tree_id`, `node_id` or a node name. ADR-028 appendix §9 rules that the span carries no query text |
 | T15: The SPA document carries no Content-Security-Policy | The STRIDE pass found no path that injects script. The entry records the missing second line of defence |
 | T16: An open event stream outlives its workspace key | Read from `SSEController`. The SPA opens no event stream, so only an API client reaches this today. What an event carries is not verified beyond the stream's existence |
 | T17: No record ties an action to a caller | Read from the code. That register-server's own log lines carry no client address is not verified line by line |
-| T18: Two runtime images are named by a tag alone | Read from `docker-compose.yml`. The collector's image applies only with the `observability` profile |
-| T19: A compromised container can intercept traffic inside the deployment | Checked against the local images: the user each runs as, the empty effective capability set, and the absence of setuid files in the postgres image. The interception itself has not been run |
-| T20: PostgreSQL's one role administers the database | Checked against `postgres:17-alpine` with compose's settings: `select rolsuper from pg_roles` answered true for `register_app` |
-| T21: The collector can rewrite its own configuration on the host | Checked on the assessed host, where the write fails. The image runs as uid 10001 (`docker inspect`) |
+| T18: A runtime image is replaced behind its registry tag | Mitigated: `docker-compose.yml` names the postgres and collector images with a digest, and the runtime stage of each local image starts from a base fixed by digest. No test checks that every image line carries a digest. The collector's image applies only with the `observability` profile |
+| T19: A compromised container can intercept traffic inside the deployment | The users of nginx, Irmin and register-server are set by the USER lines of their Dockerfiles. The users of the postgres and collector images, the empty effective capability set and the absence of setuid files in the postgres image were checked against `postgres:17-alpine` and collector 0.95.0. For the images compose runs they are assumptions AS9, AS10 and AS11. The interception itself has not been run |
+| T20: PostgreSQL's one role administers the database | Checked against `postgres:17-alpine` with compose's settings: `select rolsuper from pg_roles` answered true for `register_app`. For `postgres:18.6-alpine3.24` this is assumption AS8 |
+| T21: The collector can rewrite its own configuration on the host | Checked on the assessed host, where the write fails. Collector 0.95.0 ran as uid 10001 (`docker inspect`). For 0.166.0 this is assumption AS10 |
 | T22: Every account the daemon's socket admits holds all data and all definitions | The control is the host's and is not in the repository. The three checks of assumption AS2 settle it on a given host |
 | T23: Container logs grow without a configured bound | Checked on the assessed host: the daemon's logging driver is `json-file`, and `/etc/docker/daemon.json` sets no `log-opts`. Another host's daemon may set a bound |
 
@@ -337,9 +341,9 @@ in its `mitigations` becomes one mitigation.
 
 - **The effect of each control.** A mitigation in the register changes a leaf's
   likelihood or its loss by a stated operation. The document states an effect
-  for one control only: the response of T5 carries `effectiveness.percentage`
-  0.95, and its `residualRisk` carries the likelihood that remains. For every
-  other control a person states whether it acts on the likelihood or on the
+  for two controls only. The response of T5 carries `effectiveness.percentage`
+  0.95, and the response of T18 carries 0.9. The `residualRisk` of each carries
+  the likelihood that remains. For every other control a person states whether it acts on the likelihood or on the
   loss, and by how much. `register:control-acts` says how the control works and
   not how much it removes.
 - **Every figure, before it is relied on.** The likelihoods and loss amounts

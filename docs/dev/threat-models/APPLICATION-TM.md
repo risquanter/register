@@ -983,7 +983,9 @@ triage:
   in_the_way: >
     Password authentication works as a whole. Checked against
     postgres:17-alpine: pg_hba.conf ends in host all all all scram-sha-256, and
-    a wrong password from another container is refused. The password is public,
+    a wrong password from another container is refused. For
+    postgres:18.6-alpine3.24, which compose runs, this is an assumption in
+    APPLICATION-TM-NOTE, with its check. The password is public,
     so the control stops nobody who reads the repository. Storing only the key's
     hash stops reading a key, not replacing one.
 decision: null
@@ -1314,55 +1316,59 @@ todo: null
 In `compose-inmem` no commit history exists. That register-server's own log
 lines carry no client address is not verified line by line.
 
-### T18: Two runtime images are named by a tag alone
+### T18: A runtime image is replaced behind its registry tag
 
 ```yaml
 id: T18
-label: Two runtime images are named by a tag alone
+label: A runtime image is replaced behind its registry tag
 stride: [tampering, elevation-of-privilege]
 flow: DF19
 element: null
 statement: >
   A party that can change what a registry serves for a tag, holding no access
-  to the host, can replace the image behind postgres:17-alpine or
-  otel/opentelemetry-collector-contrib:0.95.0, which leads to code of its choice
-  running inside B1 with the database's data or the telemetry, negatively
-  impacting the workspace records and every element the container can reach.
+  to the host, can replace the image behind a compose service's tag, which
+  leads to code of its choice running inside B1 with that service's data,
+  negatively impacting the workspace records, the telemetry and every element
+  the container can reach.
 invariant: Every image a container starts from is fixed by digest.
 failure_mode: >
-  docker-compose.yml names both images by tag with no digest. The daemon pulls
-  whatever the tag resolves to when the image is absent from the local image
-  store. Neither service sets read_only, no-new-privileges or a resource limit.
+  An image line with a tag and no digest makes the daemon pull whatever the tag
+  resolves to when the image is absent from the local image store. The postgres
+  and collector services set no read_only, no-new-privileges or resource limit,
+  so a replaced image runs with the service's full rights.
 mitigations:
   - control: A tag plus a digest on each image line
     adr: 'ADR-020 §1 ("A specific semver tag plus a digest. Never `:latest`, and never a tag alone.")'
-    implemented_in: null
+    implemented_in: docker-compose.yml
     test: null
 status:
-  compose-inmem: open
-  compose-persistent: open
+  compose-inmem: mitigated-untested
+  compose-persistent: mitigated-untested
   k3d-L1: not-assessed
   k3d-L2: not-assessed
-triage:
-  loss: >
-    The workspace records and the telemetry, and code of the attacker's choice
-    inside B1.
-  attempted_by: >
-    A party that controls what a registry serves for postgres:17-alpine or the
-    collector's tag, at a moment the image is absent from the local image store,
-    such as a first pull or after a prune.
-  in_the_way: >
-    An image already in the local image store is reused, which works as a whole
-    until it is removed. No digest fixes the image.
+triage: null
 decision: null
 related_code:
   - docker-compose.yml
 todo: null
 ```
 
-In `compose-inmem` only the collector's image applies, and only with the
-`observability` profile. The three images built from `containers/prod/` pin
-their bases by digest.
+`docker-compose.yml` names `postgres:18.6-alpine3.24` and
+`otel/opentelemetry-collector-contrib:0.166.0`, each with a digest. A digest
+makes the daemon refuse any other bytes, so a moved tag changes nothing that
+runs. The other three services start from `local/` images built from
+`containers/prod/`, and the runtime stage of each starts from a base fixed by
+digest. Their builder stages start from `local/` builder images, and building
+the images is outside this model. No test checks that
+every image line carries a digest, so the status is untested. In
+`compose-inmem` only the collector's image applies, and only with the
+`observability` profile.
+
+A digest fixes which bytes run. It does not show who built them: the bytes the
+digest names were the registry's answer on the day the digest was read. That
+is a separate threat, against how the project chooses and verifies what it
+pins, and it belongs to the supply-chain threat model that
+`docs/dev/plans/PLAN-SUPPLY-CHAIN-STRATEGY.md` builds.
 
 ### T19: A compromised container can intercept traffic inside the deployment
 
@@ -1402,11 +1408,13 @@ triage:
     trees on DF7.
   attempted_by: >
     An attacker who controls a container process and also gains root inside that
-    container. Checked against the local images: postgres runs as uid 70, nginx
-    as 101, Irmin and register-server as 65532, and each process's effective
-    capability set is empty. The postgres image holds no setuid file. Answering
-    address lookups for a neighbour needs NET_RAW in the effective set. The
-    collector's image runs as uid 10001.
+    container. nginx runs as uid 101, and Irmin and register-server as 65532,
+    set by the USER lines of their Dockerfiles. postgres runs as uid 70 and the
+    collector as uid 10001, set by their upstream images. The postgres image
+    holds no setuid file, and each process's effective capability set is empty.
+    Answering address lookups for a neighbour needs NET_RAW in the effective
+    set. The upstream images' users, the setuid files and the capability sets
+    are assumptions in APPLICATION-TM-NOTE, each with its check.
   in_the_way: >
     The non-root user works as a whole. no-new-privileges, which compose sets on
     register-server, the frontend and Irmin, works as a whole. The absence of
@@ -1419,8 +1427,11 @@ todo: null
 
 Every container keeps `NET_RAW` in its bounding set, because no service sets
 `cap_drop`. The processes run as non-root users with an empty effective set, so
-the threat needs root inside a container first. The collector's image sets
-`User` to 10001 (`docker inspect`).
+the threat needs root inside a container first. The users of the postgres and
+collector images, the absence of setuid files and the empty effective sets
+were read from `postgres:17-alpine` and collector 0.95.0. Compose runs
+`postgres:18.6-alpine3.24` and collector 0.166.0, so they are assumptions in
+APPLICATION-TM-NOTE until their checks run.
 
 ### T20: PostgreSQL's one role administers the database
 
@@ -1463,7 +1474,8 @@ triage:
   attempted_by: >
     Anyone through T12, or an attacker who controls register-server. Checked
     against postgres:17-alpine with compose's settings: register_app is a
-    superuser.
+    superuser. For postgres:18.6-alpine3.24, which compose runs, this is an
+    assumption in APPLICATION-TM-NOTE, with its check.
   in_the_way: >
     Nothing beyond T12's public password.
 decision: null
@@ -1474,8 +1486,9 @@ todo: null
 ```
 
 `register_app` is a superuser. The postgres image creates `POSTGRES_USER` as
-one, and `select rolsuper from pg_roles` answered true. The role can therefore
-run programs in the container.
+one, and `select rolsuper from pg_roles` answered true on `postgres:17-alpine`.
+On `postgres:18.6-alpine3.24` this is an assumption in APPLICATION-TM-NOTE,
+with its check. A superuser can run programs in the container.
 
 ### T21: The collector can rewrite its own configuration on the host
 
@@ -1516,8 +1529,9 @@ triage:
     The file's mode and owner on the host work as a whole. On this host the file
     is 0664, owned by uid 1000 and gid 989, and the daemon runs with userns-
     remap, so no container uid maps to either. The write therefore fails on this
-    host. The collector runs as uid 10001, so on any host the write fails unless
-    the file is writable by every account or owned by uid 10001.
+    host. The collector runs as uid 10001, an assumption in APPLICATION-TM-NOTE,
+    so on any host the write fails unless the file is writable by every account
+    or owned by uid 10001.
 decision: null
 related_code:
   - docker-compose.yml
@@ -1526,8 +1540,9 @@ todo: null
 ```
 
 Whether the write succeeds depends on the uid the upstream image runs as and on
-the file's mode on the host. The image runs as uid 10001, and on this host the
-write fails, as `triage` states.
+the file's mode on the host. Collector 0.95.0 ran as uid 10001 (`docker
+inspect`). For 0.166.0, which compose runs, the uid is an assumption in
+APPLICATION-TM-NOTE. On this host the write fails, as `triage` states.
 
 ### T22: Every account the daemon's socket admits holds all data and all definitions
 

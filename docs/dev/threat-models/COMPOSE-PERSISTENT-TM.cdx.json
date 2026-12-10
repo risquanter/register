@@ -96,7 +96,7 @@
           "name": "PostgreSQL",
           "type": "service",
           "zone": "B3",
-          "description": "Holds the workspace records: the key's SHA-256 hash and the workspace's trees. Image postgres:17-alpine, port 5432, published on the host. Compose sets no hardening."
+          "description": "Holds the workspace records: the key's SHA-256 hash and the workspace's trees. Image postgres:18.6-alpine3.24, port 5432, published on the host. Compose sets no hardening."
         },
         {
           "refId": "OTEL",
@@ -839,7 +839,7 @@
           "refId": "DF19c",
           "name": "Image of PostgreSQL",
           "type": "data",
-          "description": "What the upstream image postgres:17-alpine sets. The image is named by tag with no digest.",
+          "description": "What the upstream image postgres:18.6-alpine3.24 sets. The image is named by tag and digest.",
           "source": "IMG",
           "destination": "PG",
           "encrypted": false
@@ -857,7 +857,7 @@
           "refId": "DF19e",
           "name": "Image of the collector",
           "type": "data",
-          "description": "What the upstream image otel/opentelemetry-collector-contrib:0.95.0 sets. The image is named by tag with no digest.",
+          "description": "What the upstream image otel/opentelemetry-collector-contrib:0.166.0 sets. The image is named by tag and digest.",
           "source": "IMG",
           "destination": "OTEL",
           "encrypted": false
@@ -1020,6 +1020,55 @@
           ],
           "validity": "unknown",
           "validationMethod": "The operator states which networks the host's interfaces are on."
+        },
+        {
+          "refId": "AS7",
+          "description": "With compose's settings, the postgres image writes a pg_hba.conf that trusts local and loopback connections and ends in host all all all scram-sha-256, so a connection from another container with a wrong password is refused. Control C5 of B3 rests on this.",
+          "relatedAssets": [
+            "PG"
+          ],
+          "validity": "unknown",
+          "validationMethod": "With the persistence profile up, docker exec register-postgres sh -c 'tail -1 \"$PGDATA/pg_hba.conf\"' prints host all all all scram-sha-256."
+        },
+        {
+          "refId": "AS8",
+          "description": "The postgres image creates POSTGRES_USER, here register_app, as a superuser. T20 rests on this.",
+          "relatedAssets": [
+            "PG"
+          ],
+          "validity": "unknown",
+          "validationMethod": "With the persistence profile up, docker exec register-postgres psql -U register_app -d register -tc \"select rolsuper from pg_roles where rolname = 'register_app'\" prints t."
+        },
+        {
+          "refId": "AS9",
+          "description": "The postgres server runs as uid 70, and the postgres image holds no setuid file. T19 rests on this.",
+          "relatedAssets": [
+            "PG"
+          ],
+          "validity": "unknown",
+          "validationMethod": "With the persistence profile up, docker top register-postgres -o uid,comm shows uid 70 for every postgres process, and docker run --rm --network none --entrypoint find postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b / -xdev -perm -4000 -type f prints nothing."
+        },
+        {
+          "refId": "AS10",
+          "description": "The collector's image runs as uid 10001. T19 and T21 rest on this.",
+          "relatedAssets": [
+            "OTEL"
+          ],
+          "validity": "unknown",
+          "validationMethod": "docker image inspect --format '{{.Config.User}}' otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f prints 10001."
+        },
+        {
+          "refId": "AS11",
+          "description": "Every container process has an empty effective capability set. A non-root process holds no effective capability unless a file in its image grants one. T19 rests on this.",
+          "relatedAssets": [
+            "NGINX",
+            "SRV",
+            "IRMIN",
+            "PG",
+            "OTEL"
+          ],
+          "validity": "unknown",
+          "validationMethod": "With the persistence and observability profiles up, for c in $(docker compose --profile persistence --profile observability ps -q); do grep CapEff /proc/$(docker inspect -f '{{.State.Pid}}' \"$c\")/status; done prints 0000000000000000 for every container."
         }
       ],
       "visualizations": [
@@ -1666,8 +1715,8 @@
       },
       {
         "refId": "T18",
-        "name": "Two runtime images are named by a tag alone",
-        "description": "Failure mode:\ndocker-compose.yml names postgres:17-alpine and otel/opentelemetry-collector-contrib:0.95.0 by tag with no digest. The daemon pulls whatever the tag resolves to when the image is absent from the local image store. Neither service sets read_only, no-new-privileges or a resource limit. An image already in the local image store is reused until it is removed. The three images built from containers/prod/ pin their bases by digest.",
+        "name": "A runtime image is replaced behind its registry tag",
+        "description": "Failure mode:\nAn image line with a tag and no digest makes the daemon pull whatever the tag resolves to when the image is absent from the local image store. The postgres and collector services set no read_only, no-new-privileges or resource limit, so a replaced image runs with the service's full rights. As built, docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0 each with a digest, and the runtime stage of each of the three images built from containers/prod/ starts from a base fixed by digest.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1739,7 +1788,7 @@
       {
         "refId": "T20",
         "name": "PostgreSQL's one role administers the database",
-        "description": "Failure mode:\nCompose creates one role, POSTGRES_USER register_app. application.conf gives register.flyway.user and register.db.dataSource.user the same variable, so the role that serves requests also owns and migrates the schema. The postgres image creates POSTGRES_USER as a superuser, and select rolsuper from pg_roles answered true. The postgres service sets no read_only, no no-new-privileges and no resource limit.",
+        "description": "Failure mode:\nCompose creates one role, POSTGRES_USER register_app. application.conf gives register.flyway.user and register.db.dataSource.user the same variable, so the role that serves requests also owns and migrates the schema. The postgres image creates POSTGRES_USER as a superuser: select rolsuper from pg_roles answered true on postgres:17-alpine, and it is an assumption (AS8) for postgres:18.6-alpine3.24. The postgres service sets no read_only, no no-new-privileges and no resource limit.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1778,7 +1827,7 @@
       {
         "refId": "T21",
         "name": "The collector can rewrite its own configuration on the host",
-        "description": "Failure mode:\nCompose mounts ./otel-collector-config.yaml with no :ro flag. The collector service sets no read_only and no no-new-privileges. A rewritten file can add an exporter that sends every span to an outside address. Whether the write succeeds depends on the file's mode and owner on the host. On the assessed host the file is 0664, owned by uid 1000 and gid 989, and the daemon runs with userns-remap, so the write fails there. The collector runs as uid 10001, so on any host the write fails unless the file is writable by every account or owned by uid 10001.",
+        "description": "Failure mode:\nCompose mounts ./otel-collector-config.yaml with no :ro flag. The collector service sets no read_only and no no-new-privileges. A rewritten file can add an exporter that sends every span to an outside address. Whether the write succeeds depends on the file's mode and owner on the host. On the assessed host the file is 0664, owned by uid 1000 and gid 989, and the daemon runs with userns-remap, so the write fails there. The collector runs as uid 10001 (assumption AS10), so on any host the write fails unless the file is writable by every account or owned by uid 10001.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -2230,7 +2279,7 @@
         "properties": [
           {
             "name": "register:prerequisite",
-            "value": "Control of what a registry serves for postgres:17-alpine or the collector's tag."
+            "value": "Control of what a registry serves for the tag of an image line that carries no digest."
           },
           {
             "name": "register:prerequisite",
@@ -2551,7 +2600,7 @@
     {
       "refId": "C5",
       "name": "Password authentication of the role register_app",
-      "description": "A control of B3. Checked against postgres:17-alpine: pg_hba.conf ends in host all all all scram-sha-256, and a wrong password from another container is refused. The password is public, so the control stops nobody who reads the repository.",
+      "description": "A control of B3. pg_hba.conf ends in host all all all scram-sha-256, and a wrong password from another container is refused: checked against postgres:17-alpine, and an assumption (AS7) for postgres:18.6-alpine3.24. The password is public, so the control stops nobody who reads the repository.",
       "status": "implemented",
       "appliesTo": [
         "B3"
@@ -3142,7 +3191,7 @@
     {
       "refId": "C39",
       "name": "A tag plus a digest on each image line",
-      "status": "recommended",
+      "status": "implemented",
       "appliesTo": [
         "IMG"
       ],
@@ -3173,7 +3222,7 @@
     {
       "refId": "C42",
       "name": "Every container process runs as a non-root user with an empty effective capability set",
-      "description": "Checked against the local images: postgres runs as uid 70, nginx as 101, Irmin and register-server as 65532, the collector as 10001. The postgres image holds no setuid file. Compose sets no-new-privileges on register-server, the frontend and Irmin.",
+      "description": "nginx runs as uid 101, and Irmin and register-server as 65532, set by the USER lines of their Dockerfiles. postgres runs as uid 70 and the collector as 10001, the postgres image holds no setuid file, and each process's effective capability set is empty: these were checked against postgres:17-alpine and collector 0.95.0, and are assumptions AS9, AS10 and AS11 for the images compose runs. Compose sets no-new-privileges on register-server, the frontend and Irmin.",
       "status": "implemented",
       "appliesTo": [
         "B1"
@@ -3778,7 +3827,7 @@
       {
         "refId": "T18.S1.R",
         "name": "A replaced image runs inside the deployment",
-        "statement": "A party that can change what a registry serves for a tag, holding no access to the host, can replace the image behind postgres:17-alpine or otel/opentelemetry-collector-contrib:0.95.0, which leads to code of its choice running inside B1 with the database's data or the telemetry, negatively impacting the workspace records and every element the container can reach.",
+        "statement": "A party that can change what a registry serves for a tag, holding no access to the host, can replace the image behind a compose service's tag, which leads to code of its choice running inside B1 with that service's data, negatively impacting the workspace records, the telemetry and every element the container can reach.",
         "relatedThreats": [
           "T18.S1"
         ],
@@ -3807,11 +3856,39 @@
           ],
           "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
         },
+        "residualRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.0005,
+            "timeframe": "P1Y",
+            "rationale": "The control C39 fixes each image line by digest, so the daemon refuses any bytes a moved tag would serve. The remaining likelihood is a later edit that drops a digest, which no test catches. The figure is invented."
+          },
+          "impacts": [
+            {
+              "level": "major",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 2000,
+                  "maximum": 100000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is 20 hours to rebuild the deployment from pinned images. The upper amount is 1000 hours to rebuild the host and everything the container could reach."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with the controls of the response in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
         "responses": [
           {
             "refId": "T18.S1.R.1",
-            "strategy": "accept",
-            "description": "The system is in development and has no live deployment."
+            "strategy": "reduce",
+            "controls": [
+              "C39"
+            ],
+            "description": "The control exists as built. No test proves it.",
+            "effectiveness": {
+              "percentage": 0.9
+            }
           }
         ]
       },

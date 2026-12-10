@@ -137,20 +137,9 @@ authorization header or token. Irmin's port 8080 is published on the host as
 
 ## PostgreSQL
 
-**Observation — the image requires a password for connections from other
-containers.** With compose's settings, `postgres:17-alpine` writes a
-`pg_hba.conf` that trusts local and loopback connections and ends in
-`host all all all scram-sha-256`. A connection from another container with a
-wrong password is refused. That is control C5 of boundary B3.
-
-**Observation — the application's role is a superuser.** The image creates
-`POSTGRES_USER`, here `register_app`, as a superuser, and
-`select rolsuper from pg_roles` answers true for it (T20).
-
-**Observation — its image is not pinned.** Compose runs `postgres:17-alpine`, a
-tag that moves. ADR-020 §1: "Floating ranges or unpinned installs are
-forbidden." Every `FROM` line in `containers/` is pinned by digest. This image
-is not, so a moved tag changes what runs (T18).
+**Observation — its image is pinned by digest.** Compose runs
+`postgres:18.6-alpine3.24` with its digest (`docker-compose.yml`), as ADR-020 §1
+requires: "A specific semver tag plus a digest." (T18).
 
 **Observation — no BATS suite runs the PostgreSQL workspace store.** Suite A
 starts the `persistence` profile and sets only `REGISTER_REPOSITORY_TYPE=irmin`,
@@ -174,6 +163,6 @@ profile runs.
 process inside the collector container can rewrite the file in the repository
 checkout on the host, where the file's mode allows it (flow DF15, T21).
 
-**Observation — its image is pinned by version, not by digest.** Compose runs
-`otel/opentelemetry-collector-contrib:0.95.0`. ADR-020 §1 requires exact pins,
-and the Dockerfiles in `containers/` pin their images by digest as well.
+**Observation — its image is pinned by digest.** Compose runs
+`otel/opentelemetry-collector-contrib:0.166.0` with its digest
+(`docker-compose.yml`), as ADR-020 §1 requires (T18).

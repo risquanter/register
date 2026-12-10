@@ -1,6 +1,6 @@
-//> using scala 3.6.4
-//> using dep dev.zio::zio-json:0.8.0
-//> using dep dev.zio::zio:2.1.24
+//> using scala 3.10.1
+//> using dep dev.zio::zio-json:1.1.3
+//> using dep dev.zio::zio:2.1.27
 
 // Decodes a CycloneDX 2.0 threat-model document into typed values, checks that
 // its references resolve, and prints the zones each flow crosses.
