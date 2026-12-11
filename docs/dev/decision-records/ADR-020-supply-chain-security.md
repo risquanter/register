@@ -92,7 +92,7 @@ not yet produce; the verification line is the compensating control.
 The sbt launcher version is pinned in `project/build.properties`:
 
 ```properties
-sbt.version=1.12.0-RC1
+sbt.version=1.13.1
 ```
 
 Library dependency versions are controlled by `build.sbt`. All library version strings must be exact (no `+` or snapshot suffixes in production builds).
@@ -103,11 +103,11 @@ A specific semver tag plus a digest. Never `:latest`, and never a tag alone.
 
 ```dockerfile
 # GOOD: specific tag as the readable label, digest as the binding pin
-FROM alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
-FROM node:22.23.3-alpine3.24@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
 
 # WEAK: patch version pinned, no digest — the publisher can still move the tag
-FROM nginx:1.27.5-alpine-slim
+FROM nginx:1.31.10-alpine-slim
 
 # WEAKER: major only — the underlying distribution moves too. `node:22-alpine`
 # silently advanced from Alpine 3.21 to 3.24 while it was written this way.
@@ -129,7 +129,7 @@ is what actually fixes the image bytes — a tag, however specific, can be moved
 its publisher:
 
 ```dockerfile
-FROM nginx:1.27.5-alpine-slim@sha256:<digest>
+FROM nginx:1.31.10-alpine-slim@sha256:<digest>
 ```
 
 The tag is kept alongside the digest as a human-readable label; both are bumped
@@ -140,7 +140,7 @@ bump is a deliberate act, not an automatic one. That makes a review trigger
 mandatory rather than optional: without one, a digest-pinned base silently ages.
 The image scanning that supplies the trigger is commissioned in `TODO.md` item 39.
 
-Two `FROM` lines are not digest-pinned and cannot be: `local/graalvm-builder:21`
+Two `FROM` lines are not digest-pinned and cannot be: `local/graalvm-builder:25`
 and `local/irmin-builder:3.11-p2` are built on the machine that consumes them, so
 there is no publisher digest to pin against. Their content is fixed by the pins
 inside their own Dockerfiles.
@@ -187,8 +187,8 @@ Any binary or archive fetched at build time via `wget` or `curl` must be checksu
 
 ```dockerfile
 # GOOD: download then verify before extract
-ARG SBT_VERSION=1.12.0-RC1
-ARG SBT_SHA256=16a47628ac572108374d2443e66482c245b80b3e825873fbe96de4f7bf2e6483
+ARG SBT_VERSION=1.13.1
+ARG SBT_SHA256=4a20e36c1642b6d5be34ef641d2ed6c8c0d464e6145283730d5566716e4083be
 RUN wget -q ".../sbt-${SBT_VERSION}.tgz" -O sbt.tgz && \
     echo "${SBT_SHA256}  sbt.tgz" | sha256sum -c - && \
     tar -xzf sbt.tgz -C /opt && rm sbt.tgz
@@ -374,30 +374,26 @@ artifact back to the exact source commit and build workflow that produced
 it — verified against the public Sigstore transparency log, not a key this
 project has to manage.
 
-**Required npm ≥9.5.0 for provenance verification.** This machine's system
-npm was `9.2.0` — too old, and `npm audit signatures` failed outright with
-`EEXPIREDSIGNATUREKEY` (the locally cached registry public key had expired
-2025-01-29, predating that npm version's key rotation). Upgraded via
-`sudo npm install -g npm@10.9.8` (npm's own registry, engine-checked against
-this machine's Node `v20.19.2`; `12.0.1`/latest was rejected as a target —
-it requires Node ≥22.22.2, which would have forced an unrelated Node
-upgrade). Verified working: `npm audit signatures` now reports **98/98
-packages with verified registry signatures, 10 packages with verified
-Sigstore attestations**, 0 failures.
+**Provenance verification needs npm 9.5.0 or newer.** An older npm carries a
+registry public key that expired on 2025-01-29, and `npm audit signatures` then
+fails with `EEXPIREDSIGNATUREKEY`. The npm that `engines` pins, 11.20.0, meets
+the floor.
 
-**Tool version is now pinned, matching §1's "pin everything exactly"
-principle applied to npm/Node themselves, not just packages:**
-`package.json`: `"engines": { "npm": ">=10.9.8", "node": ">=20.5.0" }`;
-`.npmrc`: `engine-strict=true`. Verified enforced (not just declared) by
-deliberately setting an unsatisfiable `engines.npm` and confirming
-`npm install` fails with `EBADENGINE`, then reverting.
+**Tool version is pinned exactly, as §1 requires, applied to npm and Node
+themselves as well as to packages.** `package.json` pins both in its `engines`
+field: `"engines": { "npm": "11.20.0", "node": "26.13.1" }`. `.npmrc` sets
+`engine-strict=true`, so `npm install` and `npm ci` fail with `EBADENGINE` on
+any other npm or Node version. An exact pin admits one version, so every place
+npm runs uses the same Node: the frontend image's builder base and the host.
+The host's Node and its bundled npm are installed from the nodejs.org tarball,
+as `docs/user/DEVELOPMENT-SETUP.md` records.
 
 **Adopted into §8's workflow** as the final step after the post-install
 `npm audit` (not yet gating — no CI pipeline runs this yet, so "adopted"
-means "run manually every time," not "blocks a merge automatically"). No
-packages in this project's tree currently fail the registry-signature check;
-the un-attested 88/98 packages are pre-provenance packages (the norm for
-most of npm's registry, not a finding) rather than failures.
+means "run manually every time," not "blocks a merge automatically"). A
+package with a registry signature and no Sigstore attestation is not a
+failure. It was published without `--provenance`, which is the norm for most
+of npm's registry.
 
 **`ignore-scripts`, `save-exact`, `legacy-peer-deps` are now also set at the
 npm user-config level** (`~/.npmrc`, this user account, no root needed) —

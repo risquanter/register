@@ -20,10 +20,10 @@
 
 | Tier | Purpose | Lifetime | Images |
 |------|---------|----------|--------|
-| **Builder** | Cached toolchain, reused by a prod build | Survives `docker builder prune` | `local/graalvm-builder:21`, `local/irmin-builder:3.11-p2` |
+| **Builder** | Cached toolchain, reused by a prod build | Survives `docker builder prune` | `local/graalvm-builder:25`, `local/irmin-builder:3.11-p2` |
 | **Prod** | Multi-stage build ending in a minimal runtime | Rebuilt on code or config changes | `local/register-server:<version>`, `local/irmin-prod:3.11-p2`, `local/frontend:<version>` |
 
-A third image, `local/bats-runner:1.11`, is neither: it is a test harness that
+A third image, `local/bats-runner:1.14`, is neither: it is a test harness that
 drives the host's Docker daemon and ships nothing. It lives in `containers/dev/`.
 
 **Purge-and-rebuild workflow:**
@@ -54,7 +54,7 @@ tier suffix signals intent and deployment role.
 
 ### 3. Prod Images Are Minimal ("Distroless in Spirit")
 
-**Register server:** `gcr.io/distroless/static-debian12:nonroot` — no shell, no
+**Register server:** `gcr.io/distroless/static-debian13:nonroot` — no shell, no
 package manager, static binary only.
 
 **Irmin server:** `alpine:3.24` with only `libgmp` + `libffi` — the two shared
@@ -62,7 +62,7 @@ libraries the irmin binary links against. No opam, no compiler, no git. Alpine
 provides busybox `wget` for the HEALTHCHECK; this is acceptable for the
 "distroless in spirit" stance.
 
-**Frontend:** `nginx:1.27.5-alpine-slim` holding only the Vite output under
+**Frontend:** `nginx:1.31.10-alpine-slim` holding only the Vite output under
 `/srv/app/` and a baked-in `nginx.conf`. No Node, no JDK, no sbt — the entire
 build toolchain stays in the discarded first stage. Runs as uid 101. ADR-027
 covers its routing rules.
@@ -75,7 +75,7 @@ Both server images:
 ### 4. The Frontend Builds Its First Stage Inline, With No Builder Base
 
 `register-prod` and `irmin-prod` each begin `FROM local/<x>-builder`.
-`frontend-prod` instead assembles its build stage from `node:22.23.3-alpine3.24`,
+`frontend-prod` instead assembles its build stage from `node:26.13.1-alpine3.24`,
 installing a JDK and sbt in the Dockerfile. Four reasons, in order of weight:
 
 1. **A builder base cannot reach the layer that costs the most.** The expensive
@@ -93,7 +93,7 @@ installing a JDK and sbt in the Dockerfile. Four reasons, in order of weight:
    `local/` name, so `docker compose up` fails on a machine where the builder has
    not been built by hand. `frontend-prod` needs no such step today.
 4. **The drift a builder base would also have fixed is now fixed directly.**
-   Pinning `node:22.23.3-alpine3.24` by digest (ADR-020 §1) stops the base moving
+   Pinning `node:26.13.1-alpine3.24` by digest (ADR-020 §1) stops the base moving
    under the build, which was the other recurring cause of toolchain rebuilds.
 
 What this costs: after `docker builder prune`, the frontend re-installs its JDK

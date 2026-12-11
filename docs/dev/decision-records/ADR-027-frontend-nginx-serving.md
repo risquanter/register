@@ -97,8 +97,8 @@ The frontend image is a two-stage Docker build at
 
 | Stage | Base | Purpose |
 |-------|------|---------|
-| builder | `node:22-alpine` + OpenJDK 21 + sbt | Scala.js compilation (`fullLinkJS`) + Vite bundling |
-| runtime | `nginx:1.27.5-alpine-slim` | Serve `/srv/app/` on port 8080, uid 101 |
+| builder | `node:26.13.1-alpine3.24` + OpenJDK 25 + sbt | Scala.js compilation (`fullLinkJS`) + Vite bundling |
+| runtime | `nginx:1.31.10-alpine-slim` | Serve `/srv/app/` on port 8080, uid 101 |
 
 The builder stage downloads sbt with SHA-256 verification (ADR-020 §2). npm
 packages are installed with `--ignore-scripts` and `.npmrc` enforces
