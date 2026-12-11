@@ -190,6 +190,8 @@ boundary is where a threat can act.
 
 Every process of the deployment has its own boundary. Its control is process
 isolation: in compose, the container's own process, filesystem and namespaces.
+The host's kernel enforces that isolation, and every container shares that one
+kernel. T24 records what a process holds when it gets out of its container.
 Process isolation protects a process's memory and execution. It does not decide
 who can call the process's ports. §2.6 records who can.
 
@@ -214,9 +216,10 @@ B2, B3, B4, B6, B7 and B8 lie inside B1. In compose, B1 lies inside B9. The
 Docker daemon with its embedded DNS, the Docker log store, the Docker volumes,
 the local image store, and the compose file and env files are inside B9 and
 outside B1. A host process is inside B9. B5 and the API
-client lie outside B9. The k3d models give the cluster's equivalent of B9. The
-model takes the host's kernel and the Docker daemon as correct
-([APPLICATION-TM-NOTE.md](APPLICATION-TM-NOTE.md)).
+client lie outside B9. The k3d models give the cluster's equivalent of B9. For
+B9's own control the model takes the host's kernel and the Docker daemon as
+correct ([APPLICATION-TM-NOTE.md](APPLICATION-TM-NOTE.md)). A process that
+leaves its container through a flaw in either is T24.
 
 ### 2.5 Data flows
 
@@ -267,14 +270,14 @@ models, because their controls are the cluster's.
 
 | Boundary | Admits in `compose-inmem` | Admits in `compose-persistent` | Designed crossings | Wider than designed |
 |---|---|---|---|---|
-| B1 | Anything that reaches the host on a published port: 8090 and 8091 (register-server), 18080 (frontend), 4317, 4318, 8888 and 8889 (collector, `observability` profile). The port mappings in [docker-compose.yml](../../../docker-compose.yml) name no host address, so Docker publishes them on every host interface | as `compose-inmem`, plus 9080 (Irmin) and 5432 (PostgreSQL) | DF1, DF2, DF3, DF4, DF5, DF6, DF11, DF12, DF13, DF15, DF16, DF17, DF18, DF19 | yes. Ports 9080 and 5432 have no designed flow from outside B1, and the collector's ports 4317 and 4318 have none |
+| B1 | Anything that reaches the host on a published port: 8090 and 8091 (register-server) and 18080 (frontend). Their port mappings in [docker-compose.yml](../../../docker-compose.yml) name no host address, so Docker publishes them on every host interface. With the `observability` profile, a host process reaches 8888 and 8889 (collector), which compose publishes on 127.0.0.1 only. Compose does not publish the collector's ports 4317 and 4318 | as `compose-inmem`, plus 9080 (Irmin) and 5432 (PostgreSQL) | DF1, DF2, DF3, DF4, DF5, DF6, DF11, DF12, DF13, DF15, DF16, DF17, DF18, DF19 | yes. Ports 9080 and 5432 have no designed flow from outside B1 |
 | B2 | On 8090, every route from every element of B1 and from anything that reaches the host port (row B1), including `DELETE /admin/workspaces/expired`, which checks no credential. On 8091, the probe routes | as `compose-inmem` | DF2, DF3, DF4, DF6, DF7, DF8, DF9, DF10, DF11, DF12, DF17, DF19 | yes. The `/admin` route has no designed caller outside the operator, and nothing in compose restricts who calls it |
 | B3 | — (PostgreSQL does not run) | Every element of B1, and anything that reaches host port 5432 (row B1), that presents user `register_app` with its password. The password is the fixed value `dev-only-password`, written in `docker-compose.yml` | DF8, DF11, DF12, DF16, DF18, DF19 | yes. Only register-server is designed to connect, and the password is public in the repository |
 | B4 | — (SpiceDB does not run) | — (SpiceDB does not run) | DF9 | — |
 | B5 | Scripts and connections from any origin. Neither `modules/app/index.html` nor the frontend's nginx sends a `Content-Security-Policy`. register-server's policy (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'`) applies only to responses register-server writes, and the SPA's HTML is not one of them | as `compose-inmem` | DF1, DF2, DF5, DF6 | yes. The SPA is designed to load scripts and call APIs only on its own origin |
 | B6 | — (Irmin does not run) | On 8080, every element of B1, with no credential. On host port 9080, anything that reaches the host port (row B1) | DF7, DF11, DF12, DF16, DF18, DF19 | yes. Only register-server is designed to call Irmin, and any caller can read and rewrite every risk tree |
 | B7 | On 8080, every element of B1. On host port 18080, anything that reaches the host port (row B1) | as `compose-inmem` | DF1, DF2, DF5, DF11, DF12, DF17, DF18, DF19 | no. The frontend is the public entry, and every caller it admits is one it is designed to serve |
-| B8 | On 4317 and 4318, every element of B1 and anything that reaches the host ports (row B1), with no credential. On 8888 and 8889, anything that reaches the host ports | as `compose-inmem` | DF10, DF11, DF12, DF13, DF15, DF19 | yes. Only register-server is designed to send telemetry, and any caller can send spans and metrics |
+| B8 | On 4317 and 4318, every element of B1, with no credential. On 8888 and 8889, every element of B1 and any host process (row B1) | as `compose-inmem` | DF10, DF11, DF12, DF13, DF15, DF19 | yes. Only register-server is designed to send telemetry, and any element of B1 can send spans and metrics |
 | B9 | From the network: anything that reaches a published port (row B1). The repository configures no host firewall. On the host: root, and every account the daemon's socket admits. Through the daemon such an account reads each container's definition, including its environment, reads its logs and volumes, runs commands inside it, and starts a container with any host path mounted. Every account that can write the checkout can change the compose file, the env files and the collector's configuration, and every account that can read it can read the env files | as `compose-inmem` | DF1, DF2, DF3 | yes. From the network, as row B1. On the host, only the operator is designed to change the configuration and to call the daemon. Which other accounts can is the host's configuration ([APPLICATION-TM-NOTE.md](APPLICATION-TM-NOTE.md)) |
 
 ---
@@ -421,14 +424,14 @@ process boundary and a listening port.
 | Element (kind) | S | T | R | I | D | E |
 |---|---|---|---|---|---|---|
 | Single-page application (process) | T6 | T6, T15 | T17 | T15. Key in the address bar: none, path routing is the design (`WorkspaceState.scala`) | none: static files, no shared state | T15 |
-| frontend (process) | T6 | none: `read_only`, uid 101, configuration written once at start | T17 | T5. Version: none, `server_tokens off` | T8 | none for its own privileges: uid 101, `no-new-privileges`, and it does not pass `/admin` on. T7, T11 and T12 start from any element of B1 |
-| register-server (process) | T6 for the client's view of the server. Key guessing: none, 16 bytes of `SecureRandom` (`WorkspaceKeyCrypto.scala`) | T11, T12 for its stored state. Request content: none, codecs refine at ingress (ADR-039) | T17 | T14, T16. Key in its log: none (`RequestSpanInterceptor.spanName`) | T8, T9, T10 | T7, T16. Container privileges: none, uid 65532, distroless, `read_only`, `no-new-privileges` |
-| Irmin (process and store) | T11 | T11 | T17 | T11 | T11 | T11 |
-| PostgreSQL (process and store) | T12 | T12 | T17 | T12 | T12, T9 | T20 |
-| OpenTelemetry collector (process) | T13 | T13 | T13 | T14 | T13 | T21 |
+| frontend (process) | T6 | none: `read_only`, uid 101, configuration written once at start | T17 | T5. Version: none, `server_tokens off` | T8 | none for its own privileges: uid 101, `no-new-privileges`, and it does not pass `/admin` on. T7, T11 and T12 start from any element of B1. Leaving the container: T24 |
+| register-server (process) | T6 for the client's view of the server. Key guessing: none, 16 bytes of `SecureRandom` (`WorkspaceKeyCrypto.scala`) | T11, T12 for its stored state. Request content: none, codecs refine at ingress (ADR-039) | T17 | T14, T16. Key in its log: none (`RequestSpanInterceptor.spanName`) | T8, T9, T10 | T7, T16. Privileges inside the container: none, uid 65532, distroless, `read_only`, `no-new-privileges`. Leaving the container: T24 |
+| Irmin (process and store) | T11 | T11 | T17 | T11 | T11 | T11, T24 |
+| PostgreSQL (process and store) | T12 | T12 | T17 | T12 | T12, T9 | T20, T24 |
+| OpenTelemetry collector (process) | T13 | T13 | T13 | T14 | T13 | T21, T24 |
 | API client (external) | none: holding the key is the identity (ADR-021) | n/a | T17 | n/a | n/a | n/a |
 | Host process (external) | T7 for `/admin`. Probes: none, constant answers (`HealthProbeServer.scala`) | n/a | T17 | n/a | n/a | n/a |
-| Docker host and daemon (process) | none: taken as correct | none: same | none: same | T22 | none: same | T22 |
+| Docker host and daemon (process) | none: taken as correct | T24 | none: taken as correct | T22, T24 | none: taken as correct | T22, T24 |
 | Docker log store (store, logs) | n/a | none: only the daemon writes it | none: same | T5, T22. Span attributes: none, the `debug` exporter at `verbosity: normal` prints a summary line per batch (`otel-collector-config.yaml`) | T23 | n/a |
 | Docker volumes (store) | n/a | T22. Through the processes: T11, T12 | n/a | T22 | T8 | n/a |
 | Compose file and env files (store) | n/a | T22, T21 | n/a | T22. Database password: none, it is public (`docker-compose.yml`) | none: read once at `up` | n/a |
@@ -459,7 +462,7 @@ process boundary and a listening port.
 
 | Row | S | T | R | I | D | E |
 |---|---|---|---|---|---|---|
-| B1 | T11, T12, T13 | T11, T12, T13 | T17 | T11, T12, T13 | T11, T12, T13 | T7, T20 |
+| B1 | T11, T12 | T11, T12 | T17 | T11, T12 | T11, T12 | T7, T20 |
 | B2 (`/admin`) | T7 | T7 | T17 | none: the answer is one count | T7 | T7 |
 | B3 | T12 | T12 | T17 | T12 | T12 | T20 |
 | B5 | T15 | T15 | none: the SPA records nothing | T15 | none: per browser | T15 |
@@ -981,11 +984,10 @@ triage:
     In compose-persistent, any element of B1 on port 5432, and anything that
     reaches host port 5432, knowing the password written in docker-compose.yml.
   in_the_way: >
-    Password authentication works as a whole. Checked against
-    postgres:17-alpine: pg_hba.conf ends in host all all all scram-sha-256, and
-    a wrong password from another container is refused. For
-    postgres:18.6-alpine3.24, which compose runs, this is an assumption in
-    APPLICATION-TM-NOTE, with its check. The password is public,
+    Password authentication works as a whole. Checked at version 0.28.16
+    against postgres:18.6-alpine3.24, which compose runs: pg_hba.conf ends in
+    host all all all scram-sha-256, so a wrong password from another container
+    is refused. The password is public,
     so the control stops nobody who reads the repository. Storing only the key's
     hash stops reading a key, not replacing one.
 decision: null
@@ -1010,30 +1012,30 @@ flow: null
 element: OpenTelemetry collector
 statement: >
   A caller that reaches the collector on ports 4317 or 4318 from any element of
-  B1 or through the host ports, holding no credential, can send spans and
-  metrics under any service name and at any rate, which leads to false
-  telemetry served on port 8889 and to unbounded output on the collector's
-  stdout, negatively impacting the container logs and the trust placed in the
-  metrics.
+  B1, holding no credential, can send spans and metrics under any service name
+  and at any rate, which leads to false telemetry served on port 8889 and to
+  unbounded output on the collector's stdout, negatively impacting the
+  container logs and the trust placed in the metrics.
 invariant: Only register-server can send telemetry, and only the operator can read it.
 failure_mode: >
   otel-collector-config.yaml binds both OTLP receivers to 0.0.0.0 with no
-  authentication, and compose publishes 4317, 4318, 8888 and 8889 on every host
-  interface. The pipelines hold a batch processor and no memory limiter, and
-  the service has no resource limit. Forged data cannot be told from
-  register-server's. Anyone who reaches 8889 reads the metrics.
+  authentication, so every element of B1 reaches them. Compose does not publish
+  them, and publishes 8888 and 8889 on 127.0.0.1 only. The pipelines hold a
+  batch processor and no memory limiter, and the service has no resource limit.
+  Forged data cannot be told from register-server's. Every element of B1 and
+  every host process that reaches 8889 reads the metrics.
 mitigations:
   - control: Do not publish 4317 and 4318, and publish 8888 and 8889 on 127.0.0.1 only
     adr: null
-    implemented_in: null
+    implemented_in: docker-compose.yml
     test: null
   - control: Receiver authentication, a memory limiter and a container resource limit
     adr: null
     implemented_in: null
     test: null
 status:
-  compose-inmem: open
-  compose-persistent: open
+  compose-inmem: accepted
+  compose-persistent: accepted
   k3d-L1: not-applicable
   k3d-L2: not-applicable
 triage:
@@ -1041,12 +1043,15 @@ triage:
     The integrity of the metrics served on port 8889, the container logs through
     the debug exporter's output, and the collector's memory.
   attempted_by: >
-    While the observability profile runs: any element of B1, and anything that
-    reaches host ports 4317, 4318, 8888 and 8889, with no credential.
+    While the observability profile runs: any element of B1, with no
+    credential. A host process reaches ports 8888 and 8889 and not the
+    receivers.
   in_the_way: >
-    Nothing. Anyone who reaches port 8889 reads how often each node was
-    simulated, by node identifier, and how often requests fail. They read no
-    query text, no workspace key and no workspace identifier.
+    For a caller outside the host, the unpublished receivers and the loopback
+    address of 8888 and 8889 work as a whole. For an element of B1, nothing.
+    Whoever reaches port 8889 reads how often each node was simulated, by node
+    identifier, and how often requests fail. They read no query text, no
+    workspace key and no workspace identifier.
 decision: >
   reduce in compose by the first mitigation: compose stops publishing 4317 and
   4318, and publishes 8888 and 8889 on 127.0.0.1 only. What remains is
@@ -1076,9 +1081,18 @@ labels its simulation duration and trial counts with `node_name`, whose value
 is the node's identifier. So anyone who reaches the port reads how often each
 node was simulated, by node identifier, and how often requests fail. They read
 no query text, no workspace key and no workspace identifier. A node identifier
-is a resource name ([TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.4). The
-running output, including the resource attributes the SDK adds, is confirmed by
-`curl http://localhost:8889/metrics` with the profile up.
+is a resource name ([TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.4).
+
+The running output agrees. Checked at version 0.28.6 with collector 0.95.0 and
+the profile up: after `examples/demo-simple-curl.sh`,
+`curl http://localhost:8889/metrics` returned the simulation duration and the
+trial count labelled `node_name`, and the operation count labelled `operation`
+and `success`. The only other labels were `job` and `service`, both holding
+`risk-register`, and the histogram's `le`. Compose now runs collector 0.166.0,
+and the same command repeats the check there. No test in this repository
+asserts that the receivers are unpublished, so the first mitigation has no
+`test`. The status is `accepted` because the decision accepts what the first
+mitigation leaves.
 
 ### T14: Query text leaves register-server in span attributes
 
@@ -1337,9 +1351,13 @@ failure_mode: >
   and collector services set no read_only, no-new-privileges or resource limit,
   so a replaced image runs with the service's full rights.
 mitigations:
-  - control: A tag plus a digest on each image line
+  - control: A tag plus a digest on each image line that names a registry image
     adr: 'ADR-020 §1 ("A specific semver tag plus a digest. Never `:latest`, and never a tag alone.")'
     implemented_in: docker-compose.yml
+    test: null
+  - control: A tag plus a digest on the base of each local image's runtime stage
+    adr: 'ADR-020 §1 ("A specific semver tag plus a digest. Never `:latest`, and never a tag alone.")'
+    implemented_in: containers/prod/
     test: null
 status:
   compose-inmem: mitigated-untested
@@ -1350,6 +1368,9 @@ triage: null
 decision: null
 related_code:
   - docker-compose.yml
+  - containers/prod/Dockerfile.register-prod
+  - containers/prod/Dockerfile.frontend-prod
+  - containers/prod/Dockerfile.irmin-prod
 todo: null
 ```
 
@@ -1358,7 +1379,9 @@ todo: null
 makes the daemon refuse any other bytes, so a moved tag changes nothing that
 runs. The other three services start from `local/` images built from
 `containers/prod/`, and the runtime stage of each starts from a base fixed by
-digest. Their builder stages start from `local/` builder images, and building
+digest: `distroless/static-debian13` for register-server,
+`nginx:1.31.10-alpine-slim` for the frontend and `alpine:3.24.2` for Irmin.
+Their builder stages start from `local/` builder images, and building
 the images is outside this model. No test checks that
 every image line carries a digest, so the status is untested. In
 `compose-inmem` only the collector's image applies, and only with the
@@ -1414,7 +1437,7 @@ triage:
     holds no setuid file, and each process's effective capability set is empty.
     Answering address lookups for a neighbour needs NET_RAW in the effective
     set. The upstream images' users, the setuid files and the capability sets
-    are assumptions in APPLICATION-TM-NOTE, each with its check.
+    were checked at version 0.28.16 against the images compose runs.
   in_the_way: >
     The non-root user works as a whole. no-new-privileges, which compose sets on
     register-server, the frontend and Irmin, works as a whole. The absence of
@@ -1429,9 +1452,9 @@ Every container keeps `NET_RAW` in its bounding set, because no service sets
 `cap_drop`. The processes run as non-root users with an empty effective set, so
 the threat needs root inside a container first. The users of the postgres and
 collector images, the absence of setuid files and the empty effective sets
-were read from `postgres:17-alpine` and collector 0.95.0. Compose runs
-`postgres:18.6-alpine3.24` and collector 0.166.0, so they are assumptions in
-APPLICATION-TM-NOTE until their checks run.
+were checked at version 0.28.16 against `postgres:18.6-alpine3.24` and
+collector 0.166.0, the images compose runs. Each check is in
+APPLICATION-TM-NOTE. The interception itself has not been run.
 
 ### T20: PostgreSQL's one role administers the database
 
@@ -1473,9 +1496,8 @@ triage:
     PROGRAM.
   attempted_by: >
     Anyone through T12, or an attacker who controls register-server. Checked
-    against postgres:17-alpine with compose's settings: register_app is a
-    superuser. For postgres:18.6-alpine3.24, which compose runs, this is an
-    assumption in APPLICATION-TM-NOTE, with its check.
+    at version 0.28.16 against postgres:18.6-alpine3.24, which compose runs,
+    with compose's settings: register_app is a superuser.
   in_the_way: >
     Nothing beyond T12's public password.
 decision: null
@@ -1486,9 +1508,9 @@ todo: null
 ```
 
 `register_app` is a superuser. The postgres image creates `POSTGRES_USER` as
-one, and `select rolsuper from pg_roles` answered true on `postgres:17-alpine`.
-On `postgres:18.6-alpine3.24` this is an assumption in APPLICATION-TM-NOTE,
-with its check. A superuser can run programs in the container.
+one, and `select rolsuper from pg_roles` answered true on
+`postgres:18.6-alpine3.24` at version 0.28.16. A superuser can run programs in
+the container.
 
 ### T21: The collector can rewrite its own configuration on the host
 
@@ -1529,9 +1551,9 @@ triage:
     The file's mode and owner on the host work as a whole. On this host the file
     is 0664, owned by uid 1000 and gid 989, and the daemon runs with userns-
     remap, so no container uid maps to either. The write therefore fails on this
-    host. The collector runs as uid 10001, an assumption in APPLICATION-TM-NOTE,
-    so on any host the write fails unless the file is writable by every account
-    or owned by uid 10001.
+    host. The collector 0.166.0 image runs as uid 10001, so on any host the
+    write fails unless the file is writable by every account or owned by uid
+    10001.
 decision: null
 related_code:
   - docker-compose.yml
@@ -1540,9 +1562,9 @@ todo: null
 ```
 
 Whether the write succeeds depends on the uid the upstream image runs as and on
-the file's mode on the host. Collector 0.95.0 ran as uid 10001 (`docker
-inspect`). For 0.166.0, which compose runs, the uid is an assumption in
-APPLICATION-TM-NOTE. On this host the write fails, as `triage` states.
+the file's mode on the host. The collector 0.166.0 image, which compose runs,
+names the user 10001 (`docker image inspect`, checked at version 0.28.16). On
+this host the write fails, as `triage` states.
 
 ### T22: Every account the daemon's socket admits holds all data and all definitions
 
@@ -1649,3 +1671,106 @@ todo: null
 
 A bound may exist in a host daemon's own configuration, which the repository
 does not hold. This host sets none.
+
+### T24: A process that leaves its container holds the host
+
+```yaml
+id: T24
+label: A process that leaves its container holds the host
+stride: [elevation-of-privilege, information-disclosure, tampering]
+flow: null
+element: Docker host and daemon
+statement: >
+  An attacker who controls a process inside one container, holding no account
+  on the host, can use a flaw in the host's kernel or in the container runtime
+  to run code outside the container, which leads to reading and changing what
+  the host holds and to control of every other container, negatively impacting
+  the risk trees, the workspace records, the database credentials, the
+  container logs and the compose file and env files.
+invariant: A process inside a container reaches nothing outside it except through the flows of §2.5.
+failure_mode: >
+  Every container shares the host's kernel, so one kernel flaw that a
+  container's system calls reach ends the isolation of all of them. No service
+  in docker-compose.yml sets cap_drop, so every container keeps Docker's
+  default capability bounding set. The postgres and collector services set no
+  read_only and no no-new-privileges. The postgres image names no user, so its
+  entrypoint starts as root inside the container before the server runs as uid
+  70. Whether root inside a container is root on the host depends on the
+  daemon's user-namespace setting, which the repository does not hold.
+mitigations:
+  - control: No service runs privileged, shares a host namespace, adds a capability, mounts the daemon's socket or a device, or replaces the daemon's seccomp or AppArmor profile
+    adr: null
+    implemented_in: docker-compose.yml
+    test: null
+  - control: A non-root user, read_only and no-new-privileges on register-server, the frontend and Irmin
+    adr: ADR-026 §3
+    implemented_in: docker-compose.yml
+    test: null
+  - control: cap_drop ALL on every service
+    adr: null
+    implemented_in: null
+    test: null
+  - control: read_only and no-new-privileges on the postgres and collector services
+    adr: null
+    implemented_in: null
+    test: null
+  - control: A daemon that maps container root to an unprivileged host uid, and a patched kernel and container runtime on the host
+    adr: null
+    implemented_in: null
+    test: null
+status:
+  compose-inmem: accepted
+  compose-persistent: accepted
+  k3d-L1: not-assessed
+  k3d-L2: not-assessed
+triage:
+  loss: >
+    Every asset the host holds, as T22: the risk trees and workspace records on
+    the volumes, the container logs, the database password in each container's
+    environment, and the definitions of every container.
+  attempted_by: >
+    An attacker who already controls a container process, through a flaw in the
+    software that container runs. The frontend and register-server take input
+    from any caller of a published port, and Irmin and PostgreSQL from any
+    caller of theirs (T11, T12). The attacker also needs a flaw in the kernel or
+    the runtime that the container's remaining rights reach.
+  in_the_way: >
+    The kernel's namespaces and cgroups, and the daemon's default seccomp and
+    AppArmor profiles, work as a whole. The non-root users and the empty
+    effective capability sets work as a whole. no-new-privileges works as a
+    whole on register-server, the frontend and Irmin. A read-only filesystem
+    stops a write inside those three containers one by one. On this host the
+    daemon runs with user-namespace remapping, so root inside a container is an
+    unprivileged uid on the host. Another host's daemon may not.
+decision: >
+  accept in compose. The reason is that compose is a development environment:
+  it has no live deployment and holds no customer data. The two mitigations in
+  place stay. The three that are missing stay recorded as intended controls,
+  for a deployment that serves users.
+related_code:
+  - docker-compose.yml
+  - containers/prod/Dockerfile.register-prod
+  - containers/prod/Dockerfile.frontend-prod
+  - containers/prod/Dockerfile.irmin-prod
+todo: null
+```
+
+The threat has two steps, and the hardening acts on the second. The first step
+is control of a process inside a container. The second is a flaw that lets
+that process act outside it. Each setting above removes rights the second step
+could use: a system call, a capability, a writable path, or root on the host.
+None of them removes the shared kernel, so no setting in the repository
+closes the threat. Its status in compose is `accepted`, as the decision
+states.
+
+The first mitigation is read from `docker-compose.yml`, which holds none of
+`privileged`, `pid:`, `ipc:`, `network_mode`, `cap_add`, `devices:`, a mount
+of `/var/run/docker.sock`, or a `seccomp` or `apparmor` entry under
+`security_opt`. The only host path mounted is `otel-collector-config.yaml`
+(T21). ADR-026 §3 states of the register-server and Irmin images: "Run as
+non-root (UID 65532)" and "Set `no-new-privileges` security option". BATS
+suite B asserts the uid and the read-only filesystem of the Irmin image
+started on its own, outside compose, so no test proves either control in a
+compose deployment. That the daemon applies its default seccomp and AppArmor
+profiles, and that it remaps users, are a host's facts and are assumptions in
+APPLICATION-TM-NOTE, each with its check.

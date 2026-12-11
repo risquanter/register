@@ -12,8 +12,25 @@ configuration, with its source.
 
 **Assumption — the host's kernel and the Docker daemon are correct.** B9's
 control is the host operating system's accounts and file permissions, and the
-access rule on the daemon's socket. The model takes the kernel that enforces
-them, and the daemon that isolates the containers, as correct.
+access rule on the daemon's socket. The model takes the kernel and the daemon
+that enforce them as correct. A flaw in either that lets a process leave its
+container is not assumed away: it is T24.
+
+**Assumption — the daemon applies its default seccomp and AppArmor profiles to
+every container.** `docker-compose.yml` replaces neither, so each container
+gets what the host's daemon applies (APPLICATION-TM §4, T24). The checks:
+`docker info --format '{{.SecurityOptions}}'` names `seccomp` with
+`profile=builtin` and names `apparmor`, and with the stack up
+`grep Seccomp: /proc/$(docker inspect -f '{{.State.Pid}}' register-server)/status`
+prints `Seccomp: 2`, the kernel's value for a filter in force. On the host this
+model was assessed on, the first check names both.
+
+**Assumption — the daemon maps root inside a container to an unprivileged
+account on the host.** This is the daemon's user-namespace remapping, a setting
+in the host's `/etc/docker/daemon.json` and not in the repository
+(APPLICATION-TM §4, T24). The check:
+`docker info --format '{{.SecurityOptions}}'` names `userns`. On the host this
+model was assessed on, it does.
 
 **Assumption — only the operator's account passes B9's control on the host.**
 The repository sets no account, no file mode and no socket rule, so it cannot
@@ -49,14 +66,27 @@ of that name in the shell that runs `docker compose` replaces the default
 **Observation — no service drops a capability or bounds its log.**
 `docker-compose.yml` sets no `cap_drop`, no `user:` and no `logging:` on any
 service. Only register-server has a resource limit
-(APPLICATION-TM §4, T19 and T23).
+(APPLICATION-TM §4, T19, T23 and T24).
+
+**Observation — no service widens what its container reaches.**
+`docker-compose.yml` holds no `privileged`, `pid:`, `ipc:`, `network_mode`,
+`cap_add` or `devices:`, mounts no `/var/run/docker.sock`, and sets no
+`seccomp` or `apparmor` entry under `security_opt`. The one host path it mounts
+is `otel-collector-config.yaml` (APPLICATION-TM §4, T24 and T21).
+
+**Observation — two services run with no hardening option, and one starts as
+root.** The postgres and collector services set no `read_only` and no
+`no-new-privileges`. `docker image inspect --format '{{.Config.User}}'` on
+`postgres:18.6-alpine3.24` prints an empty user, so the container's entrypoint
+starts as root before the server runs as uid 70 (APPLICATION-TM §4, T24).
 
 **Assumption — every container process has an empty effective capability
 set.** A non-root process holds no effective capability unless a file in its
 image grants one (APPLICATION-TM §4, T19). The check, with the `persistence`
 and `observability` profiles up:
 `for c in $(docker compose --profile persistence --profile observability ps -q); do grep CapEff /proc/$(docker inspect -f '{{.State.Pid}}' "$c")/status; done`
-prints `0000000000000000` for every container.
+prints `0000000000000000` for every container. Adding `--profile frontend`
+includes nginx. Verified at version 0.28.16 for all five containers.
 
 ## All flows
 
@@ -195,20 +225,23 @@ trusts local and loopback connections and ends in
 wrong password is refused. That is the model's B3 control. The check, with the
 `persistence` profile up:
 `docker exec register-postgres sh -c 'tail -1 "$PGDATA/pg_hba.conf"'` prints
-`host all all all scram-sha-256`.
+`host all all all scram-sha-256`. Verified at version 0.28.16 against
+`postgres:18.6-alpine3.24`.
 
 **Assumption — the application's role is a superuser.** The image creates
 `POSTGRES_USER`, here `register_app`, as a superuser (APPLICATION-TM §4, T20).
 The check, with the `persistence` profile up:
 `docker exec register-postgres psql -U register_app -d register -tc "select rolsuper from pg_roles where rolname = 'register_app'"`
-prints `t`.
+prints `t`. Verified at version 0.28.16 against `postgres:18.6-alpine3.24`.
 
 **Assumption — the server runs as uid 70, and the image holds no setuid file.**
 The image sets both, and T19 rests on them. The checks, with the `persistence`
-profile up: `docker top register-postgres -o uid,comm` shows uid 70 for every
-postgres process, and
+profile up: `docker top register-postgres -o pid,uid,comm` shows uid 70 for
+every postgres process, and
 `docker run --rm --network none --entrypoint find postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b / -xdev -perm -4000 -type f`
-prints nothing.
+prints nothing. On a daemon with user-namespace remapping the column shows the
+host uid, which is 70 plus the remap base. Verified at version 0.28.16 on a
+host with remap base 100000.
 
 **Observation — its image is pinned by digest.** Compose runs
 `postgres:18.6-alpine3.24` with its digest (`docker-compose.yml`), as ADR-020 §1
@@ -243,9 +276,10 @@ model.
 ## OpenTelemetry collector
 
 **Observation — its receivers take no credential.** The collector runs with
-[otel-collector-config.yaml](../../../otel-collector-config.yaml), and compose
-publishes ports 4317, 4318, 8888 and 8889 on the host when the `observability`
-profile runs.
+[otel-collector-config.yaml](../../../otel-collector-config.yaml), which binds
+both OTLP receivers to 0.0.0.0. Compose does not publish ports 4317 and 4318,
+so only an element of B1 reaches them. It publishes 8888 and 8889 on 127.0.0.1
+when the `observability` profile runs.
 
 **Observation — its configuration file is mounted writable.** Compose mounts
 `./otel-collector-config.yaml` into the collector with no `:ro` flag, so a
@@ -255,7 +289,7 @@ checkout on the host (APPLICATION-TM §2.5, DF15).
 **Assumption — its image runs as uid 10001.** T19 and T21 rest on it. The
 check:
 `docker image inspect --format '{{.Config.User}}' otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f`
-prints `10001`.
+prints `10001:10001`, the user and the group. Verified at version 0.28.16.
 
 **Observation — its image is pinned by digest.** Compose runs
 `otel/opentelemetry-collector-contrib:0.166.0` with its digest

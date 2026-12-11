@@ -106,13 +106,13 @@ source of threats.
 
 | Boundary | Admits | Designed crossings | Wider than designed |
 |---|---|---|---|
-| B1 | Anything that reaches the host on a published port: 8090 and 8091 (register-server), 18080 (frontend), 9080 (Irmin), 5432 (PostgreSQL), and with the `observability` profile 4317, 4318, 8888 and 8889 (collector). The port mappings in [docker-compose.yml](../../../docker-compose.yml) name no host address, so Docker publishes them on every host interface | DF1, DF2a, DF2b, DF3a, DF3b, DF4, DF11, DF12, DF13, DF15, DF16, DF17, DF18, DF19 | yes. Ports 9080 and 5432 have no designed flow from outside B1, and the collector's ports 4317 and 4318 have none |
+| B1 | Anything that reaches the host on a published port: 8090 and 8091 (register-server), 18080 (frontend), 9080 (Irmin) and 5432 (PostgreSQL). Their port mappings in [docker-compose.yml](../../../docker-compose.yml) name no host address, so Docker publishes them on every host interface. With the `observability` profile, a host process reaches 8888 and 8889 (collector), which compose publishes on 127.0.0.1 only. Compose does not publish the collector's ports 4317 and 4318 | DF1, DF2a, DF2b, DF3a, DF3b, DF4, DF11, DF12, DF13, DF15, DF16, DF17, DF18, DF19 | yes. Ports 9080 and 5432 have no designed flow from outside B1 |
 | B2 | On 8090, every route from every element of B1 and from anything that reaches the host port, including `DELETE /admin/workspaces/expired`, which checks no credential. On 8091, the probe routes | DF2c, DF3a, DF3b, DF4, DF7, DF8, DF10, DF11a, DF12b, DF17a, DF19a | yes. The `/admin` route has no designed caller outside the operator, and nothing in compose restricts who calls it |
 | B3 | Every element of B1, and anything that reaches host port 5432, that presents user `register_app` with its password. The password is the fixed value `dev-only-password`, written in `docker-compose.yml` | DF8, DF11c, DF12d, DF16b, DF18c, DF19c | yes. Only register-server is designed to connect, and the password is public in the repository |
 | B5 | Scripts and connections from any origin. Neither `modules/app/index.html` nor the frontend's nginx sends a `Content-Security-Policy`. register-server's policy applies only to responses register-server writes, and the SPA's HTML is not one of them | DF1, DF2a | yes. The SPA is designed to load scripts and call APIs only on its own origin |
 | B6 | On 8080, every element of B1, with no credential. On host port 9080, anything that reaches the host port | DF7, DF11d, DF12c, DF16a, DF18b, DF19d | yes. Only register-server is designed to call Irmin, and any caller can read and rewrite every risk tree |
 | B7 | On 8080, every element of B1. On host port 18080, anything that reaches the host port | DF1, DF2a, DF2b, DF2c, DF11b, DF12a, DF17b, DF18a, DF19b | no. The frontend is the public entry, and every caller it admits is one it is designed to serve |
-| B8 | On 4317 and 4318, every element of B1 and anything that reaches the host ports, with no credential. On 8888 and 8889, anything that reaches the host ports | DF10, DF11e, DF12e, DF13, DF15, DF19e | yes. Only register-server is designed to send telemetry, and any caller can send spans and metrics |
+| B8 | On 4317 and 4318, every element of B1, with no credential. On 8888 and 8889, every element of B1 and any host process | DF10, DF11e, DF12e, DF13, DF15, DF19e | yes. Only register-server is designed to send telemetry, and any element of B1 can send spans and metrics |
 | B9 | From the network: anything that reaches a published port. The repository configures no host firewall. On the host: root, and every account the daemon's socket admits. Through the daemon such an account reads each container's definition, including its environment, reads its logs and volumes, runs commands inside it, and starts a container with any host path mounted. Every account that can write the checkout can change the compose file, the env files and the collector's configuration | DF1, DF2a, DF2b, DF3a | yes. From the network, as row B1. On the host, only the operator is designed to change the configuration and to call the daemon |
 
 ---
@@ -225,14 +225,14 @@ under its number.
 | Element (kind) | S | T | R | I | D | E |
 |---|---|---|---|---|---|---|
 | Single-page application (process) | T6 | T6, T15 | T17 | T15. Key in the address bar: none, path routing is the design (`WorkspaceState.scala`) | none: static files, no shared state | T15 |
-| frontend (process) | T6 | none: `read_only`, uid 101, configuration written once at start | T17 | T5. Version: none, `server_tokens off` | T8 | none for its own privileges: uid 101, `no-new-privileges`, and it does not pass `/admin` on. T7, T11 and T12 start from any element of B1 |
-| register-server (process) | T6 for the client's view of the server. Key guessing: none, 16 bytes of `SecureRandom` (`WorkspaceKeyCrypto.scala`) | T11, T12 for its stored state. Request content: none, codecs refine at ingress (ADR-039) | T17 | T14, T16. Key in its log: none (`RequestSpanInterceptor.spanName`) | T8, T9, T10 | T7, T16. Container privileges: none, uid 65532, distroless, `read_only`, `no-new-privileges` |
-| Irmin (process and store) | T11 | T11 | T17 | T11 | T11 | T11 |
-| PostgreSQL (process and store) | T12 | T12 | T17 | T12 | T12, T9 | T20 |
-| OpenTelemetry collector (process) | T13 | T13 | T13 | T14 | T13 | T21 |
+| frontend (process) | T6 | none: `read_only`, uid 101, configuration written once at start | T17 | T5. Version: none, `server_tokens off` | T8 | none for its own privileges: uid 101, `no-new-privileges`, and it does not pass `/admin` on. T7, T11 and T12 start from any element of B1. Leaving the container: T24 |
+| register-server (process) | T6 for the client's view of the server. Key guessing: none, 16 bytes of `SecureRandom` (`WorkspaceKeyCrypto.scala`) | T11, T12 for its stored state. Request content: none, codecs refine at ingress (ADR-039) | T17 | T14, T16. Key in its log: none (`RequestSpanInterceptor.spanName`) | T8, T9, T10 | T7, T16. Privileges inside the container: none, uid 65532, distroless, `read_only`, `no-new-privileges`. Leaving the container: T24 |
+| Irmin (process and store) | T11 | T11 | T17 | T11 | T11 | T11, T24 |
+| PostgreSQL (process and store) | T12 | T12 | T17 | T12 | T12, T9 | T20, T24 |
+| OpenTelemetry collector (process) | T13 | T13 | T13 | T14 | T13 | T21, T24 |
 | API client (external) | none: holding the key is the identity (ADR-021) | n/a | T17 | n/a | n/a | n/a |
 | Host process (external) | T7 for `/admin`. Probes: none, constant answers (`HealthProbeServer.scala`) | n/a | T17 | n/a | n/a | n/a |
-| Docker host and daemon (process) | none: taken as correct | none: same | none: same | T22 | none: same | T22 |
+| Docker host and daemon (process) | none: taken as correct | T24 | none: taken as correct | T22, T24 | none: taken as correct | T22, T24 |
 | Docker log store (store, logs) | n/a | none: only the daemon writes it | none: same | T5, T22. Span attributes: none, the `debug` exporter at `verbosity: normal` prints a summary line per batch (`otel-collector-config.yaml`) | T23 | n/a |
 | Docker volumes (store) | n/a | T22. Through the processes: T11, T12 | n/a | T22 | T8 | n/a |
 | Compose file and env files (store) | n/a | T22, T21 | n/a | T22. Database password: none, it is public (`docker-compose.yml`) | none: read once at `up` | n/a |
@@ -263,7 +263,7 @@ under its number.
 
 | Row | S | T | R | I | D | E |
 |---|---|---|---|---|---|---|
-| B1 | T11, T12, T13 | T11, T12, T13 | T17 | T11, T12, T13 | T11, T12, T13 | T7, T20 |
+| B1 | T11, T12 | T11, T12 | T17 | T11, T12 | T11, T12 | T7, T20 |
 | B2 (`/admin`) | T7 | T7 | T17 | none: the answer is one count | T7 | T7 |
 | B3 | T12 | T12 | T17 | T12 | T12 | T20 |
 | B5 | T15 | T15 | none: the SPA records nothing | T15 | none: per browser | T15 |
@@ -276,8 +276,8 @@ under its number.
 ## 5. The threats: evidence and outstanding work
 
 The JSON document holds each threat. This section adds, per threat, how far
-the evidence behind it reaches and what work is outstanding. Seventeen of the
-nineteen threats have no control that stops them as built. The risk of each is
+the evidence behind it reaches and what work is outstanding. Eighteen of the
+twenty threats have no control that stops them as built. The risk of each is
 accepted, with the reason "The system is in development and has no live
 deployment." T5 has a control that a test proves. T18 has a control that no test
 proves. The response to each of these two is `reduce`.
@@ -292,7 +292,7 @@ proves. The response to each of these two is `reduce`.
 | T10: Nothing bounds the simulations in flight | Read from the code. `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md` connects the configured value |
 | T11: Irmin serves any caller with no credential | Suite A reads Irmin on `http://localhost:9080/graphql` with no credential, which shows the read path as built. A write from outside register-server has not been exercised |
 | T12: PostgreSQL accepts a password that is public | The takeover is read from the code, which resolves a key by `key_hash` alone, and has not been run. Checked at version 0.28.16 against `postgres:18.6-alpine3.24`, which compose runs: `pg_hba.conf` ends in `host all all all scram-sha-256` (assumption AS7) |
-| T13: The collector accepts telemetry from any caller | Read from `otel-collector-config.yaml`. The threat exists only while the `observability` profile runs. Port 8889 serves operation, authorization and simulation counts, labelled by node identifier and failure kind, and no query text, workspace key or workspace identifier (APPLICATION-TM, T13) |
+| T13: The collector accepts telemetry from any caller | Read from `otel-collector-config.yaml` and `docker-compose.yml`, which does not publish the receivers and publishes 8888 and 8889 on 127.0.0.1 (control C27). No test asserts either. The threat exists only while the `observability` profile runs. Checked at version 0.28.6 with collector 0.95.0: after `examples/demo-simple-curl.sh`, port 8889 served the simulation duration and trial count by node identifier and the operation count, and no query text, workspace key or workspace identifier. The check has not been repeated on collector 0.166.0, which compose runs (assumption AS5) |
 | T14: Query text leaves register-server in span attributes | Checked at version 0.28.4 with the `observability` profile up: after the queries of `examples/demo-simple-curl.sh`, `docker logs otel-collector` held one summary line for a batch of 27 spans and none of `query.text`, `tree_id`, `node_id` or a node name. ADR-028 appendix §9 rules that the span carries no query text |
 | T15: The SPA document carries no Content-Security-Policy | The STRIDE pass found no path that injects script. The entry records the missing second line of defence |
 | T16: An open event stream outlives its workspace key | Read from `SSEController`. The SPA opens no event stream, so only an API client reaches this today. What an event carries is not verified beyond the stream's existence |
@@ -303,6 +303,7 @@ proves. The response to each of these two is `reduce`.
 | T21: The collector can rewrite its own configuration on the host | Checked on the assessed host, where the write fails. Collector 0.166.0's image runs as uid 10001 (assumption AS10) |
 | T22: Every account the daemon's socket admits holds all data and all definitions | The control is the host's and is not in the repository. The three checks of assumption AS2 settle it on a given host |
 | T23: Container logs grow without a configured bound | Checked on the assessed host: the daemon's logging driver is `json-file`, and `/etc/docker/daemon.json` sets no `log-opts`. Another host's daemon may set a bound |
+| T24: A process that leaves its container holds the host | The settings compose does not use, and the hardening of register-server, the frontend and Irmin, are read from `docker-compose.yml` and the Dockerfiles (controls C47 and C48). BATS suite B asserts the uid and the read-only filesystem of the Irmin image started on its own, outside compose, so no test proves either in this deployment. On the assessed host `docker info` names `seccomp` with the built-in profile, `apparmor` and `userns` (assumptions AS12 and AS13). No breakout has been attempted |
 
 ---
 
@@ -364,6 +365,6 @@ in its `mitigations` becomes one mitigation.
 - A loss range states three amounts and no percentile. The percentiles are the
   convention of §1.
 - A control's `status` has no value for a control the host sets and the
-  repository cannot show. C10 carries no status.
+  repository cannot show. C10 and C51 carry no status.
 - The five properties of §1.
 - The table of §2, the record of §4 and the evidence of §5 are in this file.

@@ -37,7 +37,19 @@ of that name in the shell that runs `docker compose` replaces the default
 
 **Observation — no service drops a capability or bounds its log.**
 `docker-compose.yml` sets no `cap_drop`, no `user:` and no `logging:` on any
-service. Only register-server has a resource limit (T19 and T23).
+service. Only register-server has a resource limit (T19, T23 and T24).
+
+**Observation — no service widens what its container reaches.**
+`docker-compose.yml` holds no `privileged`, `pid:`, `ipc:`, `network_mode`,
+`cap_add` or `devices:`, mounts no `/var/run/docker.sock`, and sets no
+`seccomp` or `apparmor` entry under `security_opt`. The one host path it mounts
+is `otel-collector-config.yaml` (T24 and T21).
+
+**Observation — two services run with no hardening option, and one starts as
+root.** The postgres and collector services set no `read_only` and no
+`no-new-privileges`. `docker image inspect --format '{{.Config.User}}'` on
+`postgres:18.6-alpine3.24` prints an empty user, so the container's entrypoint
+starts as root before the server runs as uid 70 (T24).
 
 ## All flows
 
@@ -154,9 +166,10 @@ sets `POSTGRES_PASSWORD: dev-only-password`, and register-server's
 ## OpenTelemetry collector
 
 **Observation — its receivers take no credential.** The collector runs with
-[otel-collector-config.yaml](../../../otel-collector-config.yaml), and compose
-publishes ports 4317, 4318, 8888 and 8889 on the host when the `observability`
-profile runs.
+[otel-collector-config.yaml](../../../otel-collector-config.yaml), which binds
+both OTLP receivers to 0.0.0.0. Compose does not publish ports 4317 and 4318,
+so only an element of B1 reaches them. It publishes 8888 and 8889 on 127.0.0.1
+when the `observability` profile runs.
 
 **Observation — its configuration file is mounted writable.** Compose mounts
 `./otel-collector-config.yaml` into the collector with no `:ro` flag, so a

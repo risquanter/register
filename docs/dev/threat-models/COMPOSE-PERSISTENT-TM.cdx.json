@@ -334,7 +334,7 @@
           "properties": [
             {
               "name": "register:admits",
-              "value": "Anything that reaches the host on a published port: 8090 and 8091 (register-server), 18080 (frontend), 9080 (Irmin), 5432 (PostgreSQL), and with the observability profile 4317, 4318, 8888 and 8889 (collector). The port mappings in docker-compose.yml name no host address, so Docker publishes them on every host interface. Wider than designed: ports 9080 and 5432 have no designed flow from outside B1, and the collector's ports 4317 and 4318 have none."
+              "value": "Anything that reaches the host on a published port: 8090 and 8091 (register-server), 18080 (frontend), 9080 (Irmin) and 5432 (PostgreSQL). Their port mappings in docker-compose.yml name no host address, so Docker publishes them on every host interface. With the observability profile, a host process reaches 8888 and 8889 (collector), which compose publishes on 127.0.0.1 only. Compose does not publish the collector's ports 4317 and 4318. Wider than designed: ports 9080 and 5432 have no designed flow from outside B1."
             }
           ]
         },
@@ -448,7 +448,7 @@
           "properties": [
             {
               "name": "register:admits",
-              "value": "On 4317 and 4318, every element of B1 and anything that reaches the host ports, with no credential. On 8888 and 8889, anything that reaches the host ports. Wider than designed: only register-server is designed to send telemetry, and any caller can send spans and metrics."
+              "value": "On 4317 and 4318, every element of B1, with no credential. On 8888 and 8889, every element of B1 and any host process. Wider than designed: only register-server is designed to send telemetry, and any element of B1 can send spans and metrics."
             }
           ]
         },
@@ -966,7 +966,7 @@
       "assumptions": [
         {
           "refId": "AS1",
-          "description": "The host's kernel and the Docker daemon are correct. B9's control is enforced by the kernel, and the daemon isolates the containers.",
+          "description": "The host's kernel and the Docker daemon enforce B9's control correctly. A flaw in either that lets a process leave its container is not assumed away: it is T24.",
           "relatedAssets": [
             "DAEMON",
             "DNS"
@@ -1010,7 +1010,7 @@
             "OTEL"
           ],
           "validity": "unknown",
-          "validationMethod": "curl http://localhost:8889/metrics with the observability profile up."
+          "validationMethod": "curl http://localhost:8889/metrics with the observability profile up, after examples/demo-simple-curl.sh. At version 0.28.6 with collector 0.95.0 it returned the simulation duration and trial count labelled node_name, the operation count labelled operation and success, and the labels job, service and le, and nothing a customer wrote. Not repeated on collector 0.166.0, which compose runs."
         },
         {
           "refId": "AS6",
@@ -1069,6 +1069,24 @@
           ],
           "validity": "verified",
           "validationMethod": "With the persistence, observability and frontend profiles up, for c in $(docker compose --profile persistence --profile observability --profile frontend ps -q); do grep CapEff /proc/$(docker inspect -f '{{.State.Pid}}' \"$c\")/status; done prints 0000000000000000 for every container. The frontend profile is what starts nginx. Verified at version 0.28.16 for all five containers."
+        },
+        {
+          "refId": "AS12",
+          "description": "The daemon applies its default seccomp and AppArmor profiles to every container. docker-compose.yml replaces neither. T24 rests on this.",
+          "relatedAssets": [
+            "DAEMON"
+          ],
+          "validity": "unverified",
+          "validationMethod": "docker info --format '{{.SecurityOptions}}' names seccomp with profile=builtin and names apparmor. With the stack up, grep Seccomp: /proc/$(docker inspect -f '{{.State.Pid}}' register-server)/status prints Seccomp: 2, the kernel's value for a filter in force. On the assessed host the first command names both. The second has not been run."
+        },
+        {
+          "refId": "AS13",
+          "description": "The daemon maps root inside a container to an unprivileged account on the host. This is the daemon's user-namespace remapping, set in the host's /etc/docker/daemon.json and not in the repository. T24 rests on this.",
+          "relatedAssets": [
+            "DAEMON"
+          ],
+          "validity": "verified",
+          "validationMethod": "docker info --format '{{.SecurityOptions}}' names userns. Verified on the host this model was assessed on, and on no other."
         }
       ],
       "visualizations": [
@@ -1500,7 +1518,7 @@
       {
         "refId": "T13",
         "name": "The collector accepts telemetry from any caller",
-        "description": "Failure mode:\notel-collector-config.yaml binds both OTLP receivers to 0.0.0.0 with no authentication, and compose publishes 4317, 4318, 8888 and 8889 on every host interface. The pipelines hold a batch processor and no memory limiter, and the service has no resource limit. Forged data cannot be told from register-server's. Anyone who reaches 8889 reads the metrics.",
+        "description": "Failure mode:\notel-collector-config.yaml binds both OTLP receivers to 0.0.0.0 with no authentication, so every element of B1 reaches them. Compose does not publish them, and publishes 8888 and 8889 on 127.0.0.1 only. The pipelines hold a batch processor and no memory limiter, and the service has no resource limit. Forged data cannot be told from register-server's. Every element of B1 and every host process that reaches 8889 reads the metrics.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1788,7 +1806,7 @@
       {
         "refId": "T20",
         "name": "PostgreSQL's one role administers the database",
-        "description": "Failure mode:\nCompose creates one role, POSTGRES_USER register_app. application.conf gives register.flyway.user and register.db.dataSource.user the same variable, so the role that serves requests also owns and migrates the schema. The postgres image creates POSTGRES_USER as a superuser: select rolsuper from pg_roles answered true on postgres:17-alpine, and it is an assumption (AS8) for postgres:18.6-alpine3.24. The postgres service sets no read_only, no no-new-privileges and no resource limit.",
+        "description": "Failure mode:\nCompose creates one role, POSTGRES_USER register_app. application.conf gives register.flyway.user and register.db.dataSource.user the same variable, so the role that serves requests also owns and migrates the schema. The postgres image creates POSTGRES_USER as a superuser: select rolsuper from pg_roles answered true at version 0.28.16 on postgres:18.6-alpine3.24, which compose runs (assumption AS8). The postgres service sets no read_only, no no-new-privileges and no resource limit.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1949,6 +1967,60 @@
           {
             "name": "register:security-property",
             "value": "The space the container logs take is bounded."
+          }
+        ]
+      },
+      {
+        "refId": "T24",
+        "name": "A process that leaves its container holds the host",
+        "description": "Failure mode:\nEvery container shares the host's kernel, so one kernel flaw that a container's system calls reach ends the isolation of all of them. No service in docker-compose.yml sets cap_drop, so every container keeps Docker's default capability bounding set. The postgres and collector services set no read_only and no no-new-privileges. The postgres image names no user, so its entrypoint starts as root inside the container before the server runs as uid 70. Whether root inside a container is root on the host depends on the daemon's user-namespace setting, which the repository does not hold.",
+        "categories": [
+          {
+            "taxonomy": "STRIDE",
+            "category": "elevation-of-privilege"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "information-disclosure"
+          },
+          {
+            "taxonomy": "STRIDE",
+            "category": "tampering"
+          }
+        ],
+        "affects": [
+          "DAEMON"
+        ],
+        "mitigations": [
+          "C42",
+          "C47",
+          "C48",
+          "C49",
+          "C50",
+          "C51"
+        ],
+        "externalReferences": [
+          {
+            "type": "vcs",
+            "url": "docker-compose.yml"
+          },
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.register-prod"
+          },
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.frontend-prod"
+          },
+          {
+            "type": "vcs",
+            "url": "containers/prod/Dockerfile.irmin-prod"
+          }
+        ],
+        "properties": [
+          {
+            "name": "register:security-property",
+            "value": "A process inside a container reaches nothing outside it except through the data flows."
           }
         ]
       }
@@ -2144,9 +2216,9 @@
         "threats": [
           "T13"
         ],
-        "actor": "CLIENT",
+        "actor": "INTRUDER",
         "intent": "opportunistic",
-        "accessLevel": "external",
+        "accessLevel": "internal",
         "affects": [
           "OTEL",
           "LOGS"
@@ -2161,7 +2233,7 @@
           },
           {
             "name": "register:prerequisite",
-            "value": "A route to ports 4317 or 4318, from any element of B1 or through the host ports."
+            "value": "A route to ports 4317 or 4318 from an element of B1. Compose does not publish them on the host."
           }
         ]
       },
@@ -2415,6 +2487,35 @@
             "value": "A route to any published port."
           }
         ]
+      },
+      {
+        "refId": "T24.S1",
+        "name": "An attacker in one container runs code outside it",
+        "threats": [
+          "T24"
+        ],
+        "actor": "INTRUDER",
+        "intent": "targeted",
+        "accessLevel": "internal",
+        "affects": [
+          "DAEMON",
+          "VOL",
+          "LOGS",
+          "ENV"
+        ],
+        "damageScenarios": [
+          "DS14"
+        ],
+        "properties": [
+          {
+            "name": "register:prerequisite",
+            "value": "Control of one container process on register-network."
+          },
+          {
+            "name": "register:prerequisite",
+            "value": "A flaw in the host's kernel or the container runtime that the container's remaining rights reach."
+          }
+        ]
       }
     ],
     "attackPaths": [
@@ -2600,7 +2701,7 @@
     {
       "refId": "C5",
       "name": "Password authentication of the role register_app",
-      "description": "A control of B3. pg_hba.conf ends in host all all all scram-sha-256, and a wrong password from another container is refused: checked against postgres:17-alpine, and an assumption (AS7) for postgres:18.6-alpine3.24. The password is public, so the control stops nobody who reads the repository.",
+      "description": "A control of B3. pg_hba.conf ends in host all all all scram-sha-256, and a wrong password from another container is refused: verified at version 0.28.16 against postgres:18.6-alpine3.24, which compose runs (assumption AS7). The password is public, so the control stops nobody who reads the repository.",
       "status": "implemented",
       "appliesTo": [
         "B3"
@@ -3009,9 +3110,22 @@
     {
       "refId": "C27",
       "name": "Do not publish ports 4317 and 4318, and publish 8888 and 8889 on 127.0.0.1 only",
-      "status": "recommended",
+      "description": "The collector service's ports list holds 127.0.0.1:8888:8888 and 127.0.0.1:8889:8889 and no entry for 4317 or 4318. No test asserts it.",
+      "status": "implemented",
       "appliesTo": [
         "B8"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
       ]
     },
     {
@@ -3191,6 +3305,7 @@
     {
       "refId": "C39",
       "name": "A tag plus a digest on each image line",
+      "description": "docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0, each with a digest. The runtime stage of each local image starts from a base named with a digest: distroless/static-debian13 for register-server, nginx:1.31.10-alpine-slim for the frontend and alpine:3.24.2 for Irmin. No test checks that every image line carries a digest.",
       "status": "implemented",
       "appliesTo": [
         "IMG"
@@ -3200,6 +3315,28 @@
           "type": "documentation",
           "url": "docs/dev/decision-records/ADR-020-supply-chain-security.md",
           "comment": "§1: \"A specific semver tag plus a digest. Never `:latest`, and never a tag alone.\""
+        },
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "vcs",
+          "url": "containers/prod/Dockerfile.register-prod"
+        },
+        {
+          "type": "vcs",
+          "url": "containers/prod/Dockerfile.frontend-prod"
+        },
+        {
+          "type": "vcs",
+          "url": "containers/prod/Dockerfile.irmin-prod"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
         }
       ]
     },
@@ -3222,7 +3359,7 @@
     {
       "refId": "C42",
       "name": "Every container process runs as a non-root user with an empty effective capability set",
-      "description": "nginx runs as uid 101, and Irmin and register-server as 65532, set by the USER lines of their Dockerfiles. postgres runs as uid 70 and the collector as 10001, the postgres image holds no setuid file, and each process's effective capability set is empty: these were checked against postgres:17-alpine and collector 0.95.0, and are assumptions AS9, AS10 and AS11 for the images compose runs. Compose sets no-new-privileges on register-server, the frontend and Irmin.",
+      "description": "nginx runs as uid 101, and Irmin and register-server as 65532, set by the USER lines of their Dockerfiles. postgres runs as uid 70 and the collector as 10001, the postgres image holds no setuid file, and each process's effective capability set is empty: these were verified at version 0.28.16 against postgres:18.6-alpine3.24 and collector 0.166.0, the images compose runs (assumptions AS9, AS10 and AS11). Compose sets no-new-privileges on register-server, the frontend and Irmin.",
       "status": "implemented",
       "appliesTo": [
         "B1"
@@ -3270,6 +3407,80 @@
       "status": "recommended",
       "appliesTo": [
         "LOGS"
+      ]
+    },
+    {
+      "refId": "C47",
+      "name": "No service widens what its container reaches",
+      "description": "docker-compose.yml holds no privileged, pid:, ipc:, network_mode, cap_add or devices:, mounts no /var/run/docker.sock, and sets no seccomp or apparmor entry under security_opt. The one host path it mounts is otel-collector-config.yaml. No test asserts it.",
+      "status": "implemented",
+      "appliesTo": [
+        "B1"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
+      ]
+    },
+    {
+      "refId": "C48",
+      "name": "A read-only root filesystem on register-server, the frontend and Irmin",
+      "description": "Compose sets read_only on the three services. The frontend and Irmin get a 10 MiB /tmp, and Irmin writes its volume. BATS suite B asserts the read-only filesystem of the Irmin image started on its own, outside compose, so no test proves it in this deployment.",
+      "status": "implemented",
+      "appliesTo": [
+        "SRV",
+        "NGINX",
+        "IRMIN"
+      ],
+      "externalReferences": [
+        {
+          "type": "documentation",
+          "url": "docs/dev/decision-records/ADR-026-container-image-strategy.md",
+          "comment": "§3: \"Support `readOnlyRootFilesystem: true` (only `/data` PVC is writable)\""
+        },
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "per-attempt"
+        }
+      ]
+    },
+    {
+      "refId": "C49",
+      "name": "cap_drop ALL on every service",
+      "status": "recommended",
+      "appliesTo": [
+        "B1"
+      ]
+    },
+    {
+      "refId": "C50",
+      "name": "read_only and no-new-privileges on the postgres and collector services",
+      "status": "recommended",
+      "appliesTo": [
+        "PG",
+        "OTEL"
+      ]
+    },
+    {
+      "refId": "C51",
+      "name": "A daemon that maps container root to an unprivileged host uid, and a patched kernel and container runtime on the host",
+      "description": "The host sets both, and the repository holds neither. Assumption AS13 records the mapping on the assessed host.",
+      "appliesTo": [
+        "DAEMON"
       ]
     }
   ],
@@ -3627,7 +3838,7 @@
       {
         "refId": "T13.S1.R",
         "name": "False telemetry and unbounded collector output",
-        "statement": "A caller that reaches the collector on ports 4317 or 4318 from any element of B1 or through the host ports, holding no credential, can send spans and metrics under any service name and at any rate, which leads to false telemetry served on port 8889 and to unbounded output on the collector's stdout, negatively impacting the container logs and the trust placed in the metrics.",
+        "statement": "A caller that reaches the collector on ports 4317 or 4318 from any element of B1, holding no credential, can send spans and metrics under any service name and at any rate, which leads to false telemetry served on port 8889 and to unbounded output on the collector's stdout, negatively impacting the container logs and the trust placed in the metrics.",
         "relatedThreats": [
           "T13.S1"
         ],
@@ -3639,7 +3850,7 @@
             "level": "low",
             "probability": 0.02,
             "timeframe": "P1Y",
-            "rationale": "Invented. The collector runs only while the observability profile is up, which is part of the time, and the ports are published on every host interface (assumption AS6)."
+            "rationale": "Invented. The collector runs only while the observability profile is up, which is part of the time. With no control in place its receivers would be published on every host interface (assumption AS6). Control C27 leaves them reachable from an element of B1 only."
           },
           "impacts": [
             {
@@ -4088,6 +4299,46 @@
         "responses": [
           {
             "refId": "T23.S1.R.1",
+            "strategy": "accept",
+            "description": "The system is in development and has no live deployment."
+          }
+        ]
+      },
+      {
+        "refId": "T24.S1.R",
+        "name": "The host held from inside one container",
+        "statement": "An attacker who controls a process inside one container, holding no account on the host, can use a flaw in the host's kernel or in the container runtime to run code outside the container, which leads to reading and changing what the host holds and to control of every other container, negatively impacting the risk trees, the workspace records, the database credentials, the container logs and the compose file and env files.",
+        "relatedThreats": [
+          "T24.S1"
+        ],
+        "relatedDamageScenarios": [
+          "DS14"
+        ],
+        "inherentRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.002,
+            "timeframe": "P1Y",
+            "rationale": "Grounded in part. Two steps must both succeed: control of a container process, and a flaw in the kernel or the runtime that the process reaches. Compose widens no container's reach (C47), the processes run as non-root users with an empty effective capability set (C42), and on the assessed host the daemon names its seccomp and AppArmor profiles and remaps users (assumptions AS12 and AS13). The figure itself is invented."
+          },
+          "impacts": [
+            {
+              "level": "major",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 2000,
+                  "maximum": 100000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. Amounts as for T22, because the loss is every asset the host holds."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
+        "responses": [
+          {
+            "refId": "T24.S1.R.1",
             "strategy": "accept",
             "description": "The system is in development and has no live deployment."
           }
