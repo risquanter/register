@@ -9,8 +9,11 @@ cooled-down version. §11 was approved on 2026-12-09, with the decision-record
 amendments of §11.8. §11 updates versions without changing how they are
 protected (VEA-D-7, §11.6), so it no longer waits on a hash plugin. The OCaml
 and Irmin tooling is left as it is (VEA-D-8).
-Work resumes with the version updates. The plans that wait on this one are
-picked up once those have landed and passed the tests.
+Implemented 2026-12-11. §3–§9 and the version updates of §11 are in, and the
+decision-record amendments of §11.8 are approved and edited. The threat-model
+assumptions AS7–AS11 hold against the new images. The images build, and
+`commonJVM/test`, `server/test`, `app/test`, `serverIt/test` and BATS suites C
+and A pass. The plans that wait on this one can now be picked up.
 **Plan code:** VEA, the initials of the filename slug `vql-engine-adoption`.
 Decisions are `VEA-D-<n>`.
 **Inventory:** `docs/dev/plans/PLAN-VQL-ENGINE-0-24-ADOPTION-INVENTORY.md`.
@@ -1048,6 +1051,29 @@ plan found, and SCS reads them as input.
   as it is: its images, its opam setup and its security approach.
   `docs/dev/TODO.md` item 76 covers its update and a review of its security
   approach. Neither this plan nor SCS depends on that item.
+- **VEA-D-9, ruled by the user 2026-12-10.** The host's Node.js moves from the
+  Debian package, 20.19.2, to Node.js 22.23.5. vega-lite 6.5.0 declares
+  `"node":">=22"`, and `.npmrc` sets `engine-strict=true`, so npm refused to
+  resolve the lockfile on Node 20. 22.23.5 is the newest Node 22 release
+  published before the cut-off (2026-11-11), and it bundles npm 10.9.9. The
+  user installed it from the nodejs.org tarball on 2026-12-11. The clearsigned
+  `SHASUMS256.txt.asc` verified as signed by releaser key
+  `5BE8A3F6C8A5C01D106C0AD820B1A390B168D356`, and the tarball matched its
+  signed checksum. The `engines` field in `modules/app/package.json` moves from
+  the ranges `"npm": ">=10.9.8", "node": ">=20.5.0"` to the exact pins
+  `"npm": "10.9.9", "node": "22.23.5"` (ADR-020 §1).
+  `docs/user/DEVELOPMENT-SETUP.md` records the install, upgrade and cleanup.
+  It, `docs/user/DOCKER-DEVELOPMENT.md`, ADR-020 §9 and the register-dev skill
+  state the two versions as the host requirement.
+  **Amended by the user's ruling of 2026-12-11 (option B).** The frontend image
+  build failed with `EBADENGINE`. Its builder base `node:26.13.1-alpine3.24`
+  runs Node 26.13.1 with npm 11.20.0, and an exact pin admits one version. The
+  host therefore moves to Node.js 26.13.1, an LTS release of 2026-11-10 that
+  bundles npm 11.20.0, and `engines` becomes
+  `"npm": "11.20.0", "node": "26.13.1"` in `package.json` and in the root entry
+  of `package-lock.json`. Its `SHASUMS256.txt.asc` verified as signed by the
+  same releaser key, `5BE8A3F6C8A5C01D106C0AD820B1A390B168D356`. The
+  documents named above state the new pair.
 
 Step backs found during implementation are recorded here as they occur. None so
 far. ZIO 2.1.27 compiles the five trace-macro sites under Scala 3.10.1, and
@@ -1105,12 +1131,27 @@ because the Irmin image does not change (VEA-D-8).
 Corrected in the same pass:
 
 - `.claude/skills/register-dev/SKILL.md`: the image tags `graalvm-builder:21`
-  and `bats-runner:1.11`, and the sbt version.
-- `docs/user/IMAGE-BUILD-REFERENCE.md`, `docs/test/TESTING.md`, `README.md`:
-  the image tags.
+  and `bats-runner:1.11`, and the sbt version. The test-tier table's
+  `postgres:17-alpine` and `authzed/spicedb:latest` become the pinned
+  `postgres:18.6-alpine3.24` and `authzed/spicedb:v1.57.1`. The `engines`
+  paragraph names the exact pins of VEA-D-9 and points to the host install.
+- `docs/user/IMAGE-BUILD-REFERENCE.md`, `docs/test/TESTING.md`, `README.md`,
+  `docs/user/DOCKER-DEVELOPMENT.md`: the image tags. `TESTING.md`'s container
+  tests used `register-server:latest`, a tag no build produces. They now use
+  `local/register-server:$APP_VERSION`, read from `.env`.
+- `README.md`, `docs/user/DOCKER-DEVELOPMENT.md`,
+  `docs/user/DEVELOPMENT-SETUP.md`: the host prerequisites name exact versions
+  in place of ranges: Docker 29.2.1, Docker Compose 5.0.2, JDK 21.0.5, and
+  Node.js 26.13.1 with npm 11.20.0 (VEA-D-9). `DEVELOPMENT-SETUP.md` records
+  the Node install, upgrade and cleanup.
 - `CLAUDE.md`: the `serverIt` comment's image name is unchanged, so nothing.
 
-Decision records. Each is presented for the user's go and not edited unasked:
+Decision record corrected on the user's ruling of 2026-12-11: ADR-020 §9 named
+`engines` ranges while stating the tools were pinned exactly, and described the
+host as Node 20.19.2 with a global npm 10.9.8. It now names the exact pins of
+VEA-D-9.
+
+Decision records, approved by the user 2026-12-11 and edited. Each was presented for the user's go and not edited unasked:
 
 - **ADR-020.** Only what the version updates make out of date, and no change
   to the controls (VEA-D-7). §1 and §2, sbt: the examples

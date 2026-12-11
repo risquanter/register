@@ -125,7 +125,7 @@ id is the `refId` of an asset, a data store or an actor. An arrow's label
 begins with the `refId` of a flow. Who can reach a process without a drawn flow
 is read from §2.
 
-**System version:** 0.28.16
+**System version:** 0.29.0
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -291,16 +291,16 @@ proves. The response to each of these two is `reduce`.
 | T9: One request exhausts the seed-entity counter | Run against `local/register-server:0.25.0` on PostgreSQL. After one such create, `workspace_seed_entity_id_seq` stood at 99999999 |
 | T10: Nothing bounds the simulations in flight | Read from the code. `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md` connects the configured value |
 | T11: Irmin serves any caller with no credential | Suite A reads Irmin on `http://localhost:9080/graphql` with no credential, which shows the read path as built. A write from outside register-server has not been exercised |
-| T12: PostgreSQL accepts a password that is public | The takeover is read from the code, which resolves a key by `key_hash` alone, and has not been run. Checked against `postgres:17-alpine`: `pg_hba.conf` ends in `host all all all scram-sha-256`. For `postgres:18.6-alpine3.24`, which compose runs, this is assumption AS7 |
+| T12: PostgreSQL accepts a password that is public | The takeover is read from the code, which resolves a key by `key_hash` alone, and has not been run. Checked at version 0.28.16 against `postgres:18.6-alpine3.24`, which compose runs: `pg_hba.conf` ends in `host all all all scram-sha-256` (assumption AS7) |
 | T13: The collector accepts telemetry from any caller | Read from `otel-collector-config.yaml`. The threat exists only while the `observability` profile runs. Port 8889 serves operation, authorization and simulation counts, labelled by node identifier and failure kind, and no query text, workspace key or workspace identifier (APPLICATION-TM, T13) |
 | T14: Query text leaves register-server in span attributes | Checked at version 0.28.4 with the `observability` profile up: after the queries of `examples/demo-simple-curl.sh`, `docker logs otel-collector` held one summary line for a batch of 27 spans and none of `query.text`, `tree_id`, `node_id` or a node name. ADR-028 appendix §9 rules that the span carries no query text |
 | T15: The SPA document carries no Content-Security-Policy | The STRIDE pass found no path that injects script. The entry records the missing second line of defence |
 | T16: An open event stream outlives its workspace key | Read from `SSEController`. The SPA opens no event stream, so only an API client reaches this today. What an event carries is not verified beyond the stream's existence |
 | T17: No record ties an action to a caller | Read from the code. That register-server's own log lines carry no client address is not verified line by line |
 | T18: A runtime image is replaced behind its registry tag | Mitigated: `docker-compose.yml` names the postgres and collector images with a digest, and the runtime stage of each local image starts from a base fixed by digest. No test checks that every image line carries a digest. The collector's image applies only with the `observability` profile |
-| T19: A compromised container can intercept traffic inside the deployment | The users of nginx, Irmin and register-server are set by the USER lines of their Dockerfiles. The users of the postgres and collector images, the empty effective capability set and the absence of setuid files in the postgres image were checked against `postgres:17-alpine` and collector 0.95.0. For the images compose runs they are assumptions AS9, AS10 and AS11. The interception itself has not been run |
-| T20: PostgreSQL's one role administers the database | Checked against `postgres:17-alpine` with compose's settings: `select rolsuper from pg_roles` answered true for `register_app`. For `postgres:18.6-alpine3.24` this is assumption AS8 |
-| T21: The collector can rewrite its own configuration on the host | Checked on the assessed host, where the write fails. Collector 0.95.0 ran as uid 10001 (`docker inspect`). For 0.166.0 this is assumption AS10 |
+| T19: A compromised container can intercept traffic inside the deployment | The users of nginx, Irmin and register-server are set by the USER lines of their Dockerfiles. Checked at version 0.28.16 against the images compose runs: every postgres process runs as uid 70 and the postgres image holds no setuid file (assumption AS9), the collector 0.166.0 image runs as uid 10001 (AS10), and all five containers, nginx included, have an empty effective capability set (AS11). The interception itself has not been run |
+| T20: PostgreSQL's one role administers the database | Checked at version 0.28.16 against `postgres:18.6-alpine3.24` with compose's settings: `select rolsuper from pg_roles` answered true for `register_app` (assumption AS8) |
+| T21: The collector can rewrite its own configuration on the host | Checked on the assessed host, where the write fails. Collector 0.166.0's image runs as uid 10001 (assumption AS10) |
 | T22: Every account the daemon's socket admits holds all data and all definitions | The control is the host's and is not in the repository. The three checks of assumption AS2 settle it on a given host |
 | T23: Container logs grow without a configured bound | Checked on the assessed host: the daemon's logging driver is `json-file`, and `/etc/docker/daemon.json` sets no `log-opts`. Another host's daemon may set a bound |
 

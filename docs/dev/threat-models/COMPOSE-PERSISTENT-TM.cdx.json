@@ -1027,8 +1027,8 @@
           "relatedAssets": [
             "PG"
           ],
-          "validity": "unknown",
-          "validationMethod": "With the persistence profile up, docker exec register-postgres sh -c 'tail -1 \"$PGDATA/pg_hba.conf\"' prints host all all all scram-sha-256."
+          "validity": "verified",
+          "validationMethod": "With the persistence profile up, docker exec register-postgres sh -c 'tail -1 \"$PGDATA/pg_hba.conf\"' prints host all all all scram-sha-256. Verified at version 0.28.16 against postgres:18.6-alpine3.24."
         },
         {
           "refId": "AS8",
@@ -1036,8 +1036,8 @@
           "relatedAssets": [
             "PG"
           ],
-          "validity": "unknown",
-          "validationMethod": "With the persistence profile up, docker exec register-postgres psql -U register_app -d register -tc \"select rolsuper from pg_roles where rolname = 'register_app'\" prints t."
+          "validity": "verified",
+          "validationMethod": "With the persistence profile up, docker exec register-postgres psql -U register_app -d register -tc \"select rolsuper from pg_roles where rolname = 'register_app'\" prints t. Verified at version 0.28.16 against postgres:18.6-alpine3.24."
         },
         {
           "refId": "AS9",
@@ -1045,8 +1045,8 @@
           "relatedAssets": [
             "PG"
           ],
-          "validity": "unknown",
-          "validationMethod": "With the persistence profile up, docker top register-postgres -o uid,comm shows uid 70 for every postgres process, and docker run --rm --network none --entrypoint find postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b / -xdev -perm -4000 -type f prints nothing."
+          "validity": "verified",
+          "validationMethod": "With the persistence profile up, docker top register-postgres -o pid,uid,comm shows uid 70 for every postgres process. Docker needs pid in the column list. On a daemon with user-namespace remapping the column shows the host uid, which is 70 plus the remap base, for example 100070 for the base 100000 in /etc/subuid. Also, docker run --rm --network none --entrypoint find postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b / -xdev -perm -4000 -type f prints nothing. Verified at version 0.28.16 on a host with remap base 100000."
         },
         {
           "refId": "AS10",
@@ -1054,8 +1054,8 @@
           "relatedAssets": [
             "OTEL"
           ],
-          "validity": "unknown",
-          "validationMethod": "docker image inspect --format '{{.Config.User}}' otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f prints 10001."
+          "validity": "verified",
+          "validationMethod": "docker image inspect --format '{{.Config.User}}' otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f prints 10001:10001, the user and the group. Verified at version 0.28.16."
         },
         {
           "refId": "AS11",
@@ -1067,8 +1067,8 @@
             "PG",
             "OTEL"
           ],
-          "validity": "unknown",
-          "validationMethod": "With the persistence and observability profiles up, for c in $(docker compose --profile persistence --profile observability ps -q); do grep CapEff /proc/$(docker inspect -f '{{.State.Pid}}' \"$c\")/status; done prints 0000000000000000 for every container."
+          "validity": "verified",
+          "validationMethod": "With the persistence, observability and frontend profiles up, for c in $(docker compose --profile persistence --profile observability --profile frontend ps -q); do grep CapEff /proc/$(docker inspect -f '{{.State.Pid}}' \"$c\")/status; done prints 0000000000000000 for every container. The frontend profile is what starts nginx. Verified at version 0.28.16 for all five containers."
         }
       ],
       "visualizations": [
