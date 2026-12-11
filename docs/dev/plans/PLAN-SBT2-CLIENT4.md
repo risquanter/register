@@ -11,7 +11,7 @@ exist yet. The user creates it with `.claude/bin/approve-inventory` from the
 block in §8.
 **Origin:** the user's ruling of 2026-12-09. sttp client4 gets a dedicated plan,
 and sbt 2 is a separate phase of that plan, ordered by dependency.
-**Depends on:** §11 of `docs/dev/plans/PLAN-VQL-ENGINE-0-24-ADOPTION.md` (plan
+**Depends on:** §11 of `docs/archive/plans/DONE-PLAN-VQL-ENGINE-0-24-ADOPTION.md` (plan
 code VEA) having landed. That section moves every dependency to its newest
 version published on or before 2026-11-25, on sbt 1.13.1.
 

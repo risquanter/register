@@ -7,7 +7,7 @@ Decisions are `SCS-D-<n>`.
 **Inventory:** `docs/dev/plans/PLAN-SUPPLY-CHAIN-STRATEGY-INVENTORY.md`, which
 does not exist yet. The user creates it with `.claude/bin/approve-inventory`.
 **Origin:** the user's ruling of 2026-12-09. Work on hash-pinning sbt
-dependencies, in §11 of `docs/dev/plans/PLAN-VQL-ENGINE-0-24-ADOPTION.md` (plan
+dependencies, in §11 of `docs/archive/plans/DONE-PLAN-VQL-ENGINE-0-24-ADOPTION.md` (plan
 code VEA), showed that the pin was a low-cost measure standing in for a goal
 nobody had written down. The user stated that goal, and kept the project's
 protection as it is until a strategy exists (VEA-D-7).

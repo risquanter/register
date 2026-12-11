@@ -16,7 +16,7 @@ assumptions AS7–AS11 hold against the new images. The images build, and
 and A pass. The plans that wait on this one can now be picked up.
 **Plan code:** VEA, the initials of the filename slug `vql-engine-adoption`.
 Decisions are `VEA-D-<n>`.
-**Inventory:** `docs/dev/plans/PLAN-VQL-ENGINE-0-24-ADOPTION-INVENTORY.md`.
+**Inventory:** `docs/archive/plans/DONE-PLAN-VQL-ENGINE-0-24-ADOPTION-INVENTORY.md`.
 **Engine version read:** vql-engine 0.24.0, in the repository
 `vague-quantifier-logic`: its `CHANGELOG.md`, section "0.24.0", and the sources
 under `core/src/main/scala/`.
