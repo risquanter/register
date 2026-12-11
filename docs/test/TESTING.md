@@ -123,8 +123,12 @@ Verify Docker container functionality, resource usage, and security posture.
 
 **Purpose:** Verify container starts successfully
 
+The image is tagged with the project version, which `.env` holds as
+`APP_VERSION`. The commands in this section read it from there:
+
 ```bash
-docker run --rm -d --name register-test -p 8090:8090 register-server:latest
+export APP_VERSION=$(sed -n 's/^APP_VERSION=//p' .env)
+docker run --rm -d --name register-test -p 8090:8090 local/register-server:$APP_VERSION
 ```
 
 **Expected Output:**
@@ -191,12 +195,12 @@ register-test   0.03%    50-80MiB / 31GiB      0.15-0.25%
 **Purpose:** Verify minimal image footprint
 
 ```bash
-docker images register-server:latest --format "{{.Repository}}:{{.Tag}}\t{{.Size}}"
+docker images local/register-server:$APP_VERSION --format "{{.Repository}}:{{.Tag}}\t{{.Size}}"
 ```
 
 **Expected Output:**
 ```
-register-server:latest    118MB
+local/register-server:<APP_VERSION>    118MB
 ```
 
 **Success Criteria:**
@@ -231,7 +235,7 @@ docker inspect register-test --format='{{.Config.User}}'
 **Test 5c: Vulnerability Scan**
 
 ```bash
-trivy image register-server:latest
+trivy image local/register-server:$APP_VERSION
 ```
 
 **Expected:** No HIGH or CRITICAL CVEs

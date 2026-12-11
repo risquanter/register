@@ -100,7 +100,7 @@ Verification and cooldown rules: ADR-020 §8–§12 (via the supply-chain skill)
 - **Pinned in:** `scalaVersion` in `build.sbt`; `sbt.version` in
   `project/build.properties`.
 - **Caution:** the Scala version is embedded in output paths
-  (`modules/app/target/scala-3.7.4/`) — a Scala bump must be grepped for
+  (`modules/app/target/scala-3.10.1/`) — a Scala bump must be grepped for
   hardcoded path references (Vite config, Dockerfiles, docs) before rebuild.
 
 ### opam / Irmin (`containers/builders/Dockerfile.irmin-builder`)

@@ -2,9 +2,11 @@
 
 ## Prerequisites
 
-- Docker 20.10+, Docker Compose 2.0+
-- JDK 21, sbt (for local Scala / sbt development)
-- Node.js 18+ and npm (for Vite dev server only)
+- Docker 29.2.1 and Docker Compose 5.0.2
+- JDK 21.0.5 and sbt (for local Scala / sbt development). The sbt launcher
+  starts the version `project/build.properties` pins.
+- Node.js 26.13.1 and npm 11.20.0 (for Vite dev server only). See
+  [Installing Node.js on the host](DEVELOPMENT-SETUP.md#installing-nodejs-on-the-host).
 
 ---
 

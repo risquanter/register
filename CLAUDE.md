@@ -274,7 +274,7 @@ Risquanter Register — a quantitative risk analysis platform. Domain experts de
 
 First-party libraries (`metalog-distribution`, `vql-engine`, `hdr-rng`) are consumed as binary artifacts from Maven Central; sibling checkouts are not needed to build register or its images.
 
-## Modules (sbt, Scala 3.8.4)
+## Modules (sbt, Scala 3.10.1)
 
 | SBT project | What | Path |
 |---|---|---|

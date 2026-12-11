@@ -39,7 +39,7 @@ FROM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa
 # Versions are exact (ADR-020 §1). They come from the Alpine 3.24 branch this
 # base image carries; `apk policy <package>` reports the current revision.
 RUN apk add --no-cache \
-    openjdk21-jdk=21.0.13.1_p2-r0 \
+    openjdk25-jdk=25.0.5.1_p2-r0 \
     wget=1.25.0-r3 \
     bash=5.3.9-r1
 

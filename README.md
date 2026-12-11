@@ -77,7 +77,7 @@ Register runs in two modes: in-memory storage for quick local trials, and a pers
 
 ### Prerequisites
 
-- Docker 20.10+ and Docker Compose 2.20+ (needed for `depends_on`'s `required` attribute)
+- Docker 29.2.1 and Docker Compose 5.0.2. The compose files use `depends_on`'s `required` attribute, which Compose supports from 2.20.0.
 - Git
 
 ### 1. Check out the sources

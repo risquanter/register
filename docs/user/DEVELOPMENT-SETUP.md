@@ -7,12 +7,79 @@ This guide covers the local development workflow for contributors modifying Regi
 | Requirement | Detail |
 |---|---|
 | Repository cloned | `register/` only — first-party libraries (`metalog-distribution`, `vql-engine`, `hdr-rng`) resolve from Maven Central. See [Getting Started](../README.md#getting-started-in-memory-storage). |
-| JDK 21 | Required by `sbt`. |
-| sbt | Scala Build Tool — handles backend compilation, Scala.js, and native-image builds. |
-| Node.js ≥20.5.0 and npm ≥10.9.8 | Required for the Scala.js / Vite frontend. Enforced by `modules/app/package.json`'s `engines` field + `engine-strict=true` in `modules/app/.npmrc` — `npm install`/`npm ci` refuse to run below these versions (ADR-020 §7/§9). |
-| Docker 20.10+ and Docker Compose 2.20+ | Backend and persistence services run in containers during development. (2.20+ needed for `depends_on`'s `required` attribute.) |
+| JDK 21.0.5 | Required by `sbt`. |
+| sbt | Scala Build Tool — handles backend compilation, Scala.js, and native-image builds. The sbt launcher starts the version `project/build.properties` pins. |
+| Node.js 26.13.1 and npm 11.20.0 | Required for the Scala.js / Vite frontend. `modules/app/package.json` pins both exactly in its `engines` field, and `engine-strict=true` in `modules/app/.npmrc` makes `npm install` and `npm ci` refuse to run on any other version (ADR-020 §9). See [Installing Node.js on the host](#installing-nodejs-on-the-host). |
+| Docker 29.2.1 and Docker Compose 5.0.2 | Backend and persistence services run in containers during development. The compose files use `depends_on`'s `required` attribute, which Compose supports from 2.20.0. |
 
 For containerized production-equivalent deployment (nginx, full stack, Kubernetes) see [DOCKER-DEVELOPMENT.md](DOCKER-DEVELOPMENT.md).
+
+### Installing Node.js on the host
+
+Debian 13 packages only Node.js 20, so the host runs Node.js 26.13.1 from the
+official nodejs.org tarball. It lives in `/opt`, and links in `/usr/local/bin`
+put it ahead of Debian's `/usr/bin/node` on the path. The Debian `nodejs`
+package stays installed and unused. The frontend image builds with its own
+`node:26.13.1-alpine3.24` base image, which runs the same Node and npm. The two
+must match, because the exact `engines` pin admits one version.
+
+The install checks the download in two steps. Node's releasers publish the
+checksum list as `SHASUMS256.txt.asc`, a GPG clearsigned file that holds the
+list and its signature together. A good signature proves the list came from
+them. The tarball's checksum is then checked against the signed list. The seven
+key fingerprints are the ones listed under "Primary GPG keys for Node.js
+Releasers" in the `nodejs/node` README.
+
+```bash
+V=26.13.1
+mkdir -p ~/node-dl && cd ~/node-dl
+curl -fsSLO https://nodejs.org/dist/v$V/node-v$V-linux-x64.tar.xz
+curl -fsSLO https://nodejs.org/dist/v$V/SHASUMS256.txt.asc
+gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys 5BE8A3F6C8A5C01D106C0AD820B1A390B168D356 DD792F5973C6DE52C432CBDAC77ABFA00DDBF2B7 890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4 C82FA3AE1CBEDC6BE46B9360C43CEC45C17AB93C 108F52B48DB57BB0CC439B2997B01419BD92F80A 655F3B5C1FB3FA8D1A0CA6BDE4A7D232B936D2FD A363A499291CBBC940DD62E41F10027AF002F8B0
+gpg --verify SHASUMS256.txt.asc
+gpg --decrypt SHASUMS256.txt.asc 2>/dev/null | grep " node-v$V-linux-x64.tar.xz\$" | sha256sum -c -
+sudo tar -xJf node-v$V-linux-x64.tar.xz -C /opt
+sudo ln -sfn /opt/node-v$V-linux-x64/bin/node /opt/node-v$V-linux-x64/bin/npm /opt/node-v$V-linux-x64/bin/npx /opt/node-v$V-linux-x64/bin/corepack /usr/local/bin/
+hash -r; which node npm; node --version; npm --version
+```
+
+`gpg --verify` prints `Good signature from` one of the seven releasers, and
+`sha256sum` prints `OK`. gpg also warns `This key is not certified with a
+trusted signature`. That warning means no key in your keyring has certified the
+releaser's key, and it is expected. The fingerprint match is the check. If the
+signature is not good, or the checksum is not `OK`, stop before the `sudo`
+lines. The last line prints `/usr/local/bin/node`, `/usr/local/bin/npm`, the
+Node version and its bundled npm version (11.20.0 for 26.13.1).
+
+**Upgrading.** Pick a release at least 14 days old (ADR-020 §10) from
+`https://nodejs.org/dist/index.json`, set `V` to it, and run the same block. The
+links then point at the new directory. The `index.json` entry's `npm` field
+names the npm version it bundles. Move both versions in the `engines` field of
+`modules/app/package.json` and of the root entry of
+`modules/app/package-lock.json` to the new pair, or npm refuses to run. Move
+the `node` base image in `containers/prod/Dockerfile.frontend-prod` to the same
+version, or the frontend image build stops with `EBADENGINE`. Remove the old
+version and the downloads afterwards, with `<old>` the version being replaced:
+
+```bash
+sudo rm -rf /opt/node-v<old>-linux-x64
+rm -rf ~/node-dl
+```
+
+The old directory holds everything that version installed, including any
+global npm package, so removing it leaves nothing behind. If the release
+signing keys changed, `gpg --verify` reports an unknown key. Take the current
+fingerprints from the README and import them before verifying.
+
+**Leftover from an earlier global npm.** A global `npm install -g npm@…` run
+against Debian's Node puts npm in `/usr/local/lib/node_modules/npm`. After the
+links above, nothing uses it, and `sudo rm -rf /usr/local/lib/node_modules/npm`
+removes it.
+
+**Going back to Debian's Node.** Remove the four links with
+`sudo rm /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack`,
+then `hash -r`. `/usr/bin/node` is then found again. npm then refuses to run in
+`modules/app`, because Debian's Node is not the version `engines` pins.
 
 ---
 

@@ -129,10 +129,10 @@ does not support the CompletingParsedLine interface"*, and exits
 piped REPL session reads as a pass. Never verify anything this way.
 
 **2. A hand-assembled `scalac` classpath cannot run the compiler.**
-`scala3-library_3-3.8.4.jar` in the coursier cache holds exactly one entry,
-`META-INF/MANIFEST.MF`, and no classes — the Scala 3.8 library is a shim
-artifact. So
-`java -cp …/scala3-compiler_3-3.8.4.jar dotty.tools.dotc.Main` dies during
+`scala3-library_3-3.10.1.jar` in the coursier cache holds exactly one entry,
+`META-INF/MANIFEST.MF`, and no classes — from Scala 3.8 on, that library is a
+shim artifact. So
+`java -cp …/scala3-compiler_3-3.10.1.jar dotty.tools.dotc.Main` dies during
 driver initialisation with `NoClassDefFoundError: scala.deriving.Mirror$Singleton`.
 sbt gets the real library from its `scalaInstance`, which is not a path that can
 be reconstructed with `find`.
@@ -375,7 +375,7 @@ What each tier needs, and whether it can build it on demand:
 |---|---|---|
 | `commonJVM/test`, `app/test` | nothing | no Docker at all |
 | `server/test` | `postgres:18.6-alpine3.24`, fixed by digest in `docker-compose.yml` | yes — public image, pulled |
-| `serverIt/test` | `local/irmin-prod:3.11-p2`, `authzed/spicedb:latest` | irmin is a **fixed** tag, unaffected by version bumps; build it once (see Image Builds). spicedb is pulled |
+| `serverIt/test` | `local/irmin-prod:3.11-p2`, `authzed/spicedb:v1.57.1`, fixed by digest in `docker-compose.server-it.yml` | irmin is a **fixed** tag, unaffected by version bumps; build it once (see Image Builds). spicedb is pulled |
 | BATS A/B/C, manual stack | `local/register-server:${APP_VERSION}`, `local/frontend:${APP_VERSION}`, `local/bats-runner:1.14` | server and frontend build on first `up` after a bump; the runner is built once |
 
 So the unit and integration tiers never need a rebuild after a cleanup. Only the
@@ -401,7 +401,7 @@ sbt app/fullLinkJS
 sbt ~app/fastLinkJS
 ```
 
-Output lands in `modules/app/target/scala-3.8.4/`.
+Output lands in `modules/app/target/scala-3.10.1/`.
 
 ---
 
@@ -455,14 +455,14 @@ npm audit signatures              # registry signature + Sigstore provenance che
 ```
 
 **Tool version is pinned and enforced, not just the packages.**
-`package.json`'s `"engines"` field (`npm >=10.9.8`, `node >=20.5.0`) +
+`package.json`'s `"engines"` field (`npm 11.20.0`, `node 26.13.1`) +
 `engine-strict=true` in `.npmrc` make `npm install`/`npm ci` refuse to run
-on an older npm/Node — verified 2026-07-21 by deliberately setting an
-unsatisfiable `engines.npm` and confirming `EBADENGINE` fires. `npm audit
-signatures` requires npm ≥9.5.0 for Sigstore provenance; this machine's
-system npm was upgraded (`sudo npm install -g npm@10.9.8`) specifically to
-clear that floor — confirmed working: 98/98 packages verified registry
-signatures, 10 packages verified Sigstore attestations.
+on any other npm/Node, with `EBADENGINE`. The host's Node and its bundled npm
+come from the nodejs.org tarball; the install, upgrade and cleanup commands are
+in `docs/user/DEVELOPMENT-SETUP.md`, "Installing Node.js on the host". The
+frontend image's `node:26.13.1-alpine3.24` base runs the same pair, and a pin
+naming any other version stops its `npm ci`. `npm audit signatures` needs npm
+9.5.0 or newer for Sigstore provenance, which 11.20.0 meets.
 
 **Global npm config mirrors the same hardening** (`~/.npmrc`, not just this
 project's) — `ignore-scripts`, `save-exact`, `legacy-peer-deps` apply by
