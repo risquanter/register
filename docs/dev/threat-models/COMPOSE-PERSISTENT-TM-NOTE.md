@@ -35,21 +35,24 @@ of that name in the shell that runs `docker compose` replaces the default
 
 ## All containers
 
-**Observation — no service drops a capability or bounds its log.**
-`docker-compose.yml` sets no `cap_drop`, no `user:` and no `logging:` on any
-service. Only register-server has a resource limit (T19, T23 and T24).
+**Observation — every service is hardened alike, and none bounds its log.**
+`docker-compose.yml` sets `read_only`, `cap_drop: ALL` and `no-new-privileges`
+on all five services, and test C23 of BATS suite C asserts it. It sets no
+`logging:` on any service, and only register-server has a resource limit (T19,
+T23 and T24).
 
 **Observation — no service widens what its container reaches.**
 `docker-compose.yml` holds no `privileged`, `pid:`, `ipc:`, `network_mode`,
 `cap_add` or `devices:`, mounts no `/var/run/docker.sock`, and sets no
 `seccomp` or `apparmor` entry under `security_opt`. The one host path it mounts
-is `otel-collector-config.yaml` (T24 and T21).
+is `otel-collector-config.yaml`, read-only. Tests C24 and C25 of BATS suite C
+assert both (T24 and T21).
 
-**Observation — two services run with no hardening option, and one starts as
-root.** The postgres and collector services set no `read_only` and no
-`no-new-privileges`. `docker image inspect --format '{{.Config.User}}'` on
-`postgres:18.6-alpine3.24` prints an empty user, so the container's entrypoint
-starts as root before the server runs as uid 70 (T24).
+**Observation — compose names the user of the postgres service.**
+`docker image inspect --format '{{.Config.User}}'` on the postgres image, named
+by its digest, prints an empty user: the image's entrypoint starts as root and
+switches to the postgres account. `docker-compose.yml` sets `user: "70:70"`,
+so the container starts as that account and needs no capability (T24).
 
 ## All flows
 
@@ -171,10 +174,10 @@ both OTLP receivers to 0.0.0.0. Compose does not publish ports 4317 and 4318,
 so only an element of B1 reaches them. It publishes 8888 and 8889 on 127.0.0.1
 when the `observability` profile runs.
 
-**Observation — its configuration file is mounted writable.** Compose mounts
-`./otel-collector-config.yaml` into the collector with no `:ro` flag, so a
-process inside the collector container can rewrite the file in the repository
-checkout on the host, where the file's mode allows it (flow DF15, T21).
+**Observation — its configuration file is mounted read-only.** Compose mounts
+`./otel-collector-config.yaml` into the collector with the `:ro` flag, so a
+process inside the collector container cannot rewrite the file in the
+repository checkout on the host (flow DF15, T21).
 
 **Observation — its image is pinned by digest.** Compose runs
 `otel/opentelemetry-collector-contrib:0.166.0` with its digest

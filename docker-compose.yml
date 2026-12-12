@@ -18,6 +18,19 @@ services:
       # From PostgreSQL 18 the image keeps its data under a version directory
       # inside /var/lib/postgresql, and declares its volume there.
       - pg-data:/var/lib/postgresql
+    # The image names no user: its entrypoint starts as root and switches to
+    # the postgres account, uid and gid 70, which needs capabilities. Started
+    # as that account it needs none. It writes its data volume, its socket
+    # directory and /tmp.
+    user: "70:70"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=10M
+      - /var/run/postgresql:size=1M
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U register_app -d register"]
       interval: 10s
@@ -39,12 +52,15 @@ services:
       dockerfile: containers/prod/Dockerfile.irmin-prod
     image: local/irmin-prod:3.11-p2
     pull_policy: build
-    # container_name: irmin-graphql  # Removed to allow multiple instances (dev + integration tests)
+    # No container_name: the integration tests start further instances of this
+    # service beside the development one.
     ports:
-      - "9080:8080"  # Expose on 9080 to avoid conflict with register-server
+      - "9080:8080"
     volumes:
       - irmin-data:/data
     read_only: true
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:
@@ -134,6 +150,8 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
     image: local/register-server:${APP_VERSION:-dev}
     read_only: true
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     deploy:
@@ -149,12 +167,11 @@ services:
     # probes in k8s. For local docker-compose, use external monitoring:
     #   curl http://localhost:8090/health  (API port, always available)
     #   curl http://localhost:8091/health  (probe port, same response)
-    # postgres is only actually needed when REGISTER_WORKSPACE_STORE_BACKEND=postgres
-    # (the persistence profile), but depends_on doesn't read env vars — gated by
-    # `profiles:` below the same way postgres itself is, so this is a no-op unless
-    # the persistence profile is active. Without this, register-server previously
-    # raced postgres on cold start (Flyway got "connection refused" once, then
-    # succeeded on Docker's automatic restart) — see docs/dev/TODO.md.
+    # postgres is needed only when REGISTER_WORKSPACE_STORE_BACKEND=postgres, but
+    # depends_on cannot read an environment variable. `required: false` makes
+    # this entry apply only while the persistence profile starts postgres.
+    # Without it, register-server can start before postgres accepts
+    # connections, and Flyway's first attempt fails.
     depends_on:
       postgres:
         condition: service_healthy
@@ -169,8 +186,15 @@ services:
     image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
     container_name: otel-collector
     command: ["--config=/etc/otel-collector-config.yaml"]
+    # The configuration is mounted read-only, so the collector cannot rewrite
+    # the file in the checkout.
     volumes:
-      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     # The OTLP receivers, 4317 for gRPC and 4318 for HTTP, take no credential, so
     # they are not published: register-server reaches 4317 over register-network.
     # The metrics ports are published on the loopback address only, for reading
@@ -205,11 +229,10 @@ services:
       # Backend URL — uses Compose service name (resolved via Docker DNS).
       # Override with k8s FQDN in Helm values for Kubernetes deployment.
       BACKEND_URL: "http://register-server:8090"
-      # Same variable register-server reads (line 97) — one source of truth so
-      # the frontend's /config.json can never disagree with what the backend
-      # actually supports. Determines only whether the SPA shows scenario UI;
-      # the backend's own ScenarioServiceNotSupported stub is what actually
-      # enforces this (milestone-2b Phase B item 6).
+      # The same variable register-server reads, so the frontend's /config.json
+      # cannot disagree with what the backend supports. It decides only whether
+      # the SPA shows the scenario UI. The backend's ScenarioServiceNotSupported
+      # stub is what refuses a scenario request.
       REGISTER_REPOSITORY_TYPE: "${REGISTER_REPOSITORY_TYPE:-in-memory}"
       # Same variable that tags the images above — the entrypoint templates it
       # into /config.json so the SPA's sidebar footer shows the running version.
@@ -219,6 +242,8 @@ services:
       # ... up -d) or via a local env file.
       REGISTER_DEBUG_UI: "${REGISTER_DEBUG_UI:-false}"
     read_only: true
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:

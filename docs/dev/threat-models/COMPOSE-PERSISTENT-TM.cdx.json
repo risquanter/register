@@ -737,7 +737,7 @@
           "refId": "DF15",
           "name": "Collector configuration file",
           "type": "data",
-          "description": "The collector's configuration, otel-collector-config.yaml, as a bind mount of the host file. The mount is not read-only.",
+          "description": "The collector's configuration, otel-collector-config.yaml, as a bind mount of the host file. The mount is read-only.",
           "source": "ENV",
           "destination": "OTEL",
           "encrypted": false
@@ -1734,7 +1734,7 @@
       {
         "refId": "T18",
         "name": "A runtime image is replaced behind its registry tag",
-        "description": "Failure mode:\nAn image line with a tag and no digest makes the daemon pull whatever the tag resolves to when the image is absent from the local image store. The postgres and collector services set no read_only, no-new-privileges or resource limit, so a replaced image runs with the service's full rights. As built, docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0 each with a digest, and the runtime stage of each of the three images built from containers/prod/ starts from a base fixed by digest.",
+        "description": "Failure mode:\nAn image line with a tag and no digest makes the daemon pull whatever the tag resolves to when the image is absent from the local image store. A replaced image runs as its service, with that service's data and network position. As built, docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0 each with a digest, and the runtime stage of each of the three images built from containers/prod/ starts from a base fixed by digest.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1768,7 +1768,7 @@
       {
         "refId": "T19",
         "name": "A compromised container can intercept traffic inside the deployment",
-        "description": "Failure mode:\nDF2c, DF7, DF8 and DF10 are unencrypted on one bridge network. No service in docker-compose.yml sets cap_drop, so every container keeps NET_RAW in its bounding set. DF2c carries the workspace key in its path, and DF7 carries the risk trees. The processes run as non-root users with an empty effective capability set, so the threat needs root inside a container first. Answering address lookups for a neighbour needs NET_RAW in the effective set.",
+        "description": "Failure mode:\nDF2c, DF7, DF8 and DF10 are unencrypted on one bridge network. DF2c carries the workspace key in its path, and DF7 carries the risk trees. Answering address lookups for a neighbour needs NET_RAW in the effective set. Every service in docker-compose.yml sets cap_drop ALL, so no container holds NET_RAW in its bounding set, and root inside a container cannot hold it either (C40). The flows stay unencrypted (C41).",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1806,7 +1806,7 @@
       {
         "refId": "T20",
         "name": "PostgreSQL's one role administers the database",
-        "description": "Failure mode:\nCompose creates one role, POSTGRES_USER register_app. application.conf gives register.flyway.user and register.db.dataSource.user the same variable, so the role that serves requests also owns and migrates the schema. The postgres image creates POSTGRES_USER as a superuser: select rolsuper from pg_roles answered true at version 0.28.16 on postgres:18.6-alpine3.24, which compose runs (assumption AS8). The postgres service sets no read_only, no no-new-privileges and no resource limit.",
+        "description": "Failure mode:\nCompose creates one role, POSTGRES_USER register_app. application.conf gives register.flyway.user and register.db.dataSource.user the same variable, so the role that serves requests also owns and migrates the schema. The postgres image creates POSTGRES_USER as a superuser: select rolsuper from pg_roles answered true at version 0.28.16 on postgres:18.6-alpine3.24, which compose runs (assumption AS8). The postgres service sets no resource limit.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1845,7 +1845,7 @@
       {
         "refId": "T21",
         "name": "The collector can rewrite its own configuration on the host",
-        "description": "Failure mode:\nCompose mounts ./otel-collector-config.yaml with no :ro flag. The collector service sets no read_only and no no-new-privileges. A rewritten file can add an exporter that sends every span to an outside address. Whether the write succeeds depends on the file's mode and owner on the host. On the assessed host the file is 0664, owned by uid 1000 and gid 989, and the daemon runs with userns-remap, so the write fails there. The collector runs as uid 10001 (assumption AS10), so on any host the write fails unless the file is writable by every account or owned by uid 10001.",
+        "description": "Failure mode:\nA mount of ./otel-collector-config.yaml with no :ro flag lets a process in the collector's container write the file in the host's checkout. A rewritten file can add an exporter that sends every span to an outside address. Compose mounts the file with :ro (C45). Without that flag, whether the write succeeds depends on the file's mode and owner on the host. On the assessed host the file is 0664, owned by uid 1000 and gid 989, and the daemon runs with userns-remap, so the write fails there. The collector runs as uid 10001 (assumption AS10), so on any host the write fails unless the file is writable by every account or owned by uid 10001.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1973,7 +1973,7 @@
       {
         "refId": "T24",
         "name": "A process that leaves its container holds the host",
-        "description": "Failure mode:\nEvery container shares the host's kernel, so one kernel flaw that a container's system calls reach ends the isolation of all of them. No service in docker-compose.yml sets cap_drop, so every container keeps Docker's default capability bounding set. The postgres and collector services set no read_only and no no-new-privileges. The postgres image names no user, so its entrypoint starts as root inside the container before the server runs as uid 70. Whether root inside a container is root on the host depends on the daemon's user-namespace setting, which the repository does not hold.",
+        "description": "Failure mode:\nEvery container shares the host's kernel, so one kernel flaw that a container's system calls reach ends the isolation of all of them. No setting in the repository removes that shared kernel. Whether root inside a container is root on the host depends on the daemon's user-namespace setting, and how current the kernel and the runtime are depends on the host. The repository holds neither.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -2383,7 +2383,7 @@
           },
           {
             "name": "register:prerequisite",
-            "value": "Root inside that container, to hold NET_RAW in the effective set."
+            "value": "Root inside that container, and NET_RAW in the container's bounding set, to hold it in the effective set. Compose drops every capability from every service (C40)."
           }
         ]
       },
@@ -3110,8 +3110,8 @@
     {
       "refId": "C27",
       "name": "Do not publish ports 4317 and 4318, and publish 8888 and 8889 on 127.0.0.1 only",
-      "description": "The collector service's ports list holds 127.0.0.1:8888:8888 and 127.0.0.1:8889:8889 and no entry for 4317 or 4318. No test asserts it.",
-      "status": "implemented",
+      "description": "The collector service's ports list holds 127.0.0.1:8888:8888 and 127.0.0.1:8889:8889 and no entry for 4317 or 4318.",
+      "status": "verified",
       "appliesTo": [
         "B8"
       ],
@@ -3119,6 +3119,11 @@
         {
           "type": "vcs",
           "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C22"
         }
       ],
       "properties": [
@@ -3305,7 +3310,7 @@
     {
       "refId": "C39",
       "name": "A tag plus a digest on each image line",
-      "description": "docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0, each with a digest. The runtime stage of each local image starts from a base named with a digest: distroless/static-debian13 for register-server, nginx:1.31.10-alpine-slim for the frontend and alpine:3.24.2 for Irmin. No test checks that every image line carries a digest.",
+      "description": "docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0, each with a digest. The runtime stage of each local image starts from a base named with a digest: distroless/static-debian13 for register-server, nginx:1.31.10-alpine-slim for the frontend and alpine:3.24.2 for Irmin. Test C26 of BATS suite C asserts the digest on every compose image line outside local/. No test checks the bases in the Dockerfiles, so the status stays implemented.",
       "status": "implemented",
       "appliesTo": [
         "IMG"
@@ -3343,9 +3348,27 @@
     {
       "refId": "C40",
       "name": "Drop the NET_RAW capability from every service",
-      "status": "recommended",
+      "description": "Every service in docker-compose.yml sets cap_drop ALL, which removes NET_RAW from the container's bounding set with every other capability (C49).",
+      "status": "verified",
       "appliesTo": [
         "B1"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C23"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
       ]
     },
     {
@@ -3359,7 +3382,7 @@
     {
       "refId": "C42",
       "name": "Every container process runs as a non-root user with an empty effective capability set",
-      "description": "nginx runs as uid 101, and Irmin and register-server as 65532, set by the USER lines of their Dockerfiles. postgres runs as uid 70 and the collector as 10001, the postgres image holds no setuid file, and each process's effective capability set is empty: these were verified at version 0.28.16 against postgres:18.6-alpine3.24 and collector 0.166.0, the images compose runs (assumptions AS9, AS10 and AS11). Compose sets no-new-privileges on register-server, the frontend and Irmin.",
+      "description": "nginx runs as uid 101, and Irmin and register-server as 65532, set by the USER lines of their Dockerfiles. postgres runs as uid 70 and the collector as 10001, the postgres image holds no setuid file, and each process's effective capability set is empty: these were verified at version 0.28.16 against postgres:18.6-alpine3.24 and collector 0.166.0, the images compose runs (assumptions AS9, AS10 and AS11). The postgres image names no user, so compose starts that service as uid 70 with user: \"70:70\". Compose sets no-new-privileges on every service.",
       "status": "implemented",
       "appliesTo": [
         "B1"
@@ -3388,6 +3411,7 @@
     {
       "refId": "C44",
       "name": "read_only, no-new-privileges and a resource limit on the postgres service",
+      "description": "Compose sets read_only and no-new-privileges on the postgres service (C50). The resource limit does not exist.",
       "status": "recommended",
       "appliesTo": [
         "PG"
@@ -3396,9 +3420,27 @@
     {
       "refId": "C45",
       "name": "Mount the collector's configuration file read-only",
-      "status": "recommended",
+      "description": "docker-compose.yml mounts ./otel-collector-config.yaml with the :ro flag, so the kernel refuses every write to it from inside the container.",
+      "status": "verified",
       "appliesTo": [
         "OTEL"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C25"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
       ]
     },
     {
@@ -3412,8 +3454,8 @@
     {
       "refId": "C47",
       "name": "No service widens what its container reaches",
-      "description": "docker-compose.yml holds no privileged, pid:, ipc:, network_mode, cap_add or devices:, mounts no /var/run/docker.sock, and sets no seccomp or apparmor entry under security_opt. The one host path it mounts is otel-collector-config.yaml. No test asserts it.",
-      "status": "implemented",
+      "description": "docker-compose.yml holds no privileged, pid:, ipc:, network_mode, cap_add or devices:, mounts no /var/run/docker.sock, and sets no seccomp or apparmor entry under security_opt. The one host path it mounts is otel-collector-config.yaml, read-only.",
+      "status": "verified",
       "appliesTo": [
         "B1"
       ],
@@ -3421,6 +3463,11 @@
         {
           "type": "vcs",
           "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C24"
         }
       ],
       "properties": [
@@ -3432,13 +3479,11 @@
     },
     {
       "refId": "C48",
-      "name": "A read-only root filesystem on register-server, the frontend and Irmin",
-      "description": "Compose sets read_only on the three services. The frontend and Irmin get a 10 MiB /tmp, and Irmin writes its volume. BATS suite B asserts the read-only filesystem of the Irmin image started on its own, outside compose, so no test proves it in this deployment.",
-      "status": "implemented",
+      "name": "A read-only root filesystem on every service",
+      "description": "Compose sets read_only on all five services. The frontend, Irmin and PostgreSQL get a 10 MiB /tmp, PostgreSQL a 1 MiB socket directory, and Irmin and PostgreSQL write their volumes.",
+      "status": "verified",
       "appliesTo": [
-        "SRV",
-        "NGINX",
-        "IRMIN"
+        "B1"
       ],
       "externalReferences": [
         {
@@ -3449,6 +3494,11 @@
         {
           "type": "vcs",
           "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C23"
         }
       ],
       "properties": [
@@ -3461,18 +3511,54 @@
     {
       "refId": "C49",
       "name": "cap_drop ALL on every service",
-      "status": "recommended",
+      "description": "Every service in docker-compose.yml sets cap_drop ALL, so each container's capability bounding set is empty and root inside it holds no capability.",
+      "status": "verified",
       "appliesTo": [
         "B1"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C23"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
       ]
     },
     {
       "refId": "C50",
       "name": "read_only and no-new-privileges on the postgres and collector services",
-      "status": "recommended",
+      "description": "docker-compose.yml sets both on the two services, as on the other three.",
+      "status": "verified",
       "appliesTo": [
         "PG",
         "OTEL"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C23"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
       ]
     },
     {
@@ -4072,7 +4158,7 @@
             "level": "very-low",
             "probability": 0.0005,
             "timeframe": "P1Y",
-            "rationale": "The control C39 fixes each image line by digest, so the daemon refuses any bytes a moved tag would serve. The remaining likelihood is a later edit that drops a digest, which no test catches. The figure is invented."
+            "rationale": "The control C39 fixes each image line by digest, so the daemon refuses any bytes a moved tag would serve. The remaining likelihood is a later edit that drops a digest. Test C26 of BATS suite C catches that on a compose image line, and no test catches it on a Dockerfile base. The figure is invented."
           },
           "impacts": [
             {
@@ -4096,7 +4182,7 @@
             "controls": [
               "C39"
             ],
-            "description": "The control exists as built. No test proves it.",
+            "description": "The control exists as built. Test C26 of BATS suite C proves it for the compose image lines, and no test proves it for the Dockerfile bases.",
             "effectiveness": {
               "percentage": 0.9
             }
@@ -4118,7 +4204,7 @@
             "level": "very-low",
             "probability": 0.005,
             "timeframe": "P1Y",
-            "rationale": "Grounded in part. Two steps must both succeed first: control of a container process, and root inside it. The images run as non-root users, and three services set no-new-privileges (C42). The figure itself is invented."
+            "rationale": "Grounded in part. Two steps must both succeed first: control of a container process, and root inside it. The images run as non-root users, and every service sets no-new-privileges (C42). The figure itself is invented."
           },
           "impacts": [
             {
@@ -4215,11 +4301,39 @@
           ],
           "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with no control in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
         },
+        "residualRisk": {
+          "likelihood": {
+            "level": "very-low",
+            "probability": 0.0001,
+            "timeframe": "P1Y",
+            "rationale": "The control C45 mounts the file read-only, and test C25 of BATS suite C asserts it on every host path a service mounts. The remaining likelihood is a later edit that drops the flag and passes that test. The figure is invented."
+          },
+          "impacts": [
+            {
+              "level": "moderate",
+              "quantification": {
+                "currency": "EUR",
+                "financialLossRange": {
+                  "minimum": 500,
+                  "maximum": 10000
+                }
+              },
+              "description": "The loss is recovery labour at EUR 100 per hour, a rate invented here, because the system holds no customer data: it is in development and has no live deployment. The lower amount is five hours to restore the file and restart. The upper amount is 100 hours to assess which spans left the host."
+            }
+          ],
+          "rationale": "Illustrative estimate, not an expert assessment. The rating is the risk with the controls of the response in place. Read by the convention of this model: minimum and maximum alone are the 5th and 95th percentile of a lognormal loss; with mostLikely they are the 10th, 50th and 90th percentile of a metalog loss."
+        },
         "responses": [
           {
             "refId": "T21.S1.R.1",
-            "strategy": "accept",
-            "description": "The system is in development and has no live deployment."
+            "strategy": "reduce",
+            "controls": [
+              "C45"
+            ],
+            "description": "The control exists as built and a test in this deployment proves it.",
+            "effectiveness": {
+              "percentage": 0.95
+            }
           }
         ]
       },
@@ -4319,7 +4433,7 @@
             "level": "very-low",
             "probability": 0.002,
             "timeframe": "P1Y",
-            "rationale": "Grounded in part. Two steps must both succeed: control of a container process, and a flaw in the kernel or the runtime that the process reaches. Compose widens no container's reach (C47), the processes run as non-root users with an empty effective capability set (C42), and on the assessed host the daemon names its seccomp and AppArmor profiles and remaps users (assumptions AS12 and AS13). The figure itself is invented."
+            "rationale": "Grounded in part. Two steps must both succeed: control of a container process, and a flaw in the kernel or the runtime that the process reaches. Compose widens no container's reach (C47), drops every capability and sets a read-only filesystem and no-new-privileges on every service (C48, C49, C50), the processes run as non-root users (C42), and on the assessed host the daemon names its seccomp and AppArmor profiles and remaps users (assumptions AS12 and AS13). The figure itself is invented."
           },
           "impacts": [
             {

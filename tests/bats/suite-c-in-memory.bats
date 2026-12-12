@@ -304,3 +304,41 @@ run_example_script() {
     echo "$ports" | jq -e '(map(select(.target == 4317 or .target == 4318)) | length == 0) and all(.host_ip == "127.0.0.1")' \
         || { echo "collector ports: $ports" >&2; return 1; }
 }
+
+# ============================================================================
+# Compose container hardening
+# ============================================================================
+# These checks read the resolved compose definition of every service, under
+# all three profiles, and start nothing. Each one fails on the first service
+# that lacks the setting, including a service added later.
+all_services() {
+    docker compose --profile persistence --profile observability --profile frontend config --format json
+}
+
+@test "C23: every service drops all capabilities, has a read-only root filesystem and sets no-new-privileges" {
+    local cfg
+    cfg="$(all_services)"
+    echo "$cfg" | jq -e '[.services[] | (.cap_drop == ["ALL"]) and (.read_only == true) and ((.security_opt // []) | index("no-new-privileges:true") != null)] | all' \
+        || { echo "$cfg" | jq -c '.services | to_entries[] | {service: .key, cap_drop: .value.cap_drop, read_only: .value.read_only, security_opt: .value.security_opt}' >&2; return 1; }
+}
+
+@test "C24: no service is privileged, shares a host namespace, adds a capability or a device, mounts the Docker socket or replaces a security profile" {
+    local cfg
+    cfg="$(all_services)"
+    echo "$cfg" | jq -e '[.services[] | ((.privileged // false) == false) and ((.pid // "") == "") and ((.ipc // "") == "") and ((.network_mode // "") == "") and ((.cap_add // []) | length == 0) and ((.devices // []) | length == 0) and ([.volumes[]? | select((.source // "") | test("docker\\.sock"))] | length == 0) and ([(.security_opt // [])[] | select(test("seccomp|apparmor"))] | length == 0)] | all' \
+        || { echo "$cfg" | jq -c '.services | to_entries[] | {service: .key, privileged: .value.privileged, pid: .value.pid, ipc: .value.ipc, network_mode: .value.network_mode, cap_add: .value.cap_add, devices: .value.devices, security_opt: .value.security_opt, volumes: .value.volumes}' >&2; return 1; }
+}
+
+@test "C25: every host path a service mounts is mounted read-only" {
+    local cfg
+    cfg="$(all_services)"
+    echo "$cfg" | jq -e '[.services[].volumes[]? | select(.type == "bind") | .read_only == true] | all' \
+        || { echo "$cfg" | jq -c '[.services[].volumes[]? | select(.type == "bind")]' >&2; return 1; }
+}
+
+@test "C26: every image that is not built locally is named with a digest" {
+    local cfg
+    cfg="$(all_services)"
+    echo "$cfg" | jq -e '[.services[].image | select(startswith("local/") | not) | test("@sha256:[0-9a-f]{64}$")] | all' \
+        || { echo "$cfg" | jq -c '[.services[].image]' >&2; return 1; }
+}

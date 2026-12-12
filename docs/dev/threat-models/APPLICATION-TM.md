@@ -203,13 +203,13 @@ container are listed for compose. The k3d settings are in the k3d models.
 | Id | Encloses | Control | Where it exists |
 |---|---|---|---|
 | B1 | The deployment: everything the operator runs | compose: the `register-network` bridge network, opened by every port published on the host. k3d: the cluster network, entered through the edge gateway | all |
-| B2 | The register-server process | process isolation. ADR-039 §1: "the trust region is the memory of one process". The image runs as uid 65532 on a distroless base with no shell. Compose sets `read_only`, `no-new-privileges`, and limits of 2 CPUs and 256 MiB | all |
-| B3 | The PostgreSQL process | process isolation, and password authentication of `REGISTER_DB_USER`. Compose sets no hardening | `compose-persistent`, k3d |
+| B2 | The register-server process | process isolation. ADR-039 §1: "the trust region is the memory of one process". The image runs as uid 65532 on a distroless base with no shell. Compose sets `read_only`, `cap_drop: ALL`, `no-new-privileges`, and limits of 2 CPUs and 256 MiB | all |
+| B3 | The PostgreSQL process | process isolation, and password authentication of `REGISTER_DB_USER`. Compose starts it as uid 70 and sets `read_only`, `cap_drop: ALL` and `no-new-privileges`, with a 10 MiB `/tmp` and a 1 MiB socket directory | `compose-persistent`, k3d |
 | B4 | The SpiceDB process | process isolation, and the preshared token `SPICEDB_TOKEN` | `k3d-L2` |
 | B5 | The single-page application's process in the browser | the browser's process and origin isolation. ADR-039 §1 names it as the second trust region | all |
-| B6 | The Irmin process | process isolation. The image runs as uid 65532. Compose sets `read_only`, `no-new-privileges` and a 10 MiB `/tmp` | `compose-persistent`, k3d |
-| B7 | The frontend (nginx) process | process isolation. The image runs as uid 101, and compose sets `read_only`, `no-new-privileges` and a 10 MiB `/tmp` | all |
-| B8 | The OpenTelemetry collector process | process isolation. Compose sets no hardening | `observability` profile in compose |
+| B6 | The Irmin process | process isolation. The image runs as uid 65532. Compose sets `read_only`, `cap_drop: ALL`, `no-new-privileges` and a 10 MiB `/tmp` | `compose-persistent`, k3d |
+| B7 | The frontend (nginx) process | process isolation. The image runs as uid 101, and compose sets `read_only`, `cap_drop: ALL`, `no-new-privileges` and a 10 MiB `/tmp` | all |
+| B8 | The OpenTelemetry collector process | process isolation. The image runs as uid 10001, and compose sets `read_only`, `cap_drop: ALL` and `no-new-privileges` | `observability` profile in compose |
 | B9 | The host: B1, the Docker daemon with its embedded DNS, the Docker log store, the Docker volumes, the local image store, and the compose file and env files | the host operating system's accounts and file permissions, and the access rule on the daemon's socket. The repository sets none of them ([APPLICATION-TM-NOTE.md](APPLICATION-TM-NOTE.md)) | `compose-inmem`, `compose-persistent` |
 
 B2, B3, B4, B6, B7 and B8 lie inside B1. In compose, B1 lies inside B9. The
@@ -243,7 +243,7 @@ not reach it.
 | DF11 | compose file, env files and the caller's shell environment → every compose container | each container's definition at startup: image, command, environment, mounts, published ports and hardening options. Command: the collector gets `--config=/etc/otel-collector-config.yaml`, and the other four run their image's command (DF19). Environment: Irmin and the collector get none. register-server: its settings and `REGISTER_DB_PASSWORD`. frontend: `BACKEND_URL`, `REGISTER_REPOSITORY_TYPE`, `APP_VERSION` and `REGISTER_DEBUG_UI`, which its entrypoint writes into `nginx.conf` and `/config.json`. PostgreSQL: `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` | `docker compose` reads the compose file, fills each `${…}` from its caller's shell environment and from `.env` or the file named by `--env-file`, and sends the definitions to the Docker daemon over its socket. The daemon starts each process with them | B1, B2, B7, B3, B6, B8 | the config decoder | compose. The k3d models give the cluster's equivalent |
 | DF12 | frontend, register-server, Irmin, PostgreSQL and collector → Docker log store | stdout and stderr: nginx's access log in its `masked` format and its error log at `crit`; register-server's log, which names storage paths holding the workspace identifier and tree identifiers; Irmin's and PostgreSQL's own logs; the collector's `debug` exporter output | the Docker daemon | B7, B2, B6, B3, B8, B1 | — | compose |
 | DF13 | any host process → OpenTelemetry collector, host ports 8888 and 8889 | metrics reads | HTTP | B1, B8 | — | `observability` profile in compose |
-| DF15 | `otel-collector-config.yaml` → OpenTelemetry collector | the collector's configuration | a bind mount of the host file. The mount is not read-only | B1, B8 | — | `observability` profile in compose |
+| DF15 | `otel-collector-config.yaml` → OpenTelemetry collector | the collector's configuration | a bind mount of the host file, read-only | B1, B8 | — | `observability` profile in compose |
 | DF16 | Irmin → volume `irmin-data`; PostgreSQL → volume `pg-data` | the risk trees and the workspace records at rest | the container's filesystem, on a named volume. Unencrypted | B6, B3, B1 | — | `compose-persistent` |
 | DF17 | register-server and frontend → Docker embedded DNS | lookups of the service names | DNS to 127.0.0.11. nginx reads the resolver's address from `/etc/resolv.conf` at startup | B2, B7, B1 | — | compose |
 | DF18 | Docker daemon → frontend, Irmin, PostgreSQL | the healthcheck command of each service, run inside the container: `wget` to 127.0.0.1 in the frontend and Irmin, `pg_isready` in PostgreSQL | exec by the daemon | B1, B7, B6, B3 | — | compose |
@@ -292,7 +292,7 @@ each one exists. The solid box inside B2 is the register-server component, and
 its two ports are where the flows end. Who can reach a process without a drawn
 flow is read from §2.6.
 
-**System version:** 0.29.0
+**System version:** 0.29.1
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -1028,7 +1028,7 @@ mitigations:
   - control: Do not publish 4317 and 4318, and publish 8888 and 8889 on 127.0.0.1 only
     adr: null
     implemented_in: docker-compose.yml
-    test: null
+    test: tests/bats/suite-c-in-memory.bats
   - control: Receiver authentication, a memory limiter and a container resource limit
     adr: null
     implemented_in: null
@@ -1089,10 +1089,10 @@ the profile up: after `examples/demo-simple-curl.sh`,
 trial count labelled `node_name`, and the operation count labelled `operation`
 and `success`. The only other labels were `job` and `service`, both holding
 `risk-register`, and the histogram's `le`. Compose now runs collector 0.166.0,
-and the same command repeats the check there. No test in this repository
-asserts that the receivers are unpublished, so the first mitigation has no
-`test`. The status is `accepted` because the decision accepts what the first
-mitigation leaves.
+and the same command repeats the check there. Test C22 of BATS suite C reads
+the resolved compose definition and asserts that no receiver is published and
+that the metrics ports bind 127.0.0.1. The status is `accepted` because the
+decision accepts what the first mitigation leaves.
 
 ### T14: Query text leaves register-server in span attributes
 
@@ -1347,14 +1347,13 @@ statement: >
 invariant: Every image a container starts from is fixed by digest.
 failure_mode: >
   An image line with a tag and no digest makes the daemon pull whatever the tag
-  resolves to when the image is absent from the local image store. The postgres
-  and collector services set no read_only, no-new-privileges or resource limit,
-  so a replaced image runs with the service's full rights.
+  resolves to when the image is absent from the local image store. A replaced
+  image runs as its service, with that service's data and network position.
 mitigations:
   - control: A tag plus a digest on each image line that names a registry image
     adr: 'ADR-020 §1 ("A specific semver tag plus a digest. Never `:latest`, and never a tag alone.")'
     implemented_in: docker-compose.yml
-    test: null
+    test: tests/bats/suite-c-in-memory.bats
   - control: A tag plus a digest on the base of each local image's runtime stage
     adr: 'ADR-020 §1 ("A specific semver tag plus a digest. Never `:latest`, and never a tag alone.")'
     implemented_in: containers/prod/
@@ -1382,8 +1381,9 @@ runs. The other three services start from `local/` images built from
 digest: `distroless/static-debian13` for register-server,
 `nginx:1.31.10-alpine-slim` for the frontend and `alpine:3.24.2` for Irmin.
 Their builder stages start from `local/` builder images, and building
-the images is outside this model. No test checks that
-every image line carries a digest, so the status is untested. In
+the images is outside this model. Test C26 of BATS suite C asserts that every
+compose image line outside `local/` carries a digest. No test checks the bases
+in the Dockerfiles, so the status stays untested. In
 `compose-inmem` only the collector's image applies, and only with the
 `observability` profile.
 
@@ -1409,13 +1409,14 @@ statement: >
 invariant: A container sees only the traffic addressed to it.
 failure_mode: >
   The second leg of DF2, and DF7, DF8 and DF10, are unencrypted on one bridge
-  network. No service in docker-compose.yml sets cap_drop. The second leg of
-  DF2 carries the workspace key in its path, and DF7 carries the risk trees.
+  network. The second leg of DF2 carries the workspace key in its path, and DF7
+  carries the risk trees. A container that holds NET_RAW can answer address
+  lookups for a neighbour and so receive its traffic.
 mitigations:
   - control: Drop the NET_RAW capability from every service
     adr: null
-    implemented_in: null
-    test: null
+    implemented_in: docker-compose.yml
+    test: tests/bats/suite-c-in-memory.bats
   - control: Encrypt the flows between containers
     adr: null
     implemented_in: null
@@ -1439,18 +1440,21 @@ triage:
     set. The upstream images' users, the setuid files and the capability sets
     were checked at version 0.28.16 against the images compose runs.
   in_the_way: >
-    The non-root user works as a whole. no-new-privileges, which compose sets on
-    register-server, the frontend and Irmin, works as a whole. The absence of
-    setuid files in the postgres image works as a whole.
+    cap_drop ALL on every service works as a whole: it removes NET_RAW from each
+    container's bounding set, so root inside a container cannot hold it either.
+    The non-root user and no-new-privileges work as a whole on every service.
 decision: null
 related_code:
   - docker-compose.yml
 todo: null
 ```
 
-Every container keeps `NET_RAW` in its bounding set, because no service sets
-`cap_drop`. The processes run as non-root users with an empty effective set, so
-the threat needs root inside a container first. The users of the postgres and
+Every service sets `cap_drop: ALL`, so no container holds `NET_RAW` in its
+bounding set, and test C23 of BATS suite C asserts the setting on every
+service. The flows stay unencrypted, so the second mitigation is missing and
+the status stays `open`. The interception this entry describes needs `NET_RAW`.
+A process that reads the traffic another way, for example from inside one end
+of a flow, is not stopped by the first mitigation. The users of the postgres and
 collector images, the absence of setuid files and the empty effective sets
 were checked at version 0.28.16 against `postgres:18.6-alpine3.24` and
 collector 0.166.0, the images compose runs. Each check is in
@@ -1474,13 +1478,17 @@ failure_mode: >
   Compose creates one role, POSTGRES_USER register_app. application.conf gives
   register.flyway.user and register.db.dataSource.user the same variable, so
   the role that serves requests also owns and migrates the schema. The postgres
-  service sets no read_only, no no-new-privileges and no resource limit.
+  service sets no resource limit.
 mitigations:
   - control: A migration role separate from an application role limited to rows
     adr: null
     implemented_in: null
     test: null
-  - control: read_only, no-new-privileges and a resource limit on the postgres service
+  - control: read_only, cap_drop ALL and no-new-privileges on the postgres service
+    adr: null
+    implemented_in: docker-compose.yml
+    test: tests/bats/suite-c-in-memory.bats
+  - control: A resource limit on the postgres service
     adr: null
     implemented_in: null
     test: null
@@ -1527,17 +1535,18 @@ statement: >
   impacting the compose file and env files and the telemetry.
 invariant: No container can write a file that defines a container.
 failure_mode: >
-  Compose mounts ./otel-collector-config.yaml with no :ro flag. The collector
-  service sets no read_only and no no-new-privileges. A rewritten file can add
-  an exporter that sends every span to an outside address.
+  A mount of ./otel-collector-config.yaml with no :ro flag lets a process in
+  the collector's container write the file in the host's checkout. A rewritten
+  file can add an exporter that sends every span to an outside address. Compose
+  mounts the file with :ro.
 mitigations:
   - control: Mount the file read-only
     adr: null
-    implemented_in: null
-    test: null
+    implemented_in: docker-compose.yml
+    test: tests/bats/suite-c-in-memory.bats
 status:
-  compose-inmem: open
-  compose-persistent: open
+  compose-inmem: mitigated-tested
+  compose-persistent: mitigated-tested
   k3d-L1: not-applicable
   k3d-L2: not-applicable
 triage:
@@ -1548,12 +1557,11 @@ triage:
     While the observability profile runs: an attacker who controls the collector
     process through a flaw reached by its open receivers (T13).
   in_the_way: >
-    The file's mode and owner on the host work as a whole. On this host the file
-    is 0664, owned by uid 1000 and gid 989, and the daemon runs with userns-
-    remap, so no container uid maps to either. The write therefore fails on this
-    host. The collector 0.166.0 image runs as uid 10001, so on any host the
-    write fails unless the file is writable by every account or owned by uid
-    10001.
+    The read-only mount works as a whole: the kernel refuses every write to the
+    file from inside the container. The file's mode and owner on the host work
+    as a whole as well. The collector 0.166.0 image runs as uid 10001, so
+    without the read-only mount the write would still fail unless the file were
+    writable by every account or owned by uid 10001.
 decision: null
 related_code:
   - docker-compose.yml
@@ -1561,10 +1569,10 @@ related_code:
 todo: null
 ```
 
-Whether the write succeeds depends on the uid the upstream image runs as and on
-the file's mode on the host. The collector 0.166.0 image, which compose runs,
-names the user 10001 (`docker image inspect`, checked at version 0.28.16). On
-this host the write fails, as `triage` states.
+Test C25 of BATS suite C asserts that every host path a compose service mounts
+is mounted read-only. It reads the resolved compose definition, so it holds
+for both compose deployments. The collector 0.166.0 image, which compose runs,
+names the user 10001 (`docker image inspect`, checked at version 0.28.16).
 
 ### T22: Every account the daemon's socket admits holds all data and all definitions
 
@@ -1690,30 +1698,24 @@ statement: >
 invariant: A process inside a container reaches nothing outside it except through the flows of §2.5.
 failure_mode: >
   Every container shares the host's kernel, so one kernel flaw that a
-  container's system calls reach ends the isolation of all of them. No service
-  in docker-compose.yml sets cap_drop, so every container keeps Docker's
-  default capability bounding set. The postgres and collector services set no
-  read_only and no no-new-privileges. The postgres image names no user, so its
-  entrypoint starts as root inside the container before the server runs as uid
-  70. Whether root inside a container is root on the host depends on the
-  daemon's user-namespace setting, which the repository does not hold.
+  container's system calls reach ends the isolation of all of them. No setting
+  in the repository removes that shared kernel. Whether root inside a container
+  is root on the host depends on the daemon's user-namespace setting, and how
+  current the kernel and the runtime are depends on the host. The repository
+  holds neither.
 mitigations:
   - control: No service runs privileged, shares a host namespace, adds a capability, mounts the daemon's socket or a device, or replaces the daemon's seccomp or AppArmor profile
     adr: null
     implemented_in: docker-compose.yml
-    test: null
-  - control: A non-root user, read_only and no-new-privileges on register-server, the frontend and Irmin
+    test: tests/bats/suite-c-in-memory.bats
+  - control: A non-root user on every service
     adr: ADR-026 §3
     implemented_in: docker-compose.yml
     test: null
-  - control: cap_drop ALL on every service
-    adr: null
-    implemented_in: null
-    test: null
-  - control: read_only and no-new-privileges on the postgres and collector services
-    adr: null
-    implemented_in: null
-    test: null
+  - control: read_only, cap_drop ALL and no-new-privileges on every service
+    adr: ADR-026 §3
+    implemented_in: docker-compose.yml
+    test: tests/bats/suite-c-in-memory.bats
   - control: A daemon that maps container root to an unprivileged host uid, and a patched kernel and container runtime on the host
     adr: null
     implemented_in: null
@@ -1736,17 +1738,16 @@ triage:
     the runtime that the container's remaining rights reach.
   in_the_way: >
     The kernel's namespaces and cgroups, and the daemon's default seccomp and
-    AppArmor profiles, work as a whole. The non-root users and the empty
-    effective capability sets work as a whole. no-new-privileges works as a
-    whole on register-server, the frontend and Irmin. A read-only filesystem
-    stops a write inside those three containers one by one. On this host the
-    daemon runs with user-namespace remapping, so root inside a container is an
-    unprivileged uid on the host. Another host's daemon may not.
+    AppArmor profiles, work as a whole. On every service the non-root user, the
+    empty capability bounding set and no-new-privileges work as a whole, and
+    the read-only filesystem stops a write inside the container one by one. On
+    this host the daemon runs with user-namespace remapping, so root inside a
+    container is an unprivileged uid on the host. Another host's daemon may
+    not.
 decision: >
   accept in compose. The reason is that compose is a development environment:
-  it has no live deployment and holds no customer data. The two mitigations in
-  place stay. The three that are missing stay recorded as intended controls,
-  for a deployment that serves users.
+  it has no live deployment and holds no customer data. The three mitigations
+  in the repository stay. The fourth is the host's.
 related_code:
   - docker-compose.yml
   - containers/prod/Dockerfile.register-prod
@@ -1767,10 +1768,14 @@ The first mitigation is read from `docker-compose.yml`, which holds none of
 `privileged`, `pid:`, `ipc:`, `network_mode`, `cap_add`, `devices:`, a mount
 of `/var/run/docker.sock`, or a `seccomp` or `apparmor` entry under
 `security_opt`. The only host path mounted is `otel-collector-config.yaml`
-(T21). ADR-026 §3 states of the register-server and Irmin images: "Run as
-non-root (UID 65532)" and "Set `no-new-privileges` security option". BATS
-suite B asserts the uid and the read-only filesystem of the Irmin image
-started on its own, outside compose, so no test proves either control in a
-compose deployment. That the daemon applies its default seccomp and AppArmor
+(T21), read-only. Test C24 of BATS suite C asserts each of those absences.
+ADR-026 §3 states of the register-server and Irmin images: "Run as non-root
+(UID 65532)" and "Set `no-new-privileges` security option". The frontend's
+image runs as uid 101 and the collector's as uid 10001. The postgres image
+names no user, so compose starts that service as uid 70 with `user: "70:70"`.
+Test C23 asserts `read_only`, `cap_drop: ALL` and `no-new-privileges` on every
+service. C23 and C24 read the resolved compose definition, so a service added
+later is checked too. No test asserts the user each process runs as. That the
+daemon applies its default seccomp and AppArmor
 profiles, and that it remaps users, are a host's facts and are assumptions in
 APPLICATION-TM-NOTE, each with its check.

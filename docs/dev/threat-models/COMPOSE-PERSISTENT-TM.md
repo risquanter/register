@@ -125,7 +125,7 @@ id is the `refId` of an asset, a data store or an actor. An arrow's label
 begins with the `refId` of a flow. Who can reach a process without a drawn flow
 is read from §2.
 
-**System version:** 0.29.0
+**System version:** 0.29.1
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -276,11 +276,12 @@ under its number.
 ## 5. The threats: evidence and outstanding work
 
 The JSON document holds each threat. This section adds, per threat, how far
-the evidence behind it reaches and what work is outstanding. Eighteen of the
+the evidence behind it reaches and what work is outstanding. Seventeen of the
 twenty threats have no control that stops them as built. The risk of each is
 accepted, with the reason "The system is in development and has no live
-deployment." T5 has a control that a test proves. T18 has a control that no test
-proves. The response to each of these two is `reduce`.
+deployment." T5 and T21 each have a control that a test proves. T18 has a
+control that a test proves in part. The response to each of these three is
+`reduce`.
 
 | Threat | Evidence and outstanding work |
 |---|---|
@@ -292,18 +293,18 @@ proves. The response to each of these two is `reduce`.
 | T10: Nothing bounds the simulations in flight | Read from the code. `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md` connects the configured value |
 | T11: Irmin serves any caller with no credential | Suite A reads Irmin on `http://localhost:9080/graphql` with no credential, which shows the read path as built. A write from outside register-server has not been exercised |
 | T12: PostgreSQL accepts a password that is public | The takeover is read from the code, which resolves a key by `key_hash` alone, and has not been run. Checked at version 0.28.16 against `postgres:18.6-alpine3.24`, which compose runs: `pg_hba.conf` ends in `host all all all scram-sha-256` (assumption AS7) |
-| T13: The collector accepts telemetry from any caller | Read from `otel-collector-config.yaml` and `docker-compose.yml`, which does not publish the receivers and publishes 8888 and 8889 on 127.0.0.1 (control C27). No test asserts either. The threat exists only while the `observability` profile runs. Checked at version 0.28.6 with collector 0.95.0: after `examples/demo-simple-curl.sh`, port 8889 served the simulation duration and trial count by node identifier and the operation count, and no query text, workspace key or workspace identifier. The check has not been repeated on collector 0.166.0, which compose runs (assumption AS5) |
+| T13: The collector accepts telemetry from any caller | Read from `otel-collector-config.yaml` and `docker-compose.yml`, which does not publish the receivers and publishes 8888 and 8889 on 127.0.0.1 (control C27). Test C22 of BATS suite C asserts both. The threat exists only while the `observability` profile runs. Checked at version 0.28.6 with collector 0.95.0: after `examples/demo-simple-curl.sh`, port 8889 served the simulation duration and trial count by node identifier and the operation count, and no query text, workspace key or workspace identifier. The check has not been repeated on collector 0.166.0, which compose runs (assumption AS5) |
 | T14: Query text leaves register-server in span attributes | Checked at version 0.28.4 with the `observability` profile up: after the queries of `examples/demo-simple-curl.sh`, `docker logs otel-collector` held one summary line for a batch of 27 spans and none of `query.text`, `tree_id`, `node_id` or a node name. ADR-028 appendix §9 rules that the span carries no query text |
 | T15: The SPA document carries no Content-Security-Policy | The STRIDE pass found no path that injects script. The entry records the missing second line of defence |
 | T16: An open event stream outlives its workspace key | Read from `SSEController`. The SPA opens no event stream, so only an API client reaches this today. What an event carries is not verified beyond the stream's existence |
 | T17: No record ties an action to a caller | Read from the code. That register-server's own log lines carry no client address is not verified line by line |
-| T18: A runtime image is replaced behind its registry tag | Mitigated: `docker-compose.yml` names the postgres and collector images with a digest, and the runtime stage of each local image starts from a base fixed by digest. No test checks that every image line carries a digest. The collector's image applies only with the `observability` profile |
-| T19: A compromised container can intercept traffic inside the deployment | The users of nginx, Irmin and register-server are set by the USER lines of their Dockerfiles. Checked at version 0.28.16 against the images compose runs: every postgres process runs as uid 70 and the postgres image holds no setuid file (assumption AS9), the collector 0.166.0 image runs as uid 10001 (AS10), and all five containers, nginx included, have an empty effective capability set (AS11). The interception itself has not been run |
-| T20: PostgreSQL's one role administers the database | Checked at version 0.28.16 against `postgres:18.6-alpine3.24` with compose's settings: `select rolsuper from pg_roles` answered true for `register_app` (assumption AS8) |
-| T21: The collector can rewrite its own configuration on the host | Checked on the assessed host, where the write fails. Collector 0.166.0's image runs as uid 10001 (assumption AS10) |
+| T18: A runtime image is replaced behind its registry tag | Mitigated: `docker-compose.yml` names the postgres and collector images with a digest, and the runtime stage of each local image starts from a base fixed by digest. Test C26 of BATS suite C asserts the digest on every compose image line outside `local/`. No test checks the bases in the Dockerfiles. The collector's image applies only with the `observability` profile |
+| T19: A compromised container can intercept traffic inside the deployment | The users of nginx, Irmin and register-server are set by the USER lines of their Dockerfiles. Checked at version 0.28.16 against the images compose runs: every postgres process runs as uid 70 and the postgres image holds no setuid file (assumption AS9), the collector 0.166.0 image runs as uid 10001 (AS10), and all five containers, nginx included, have an empty effective capability set (AS11). Every service sets `cap_drop: ALL`, which removes `NET_RAW` from each container's bounding set, and test C23 of BATS suite C asserts it (control C40). The flows stay unencrypted (C41). The interception itself has not been run |
+| T20: PostgreSQL's one role administers the database | Checked at version 0.28.16 against `postgres:18.6-alpine3.24` with compose's settings: `select rolsuper from pg_roles` answered true for `register_app` (assumption AS8). Compose sets `read_only`, `cap_drop: ALL` and `no-new-privileges` on the postgres service, which test C23 of BATS suite C asserts, and no resource limit |
+| T21: The collector can rewrite its own configuration on the host | Mitigated: compose mounts the file read-only (control C45), and test C25 of BATS suite C asserts that every host path a service mounts is read-only. Collector 0.166.0's image runs as uid 10001 (assumption AS10) |
 | T22: Every account the daemon's socket admits holds all data and all definitions | The control is the host's and is not in the repository. The three checks of assumption AS2 settle it on a given host |
 | T23: Container logs grow without a configured bound | Checked on the assessed host: the daemon's logging driver is `json-file`, and `/etc/docker/daemon.json` sets no `log-opts`. Another host's daemon may set a bound |
-| T24: A process that leaves its container holds the host | The settings compose does not use, and the hardening of register-server, the frontend and Irmin, are read from `docker-compose.yml` and the Dockerfiles (controls C47 and C48). BATS suite B asserts the uid and the read-only filesystem of the Irmin image started on its own, outside compose, so no test proves either in this deployment. On the assessed host `docker info` names `seccomp` with the built-in profile, `apparmor` and `userns` (assumptions AS12 and AS13). No breakout has been attempted |
+| T24: A process that leaves its container holds the host | Test C24 of BATS suite C asserts the settings compose does not use (control C47). Test C23 asserts `read_only`, `cap_drop: ALL` and `no-new-privileges` on every service (C48, C49 and C50). Both read the resolved compose definition. No test asserts the user each process runs as (C42). On the assessed host `docker info` names `seccomp` with the built-in profile, `apparmor` and `userns` (assumptions AS12 and AS13). No breakout has been attempted |
 
 ---
 
@@ -342,8 +343,9 @@ in its `mitigations` becomes one mitigation.
 
 - **The effect of each control.** A mitigation in the register changes a leaf's
   likelihood or its loss by a stated operation. The document states an effect
-  for two controls only. The response of T5 carries `effectiveness.percentage`
-  0.95, and the response of T18 carries 0.9. The `residualRisk` of each carries
+  for three controls only. The responses of T5 and T21 carry
+  `effectiveness.percentage` 0.95, and the response of T18 carries 0.9. The
+  `residualRisk` of each carries
   the likelihood that remains. For every other control a person states whether it acts on the likelihood or on the
   loss, and by how much. `register:control-acts` says how the control works and
   not how much it removes.
