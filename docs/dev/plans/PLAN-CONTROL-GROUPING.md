@@ -1,9 +1,9 @@
 # PLAN — Control grouping: composition as the only combiner
 
-**Plan code `CG`.** Decisions in this document would be labelled `CG-D-1` upward.
-None is ruled.
+**Plan code `CG`.** Decisions in this document are labelled `CG-D-1` upward.
+`CG-D-4` is ruled in §4.4. No other decision is ruled.
 
-## Status — NOT PLANNED, NOT RULED, NOT RESEARCHED
+## Status — NOT PLANNED, NOT RESEARCHED, ONE DECISION RULED
 
 This document is a placeholder. It is **not** implementation-grade and confers no
 implementation coverage: it carries no exact signatures, no verification plan and
@@ -32,8 +32,8 @@ predicates.
 
 This plan would introduce a grouping level above the mitigation. A control holds
 an ordered list of mitigations and owns the name; each mitigation states exactly
-one operation; and composition becomes the only way effects combine, at every
-level and in both stages.
+one operation and keeps its own target (`CG-D-4`); and composition becomes the
+only way effects combine, at every level and in both stages.
 
 Sketched, not specified:
 
@@ -41,7 +41,6 @@ Sketched, not specified:
 final case class Control(
   id: ControlId,
   name: SafeName.SafeName,
-  target: MitigationTarget,
   precedence: MitigationPrecedence,
   members: List[Mitigation]
 )
@@ -128,9 +127,9 @@ come from; the layer itself stays either way.
 ## 4. What needs researching or ruling
 
 Five areas, each one a piece of machinery that exists at the mitigation level
-today and would have to exist at the control level instead. None of the five is
-new machinery; all five are relocations, which is what makes this a substantial
-change rather than a risky one.
+today. Four would have to exist at the control level instead, and targeting
+(§4.4) stays where it is. None of the five is new machinery, which is what
+makes this a substantial change rather than a risky one.
 
 ### 4.1 The stored format — a new persisted entity
 
@@ -171,20 +170,27 @@ reorders. `ScenarioMergeService` is where a rule would go, and no rule exists.
 The options range from refusing the merge to merging member lists by identifier.
 This needs the existing per-path merge behaviour examined first.
 
-### 4.4 Targeting moves up a level
+### 4.4 Targeting stays on the mitigation
 
-**To research.** Each `Mitigation` carries `target: MitigationTarget`, a predicate
-resolved server-side into a node set by `MitigationScopeResolver`, which memoizes
-per tree version one outcome map keyed by mitigation identifier. If members kept their own targets, a control would be a
-bag of independently-scoped things and the problem this plan exists to remove —
-two predicates to keep in step for one authored control — would remain. So the
-target belongs on the control and members inherit it, and the key of the
-resolver's outcome map changes with it.
+Each `Mitigation` carries `target: MitigationTarget`, a predicate resolved
+server-side into a node set by `MitigationScopeResolver`, which memoizes per
+tree version one outcome map keyed by mitigation identifier.
 
-**`CG-D-4` — may a member narrow its control's scope, or does it always inherit
-the whole of it?** Open. Strict inheritance is simpler to reason about. A
-narrowing member would let one control treat part of its scope differently,
-which is a capability nobody has asked for yet.
+**`CG-D-4` — where does the target live? Ruled on 2026-12-13: on the
+mitigation.** A mitigation is a target together with an effect. The target says
+at which nodes the effect is placed, and every other node gets no change. That
+pair is what the mitigated valuation of ADR-034 needs, one function per node,
+so it is kept as one unit. A control is a named group of such units and carries
+no target of its own. `MitigationScopeResolver` and the key of its outcome map
+are unchanged.
+
+The case that decided it: one control is in place for some of its nodes and
+planned for the others. It is written as two members with two targets under one
+control. A target on the control, inherited by every member, cannot state it.
+
+What the ruling leaves in place: a control whose two effects share one scope
+holds two members with the same predicate, written twice. Whether a control may
+state a predicate once for members that share it is not ruled.
 
 ### 4.5 The selection surface and the query language
 
@@ -221,3 +227,23 @@ kept `AbsoluteReplacement.Both`, which section 1 of this plan would remove.
 No signatures, no file inventory, no verification plan, no ADR alignment sweep.
 This document authorizes nothing and must be elevated to implementation grade,
 presented, and approved before any edit is made under it.
+
+---
+
+## 7. Design requirements recorded for elevation
+
+Recorded on 2026-12-13. Each is a requirement on the design this plan would
+write, and none is a ruled decision.
+
+**A control's status, and what residual then means.** Residual risk is today
+"the selection holding every mitigation at its full target set"
+([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §4.5). That definition assumes
+every mitigation on the tree is in place and works. The assumption is sound
+while the tree has no object that could say otherwise. A control is that
+object. When this plan gives a control a status, such as planned or
+implemented, the design states which statuses the residual selection holds.
+
+**A status that differs between nodes.** One control can be in place for some
+of its nodes and planned for the others. Under `CG-D-4` that case is two
+members with two targets under one control. The status therefore has to be
+statable per member, and the design says where it is written.
