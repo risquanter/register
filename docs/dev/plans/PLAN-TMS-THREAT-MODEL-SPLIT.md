@@ -623,8 +623,13 @@ Two premises of Option B, and their state:
   builds copy `build.sbt` and only `modules/common/src/main/` with one further
   module, so `serverIt` and `app` are already projects whose directories are
   absent in the server image's build.
-- *The block compiles and sbt takes `TmCheck.scala` in the project's base
-  directory as a source.* Not verified. The first step of Phase A settles it.
+- *The block compiles and sbt takes a source in the project's base directory.*
+  Verified on 2026-12-14 in a scratch build outside the repository, with sbt
+  1.13.1, Scala 3.10.1 and the block above. A source in the base directory
+  that carries a scala-cli header was compiled. `TmCheck.scala` as it stands
+  compiled beside it. A `zio-test` spec ran in the forked test with the build
+  root as its working directory. `tmCheck/run` decoded today's deployment
+  model.
 
 Trade-off: Option A keeps a documentation tool out of the product's build.
 Option B makes the rules binding.
