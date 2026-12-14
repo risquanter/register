@@ -3077,3 +3077,32 @@ source's checksum, and name every installed package with its version.
 
 **Status.** Open. `PLAN-VQL-ENGINE-0-24-ADOPTION.md` and
 `PLAN-SUPPLY-CHAIN-STRATEGY.md` name this item, and neither depends on it.
+
+## 77. A scale factor of zero is refused — re-examine whether the rule is right
+
+**The rule today.** A relative mitigation multiplies a figure by a
+`RetentionFactor`, the fraction of the figure that remains. Its type admits a
+value above 0 and at most 1, so a factor of 0 is refused. ADR-034 §6 gives the
+reason: "A residual risk of exactly zero asserts that the control cannot fail,
+and controls fail." It adds: "The exclusion is methodological, not arithmetic."
+
+**Where it surfaced.** A CycloneDX threat model states a control's effect as
+`effectiveness.percentage`, a number from 0 to 1 that says what share the
+control removes. The factor is one minus that number. The schema admits a
+percentage of exactly 1. Risquanter Register cannot read it, so `TmCheck.scala`
+is to refuse it in the document.
+
+**What to examine.** Whether the refusal is right for every figure the factor
+scales. Three questions:
+
+- Is a likelihood factor of 0 different in kind from a loss factor of 0? A
+  control that removes an attack path, such as closing a port, differs from a
+  control that can fail in operation.
+- ADR-034 §6 says a risk that no longer exists is removed from the tree. Is
+  that the right statement for a control that removes one scenario while the
+  system stays in use?
+- Should the lower bound be zero itself, or a smallest admitted factor that the
+  system names?
+
+**Status.** Not routed to a plan. A change would amend ADR-034 §6 and the type
+`RetentionFactor`.

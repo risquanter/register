@@ -1,10 +1,10 @@
 # PLAN — Reading a CycloneDX threat model into Risquanter Register
 
 **Plan code `TMI`.** Decisions in this document are labelled `TMI-D-1` upward.
-`TMI-D-1` is ruled in §7, and `TMI-D-2` and `TMI-D-3` in §9. `TMI-D-4` and
-`TMI-D-5` are open in §9.
+`TMI-D-1` is ruled in §7, `TMI-D-2` and `TMI-D-3` in §9, and `TMI-D-6` to
+`TMI-D-9` in §11. `TMI-D-4` and `TMI-D-5` are open in §9.
 
-## Status — NOT PLANNED, NOT RESEARCHED, THREE DECISIONS RULED
+## Status — NOT PLANNED, NOT RESEARCHED, SEVEN DECISIONS RULED
 
 This document is a placeholder written on 2026-12-12. It is **not**
 implementation-grade and confers no implementation coverage: it carries no exact
@@ -13,8 +13,8 @@ and 5 of the plan quality gate in [`CLAUDE.md`](../../../CLAUDE.md) on purpose.
 Nothing in it authorizes an edit.
 
 Its job is to hold the first thoughts on the subject, so they are not rebuilt
-when the plan is elevated. §7 and §9 hold the rulings. Every other statement in
-§3 and §4 is a proposal.
+when the plan is elevated. §7, §9 and §11 hold the rulings. Every other
+statement in §3 and §4 is a proposal.
 
 The user creates `PLAN-TMI-THREAT-MODEL-INGESTION-INVENTORY.md` if and when this
 plan is elevated and approved.
@@ -124,6 +124,12 @@ Each was read from `cyclonedx-2.0-bundled.schema.json`.
   lists what a person must still supply, the effect of each control among them.
 - Which conventions are supported at first. This repository's own is the
   minimum.
+- What ingestion does with a `residualRisk` in a document from elsewhere.
+  `TMI-D-8` rules that it is not an input. Two behaviours remain: ignore it, or
+  compute the figure with every response applied and report where the two
+  differ. A document that states a `residualRisk` and no `effectiveness` is the
+  case to examine: the difference is then the whole effect of its controls,
+  which a person must still supply.
 - The threat this feature adds: a file from outside is parsed by the server.
 - Which decision records bear on it. None was reviewed for this document.
 
@@ -310,3 +316,104 @@ The entries to propose, as far as they are known on 2026-12-13:
   ISO standards, gains the CycloneDX objects of `TMI-D-3` beside them.
 - **The statement of §9.4** that an event stated twice is added twice. Its
   place in the glossary is chosen when the entry is proposed.
+
+## 11. How a response becomes a mitigation
+
+Recorded on 2026-12-13. A **response** is the format's object on a risk that
+names the controls acting on it. A **mitigation** in Risquanter Register is a
+target together with an effect
+([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §3.1). This section says which
+effect a response states.
+
+### 11.1 The effects a mitigation can have
+
+Read from `Mitigation.scala`, `RiskLeafTransform.scala` and
+`ResultTransformSpec.scala` in
+`modules/common/src/main/scala/com/risquanter/register/domain/data/`.
+
+| Form in the code | What it states |
+|---|---|
+| `RelativeLikelihood.Scale(factor)` | the likelihood is multiplied by `factor` |
+| `RelativeSeverity.ScaleSeverity(factor)` | every loss is multiplied by `factor`, because the loss got smaller |
+| `AbsoluteReplacement.Likelihood`, `Severity`, `Both` | the likelihood, the loss distribution or both, as they are with the control in place |
+| `ResultTransformSpec.ScaleLosses(factor)` | every loss is multiplied by `factor`, because another party bears the rest |
+| `CapLosses`, `ApplyDeductible`, `FilterBelowThreshold`, `InsurancePolicy` | which part of a loss another party bears |
+
+A `factor` is a `RetentionFactor`: the fraction of the figure that remains,
+above 0 and at most 1.
+
+### 11.2 Ruled
+
+**`TMI-D-6` — a relative effect is stated as the share removed. Ruled on
+2026-12-13.**
+
+- **Likelihood.** The format's own field `effectiveness.percentage`, a number
+  from 0 to 1, is the share of the likelihood the control removes. It becomes
+  `RelativeLikelihood.Scale(1 − percentage)`.
+- **Loss.** The property `risquanter:mitigation:loss-reduction` holds a number
+  that is at least 0 and below 1. It is the share of every loss that is
+  removed. The format has no field for it.
+- **Where either is written.** On a risk's response it holds for that risk. On
+  a control it holds for every risk the control answers.
+- **Both on one response.** They become one mitigation. A response with
+  `effectiveness` `0.9` and a loss reduction of `0.4` becomes
+  `LeafRelative(Scale(0.1), ScaleSeverity(0.6))`.
+- **The response's `strategy` decides how the loss reduction is read.** The
+  schema describes `reduce` as "Lower the likelihood or impact of the risk
+  through controls" and `share` as "Share the risk with another party, for
+  example through insurance, contract, or outsourcing". On a `reduce` response
+  the property becomes `ScaleSeverity`. On a `share` response it becomes
+  `ScaleLosses`.
+- **What stays out.** `CapLosses`, `ApplyDeductible`, `FilterBelowThreshold` and
+  `InsurancePolicy` have no form in a threat model until a case appears.
+- **A share of exactly 1 is refused.** The factor would be 0, which
+  `RetentionFactor` does not admit. `TmCheck.scala` refuses it in the document.
+  Item 77 of [`TODO.md`](../TODO.md) re-examines the rule behind the type.
+
+**`TMI-D-7` — this project's properties are named `risquanter:`. Ruled on
+2026-12-13.** A threat model may be read by other software, and the lowercase
+word "register" does not name the product to it. The five properties of
+`COMPOSE-PERSISTENT-TM.cdx.json` are renamed when that document is rewritten
+(§8 item 2): `register:admits`, `register:ingress-point`,
+`register:security-property`, `register:prerequisite` and
+`register:control-acts`. The rename covers the JSON, `TmCheck.scala` and the
+table in `COMPOSE-PERSISTENT-TM.md`. [`CLAUDE.md`](../../../CLAUDE.md) lists
+"the `register:` property prefix" among the identifiers that keep their
+spelling, and that clause goes with the rename.
+
+**`TMI-D-8` — a threat model of this repository writes no `residualRisk`.
+Ruled on 2026-12-14.** The format describes the field as "The assessed risk
+remaining after responses are applied." It is one rating per risk, for every
+response together. Risquanter Register stores the figures with no control and
+the effect of each mitigation, and it computes the mitigated figures for every
+combination of mitigations (ADR-034 §5). A risk with two controls has four such
+combinations, and the field can hold one. The field is therefore a result and
+never an input.
+
+- The document states the figures with no control, in `inherentRisk` and on
+  the damage scenario, and the effect of each response under `TMI-D-6`.
+- Ingestion never reads a `residualRisk` as an input, in a document of this
+  repository or of any other origin. Whether ingestion compares a
+  `residualRisk` it finds with the figure it computes is listed in §6.
+- The `residualRisk` of risk `T5.S1.R` in `COMPOSE-PERSISTENT-TM.cdx.json` is
+  removed when that document is rewritten (§8 item 2).
+- Refinement 1 of §7 stands as written.
+
+**`TMI-D-9` — a threat model states relative effects only. Ruled on
+2026-12-14.** An absolute effect is the likelihood or the loss with one control
+in place, written as a figure and not as a share. Risquanter Register holds it
+as an `AbsoluteReplacement`. No property is defined for it, and the format has
+no field for it: a response and a control carry `effectiveness` only, which
+holds a `percentage` and a qualitative `rating`.
+
+The reason is the one behind `TMI-D-8`. A written figure is true for one
+combination of controls. A leaf has likelihood 0.86. Control A lets half of the
+attempts through, so with A alone the likelihood is `1 − (1 − 0.86)^0.5 = 0.63`.
+Control B removes half of the likelihood. With both in place the correct figure
+is `1 − (1 − 0.43)^0.5 = 0.25`. A written 0.63 followed by B gives 0.31. A share
+is multiplied in, and a product is the same for every order and every subset,
+so one share per control fixes every combination.
+
+A person who needs an absolute effect enters it in Risquanter Register, which
+reports the statement as stale when the leaf is re-estimated
+([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §3.6).
