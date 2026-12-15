@@ -49,7 +49,7 @@ Never write the protocol machinery yourself — `.claude/protocol/` other than `
 
 - Reading a file — `Read`.
 - Searching — Bash `grep` and `find`, which are never gated.
-- Changing any file, anywhere in the repository, gated or not — `Edit` or `Write`. A uniform replacement across a file is `Edit` with `replace_all: true`, one call per file. Bash never writes a file: no `sed -i`, no redirection, no heredoc, no `python3 -c` that writes. Under `modules/` and `build.sbt` this is also enforced, because a Bash write there reaches the filesystem without passing the inventory check.
+- Changing any file, anywhere in the repository, gated or not — `Edit` or `Write`. A uniform replacement across a file is `Edit` with `replace_all: true`, one call per file. Bash never writes a file: no `sed -i`, no redirection, no heredoc, no `python3 -c` that writes. The hook refuses a Bash write in every directory.
 - Running inline code that only reads files — `python3 -c`, which passes.
 
 ## The Plan Quality Gate — what G3 actually requires
@@ -282,6 +282,7 @@ First-party libraries (`metalog-distribution`, `vql-engine`, `hdr-rng`) are cons
 | `server` | ZIO + Tapir + zio-http backend; GraalVM native image | `modules/server/` |
 | `serverIt` | Integration tests (spin up Irmin via docker compose CLI) | `modules/server-it/` |
 | `app` | Scala.js + Laminar SPA | `modules/app/` |
+| `tmCheck` | The check of the threat models, with its tests | `docs/dev/threat-models/tools/` |
 
 `server` depends on `commonJVM`; `app` depends on `commonJS`. Tapir endpoints defined once in `common` are interpreted as server routes on the JVM and as sttp clients in the SPA.
 
@@ -292,7 +293,7 @@ sbt compile                              # all modules
 sbt server/compile                       # single module (commonJVM, server, app)
 sbt 'commonJVM/clean; commonJVM/compile'  # a compiler StackOverflowError is incremental state, not the code
 
-sbt 'commonJVM/test; server/test'        # all unit tests (no Docker needed)
+sbt 'commonJVM/test; server/test; tmCheck/test'        # all unit tests (no Docker needed)
 sbt app/test                             # Scala.js tests
 sbt "server/testOnly *SimulatorSpec"             # single suite
 

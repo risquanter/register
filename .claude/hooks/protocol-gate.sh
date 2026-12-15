@@ -3,37 +3,39 @@
 #
 # Dispatched on tool_name from the hook's stdin JSON.
 #
-# Bash — three denials, in this order:
-#   (a) Any command referencing the protocol machinery: the approval token
-#       (.claude/protocol/), this hook (.claude/hooks/), the approval script
-#       (.claude/bin/), or the hook wiring (.claude/settings.json). All of it
-#       is user-owned. The agent reads these files with the Read tool, which is
-#       not gated, and never writes or runs them.
-#   (b) Any command that downloads or installs a third-party package. Nothing
+# Bash — a command that only reads passes, whatever it names. Three kinds of
+# command are denied:
+#   (a) A command that writes or runs the protocol machinery: the approval
+#       token (.claude/protocol/), this hook (.claude/hooks/), the approval
+#       script (.claude/bin/), or the hook wiring (.claude/settings.json). All
+#       of it is user-owned. Reading it with cat, grep or the Read tool passes.
+#   (b) A command that downloads or installs something from outside. Nothing
 #       enters this machine or this repository without the user running it.
-#       Covers pip/pipx/uv, npm/npx/yarn/pnpm/bun, cargo, gem, go, the system
-#       package managers, coursier, and piping a fetched script into a shell.
+#       Covers pip/pipx/uv/uvx, npm/npx/yarn/pnpm/bun, cargo, gem, go, the
+#       system package managers, coursier, git clone, a curl or wget download
+#       to a file, and piping a fetched script into a shell.
 #       Not covered, deliberately: sbt, which resolves pinned dependencies as
 #       ordinary build behaviour, and npm ci, which installs only what the
 #       committed lockfile already pins.
-#   (c) Any command that would WRITE into the gated region (modules/**,
-#       build.sbt) or into a file inventory (docs/dev/plans/*-INVENTORY.md).
-#       File writes through Bash never reach the checks further down, so
-#       allowing them would make those checks optional. Source edits go through
-#       Edit/Write, where the check runs; inventories are written only by the
-#       user, through .claude/bin/approve-inventory.
-#       Detection is heuristic: it catches carelessness, not a determined
-#       bypass. It looks for a redirection whose target is in the gated region,
-#       an in-place file command, or an interpreter running inline code that
-#       writes. A read-only command can therefore be denied by mistake; the
-#       answer is to ask, not to reshape the command.
+#   (c) A command that writes a file, in any directory. A file is changed with
+#       Edit or Write, where the checks further down run. Covers a redirection
+#       into a file, a command whose job is to create, change, move or delete
+#       files, the git commands that change the repository or the working tree,
+#       and an interpreter running inline code that writes.
+#
+#   Detection is heuristic: it catches carelessness, not a determined bypass.
+#   It reads the command's text with every quoted part replaced by one letter,
+#   so a word inside a quoted pattern is not taken for a command. A command
+#   that hands a quoted text to a shell (sh -c, eval, ssh, docker run or exec)
+#   is read whole instead. A read-only command can still be denied by mistake;
+#   the answer is to ask, not to reshape the command.
 #
 #   (b) and (c) each embed the command verbatim in the denial, because the
 #   agent is required to hand it back to the user as a copy-pasteable block and
 #   stop. Each has its own one-shot exemption file, created by the user from
 #   their own terminal; they are separate so approving a batched edit can never
 #   also approve a download. Using one removes it and appends the command to
-#   the override log.
+#   the override log. No exemption reaches (a) or a file inventory.
 #
 # Edit/Write/NotebookEdit — three categories.
 #
@@ -177,43 +179,109 @@ TOOL="$(jq -r '.tool_name // empty' <<<"$INPUT")"
 if [ "$TOOL" = "Bash" ]; then
   CMD="$(jq -r '.tool_input.command // empty' <<<"$INPUT")"
 
-  # --- (a) the protocol machinery is user-owned -----------------------------
+  # --- where a command name may stand ----------------------------------------
+  # SEP is any word boundary. START is the start of a command: the start of a
+  # line, or after ; & | ( or a backquote, then any wrapper words (sudo, xargs,
+  # then, do, a VAR=value prefix) with their options.
+  SEP='(^|[;&|(`[:space:]])'
+  WRAP='((sudo|env|command|time|nohup|xargs|then|do|else|!|\{)([[:space:]]+-[^[:space:]]+)*[[:space:]]+|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
+  START='(^|[;&|(`])[[:space:]]*'"$WRAP"
+
+  # TEXT is what the tests read, and POS is where they accept a command name.
+  # A command that hands a quoted text to a shell is read whole, at any word
+  # boundary. Every other command is read with each quoted part replaced by Q,
+  # at the start of a command only, so a quoted pattern is never taken for one.
+  if grep -qE "${SEP}((ba|z|da)?sh[[:space:]]+(-[A-Za-z]+[[:space:]]+)*-[A-Za-z]*c|eval|ssh|docker[[:space:]]+(run|exec)|docker[[:space:]]+compose[[:space:]]+[^;|&]*(run|exec))([[:space:]]|$)" <<<"$CMD"; then
+    TEXT="$CMD"
+    POS="$SEP"
+  else
+    TEXT="$(sed -z -E "s/'[^']*'/Q/g; s/\"[^\"]*\"/Q/g" <<<"$CMD" | tr -d '\0')"
+    POS="$START"
+  fi
+
+  # --- (b) downloads and installs --------------------------------------------
+  INSTALL=""
+  # A curl call that discards the body is a probe, not a download.
+  FETCHTEXT="$(sed -E 's#-[A-Za-z]*o[[:space:]]*/dev/null##g; s#--output[[:space:]=]*/dev/null##g' <<<"$TEXT")"
+
+  if grep -qE "${POS}(pip3?[[:space:]]+[^;|&]*install|python3?[[:space:]]+-m[[:space:]]+pip[[:space:]]+[^;|&]*install|pipx[[:space:]]+(install|run)|uvx|uv[[:space:]]+(pip[[:space:]]+[^;|&]*install|add|tool))([[:space:]]|$)" <<<"$TEXT"; then
+    INSTALL="a Python package install or run"
+  elif grep -qE "${POS}(npm[[:space:]]+(install|i|add|update|exec|x)|npx|bunx|yarn[[:space:]]+(add|dlx)|pnpm[[:space:]]+(add|dlx)|bun[[:space:]]+add)([[:space:]]|$)" <<<"$TEXT"; then
+    INSTALL="a JavaScript package install or npx download"
+  elif grep -qE "${POS}(cargo[[:space:]]+(install|add)|gem[[:space:]]+install|go[[:space:]]+(get|install)|go[[:space:]]+run[[:space:]]+[^;|&[:space:]]*@[^;|&[:space:]]*)([[:space:]]|$)" <<<"$TEXT"; then
+    INSTALL="a Rust, Ruby, or Go package install or run"
+  elif grep -qE "${POS}(apt(-get)?[[:space:]]+[^;|&]*install|apk[[:space:]]+add|dnf[[:space:]]+[^;|&]*install|yum[[:space:]]+[^;|&]*install|brew[[:space:]]+install)([[:space:]]|$)" <<<"$TEXT"; then
+    INSTALL="a system package install"
+  elif grep -qE "${POS}(cs|coursier)[[:space:]]+install([[:space:]]|$)" <<<"$TEXT"; then
+    INSTALL="a coursier install"
+  elif grep -qE "${POS}git[[:space:]]+(-[^[:space:]]+[[:space:]]+)*clone([[:space:]]|$)" <<<"$TEXT"; then
+    INSTALL="a git clone"
+  elif grep -qE "${POS}(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z|k|da|a)?sh([[:space:]]|$)" <<<"$TEXT"; then
+    INSTALL="a fetched script piped into a shell"
+  elif grep -qE "${POS}curl[[:space:]]+([^;|&]*[[:space:]])?(-[A-Za-z]*[oO][A-Za-z]*|--output|--remote-name(-all)?)([[:space:]=]|$)" <<<"$FETCHTEXT"; then
+    INSTALL="a curl download to a file"
+  elif grep -qE "${POS}wget([[:space:]]|$)" <<<"$TEXT" && ! grep -qE "O[[:space:]]*-([[:space:]]|$)" <<<"$TEXT"; then
+    INSTALL="a wget download to a file"
+  fi
+
+  # --- (c) writes ---------------------------------------------------------------
+  WRITE=""
+
+  # A redirection into a file. The standard streams and /dev/null are not files.
+  while IFS= read -r TGT; do
+    case "$TGT" in
+      ''|/dev/null|/dev/stdout|/dev/stderr|/dev/tty) ;;
+      *) WRITE="a redirection into '$TGT'"; break ;;
+    esac
+  done <<<"$(grep -oE '[0-9]*&?>>?[[:space:]]*[^[:space:];|&<>()]+' <<<"$TEXT" \
+             | sed -E 's/^[0-9]*&?>>?[[:space:]]*//' || true)"
+
+  # A command whose job is to create, change, move or delete files, and the git
+  # commands that change the repository or the working tree.
+  if [ -z "$WRITE" ] && grep -qE "${POS}((sed|perl)([[:space:]]+[^;|&]*)?[[:space:]](-[A-Za-z]*i[^[:space:]]*|--in-place[^[:space:]]*)|tee|cp|mv|rm|rmdir|install|rsync|dd|truncate|shred|patch|ln|mkdir|touch|chmod|chown|chgrp|git[[:space:]]+(-[^[:space:]]+[[:space:]]+)*(add|commit|push|pull|merge|rebase|reset|revert|cherry-pick|checkout|switch|restore|apply|am|mv|rm|clean|stash))([[:space:]]|$)" <<<"$TEXT"; then
+    WRITE="a command that creates, changes, moves or deletes files"
+  fi
+
+  if [ -z "$WRITE" ] && grep -qE "${POS}find[[:space:]][^;|&]*[[:space:]]-(delete|(exec|execdir|ok)[[:space:]]+(rm|mv|cp|sed|chmod|chown|tee|truncate|shred))([[:space:]]|$)" <<<"$TEXT"; then
+    WRITE="a find that deletes or changes files"
+  fi
+
+  # An interpreter running inline code that carries a write call. Code that
+  # opens a file to read it, or prints to a standard stream, carries none.
+  if [ -z "$WRITE" ] \
+     && grep -qE "${SEP}(python3?|perl|ruby|node|php)([[:space:]]|$)" <<<"$CMD" \
+     && sed -E 's/sys\.std(out|err)\.write\(//g' <<<"$CMD" \
+        | grep -qE "\.write\(|\.writelines\(|\.write_text\(|\.write_bytes\(|writeFile|appendFile|open\([^)]*,[[:space:]]*['\"]([rbt+]*[wax]|>)|os\.(remove|unlink|rename|replace|rmdir|makedirs|mkdir)\(|shutil\.|\.unlink\(|\.touch\(|\.mkdir\(|File\.write|file_put_contents"; then
+    WRITE="an interpreter running inline code that writes files"
+  fi
+
+  # --- (a) the protocol machinery is user-owned ---------------------------------
   # The global ~/.claude/settings.json is the user's own file, not the protocol's.
   CMD_LOCAL="${CMD//"$HOME/.claude/settings.json"/}"
   CMD_LOCAL="${CMD_LOCAL//"~/.claude/settings.json"/}"
   case "$CMD_LOCAL" in
     *".claude/protocol"*|*".claude/bin"*|*".claude/hooks"*|*".claude/settings.json"*)
-      deny "Blocked: the working-protocol machinery is user-owned — the approval token (.claude/protocol/), this hook (.claude/hooks/), the approval script (.claude/bin/), and the hook wiring (.claude/settings.json). Only the user creates, refreshes, runs, or removes any of it (working-protocol G7).
+      RUNS=""
+      if grep -qE "${START}(((ba|z|da)?sh|source|\.|exec)[[:space:]]+(-[^[:space:]]+[[:space:]]+)*)?[^[:space:]]*\.claude/(bin|hooks)/" <<<"$CMD"; then
+        RUNS="it runs a script of the protocol machinery"
+      fi
+      if [ -n "$WRITE" ] || [ -n "$RUNS" ]; then
+        deny "Blocked: this command names the working-protocol machinery and does more than read it. Detected ${RUNS:-$WRITE}.
 
-This refusal is final for its effect. Hand the user the exact command and stop, and do not reach the same effect with another tool. For later calls, chosen before the call: these files are read with the Read tool, and an inventory amendment is written to .claude/protocol/pending with the Write tool."
+The approval token (.claude/protocol/), this hook (.claude/hooks/), the approval script (.claude/bin/), and the hook wiring (.claude/settings.json) are user-owned. Only the user creates, refreshes, runs, or removes any of it (working-protocol G7). Reading these files passes, with cat, grep or the Read tool.
+
+This refusal is final for its effect. Hand the user the exact command and stop, and do not reach the same effect with another tool. An inventory amendment is written to .claude/protocol/pending with the Write tool."
+      fi
       ;;
   esac
-
-  # --- (b) third-party package downloads -----------------------------------
-  INSTALL=""
-  SEP='(^|[;&|(`[:space:]])'
-
-  if grep -qE "${SEP}(pip3?[[:space:]]+[^;|&]*install|python3?[[:space:]]+-m[[:space:]]+pip[[:space:]]+[^;|&]*install|pipx[[:space:]]+install|uv[[:space:]]+pip[[:space:]]+[^;|&]*install|uv[[:space:]]+add)([[:space:]]|$)" <<<"$CMD"; then
-    INSTALL="a Python package install"
-  elif grep -qE "${SEP}(npm[[:space:]]+(install|i|add|update)|npx|yarn[[:space:]]+add|pnpm[[:space:]]+add|bun[[:space:]]+add)([[:space:]]|$)" <<<"$CMD"; then
-    INSTALL="a JavaScript package install or npx download"
-  elif grep -qE "${SEP}(cargo[[:space:]]+(install|add)|gem[[:space:]]+install|go[[:space:]]+(get|install))([[:space:]]|$)" <<<"$CMD"; then
-    INSTALL="a Rust, Ruby, or Go package install"
-  elif grep -qE "${SEP}(apt(-get)?[[:space:]]+[^;|&]*install|apk[[:space:]]+add|dnf[[:space:]]+[^;|&]*install|yum[[:space:]]+[^;|&]*install|brew[[:space:]]+install)([[:space:]]|$)" <<<"$CMD"; then
-    INSTALL="a system package install"
-  elif grep -qE "${SEP}(cs|coursier)[[:space:]]+install([[:space:]]|$)" <<<"$CMD"; then
-    INSTALL="a coursier install"
-  elif grep -qE "${SEP}(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z|k|da|a)?sh([[:space:]]|$)" <<<"$CMD"; then
-    INSTALL="a fetched script piped into a shell"
-  fi
 
   if [ -n "$INSTALL" ]; then
     if [ -f "$INSTALL_OVERRIDE" ]; then
       consume "$INSTALL_OVERRIDE" "install" "$INSTALL" "$CMD"
     else
-      deny "Blocked: this command downloads or installs a third-party package. Detected $INSTALL.
+      deny "Blocked: this command downloads or installs something from outside. Detected $INSTALL.
 
-Nothing is installed on this machine or into this repository except by the user running it themselves.
+Nothing is downloaded to or installed on this machine or into this repository except by the user running it themselves.
 
 Hand the command below back to the user verbatim, as a copy-pasteable block. Say what it is for, what it would pull in, and why it is needed. Then STOP and wait.
 
@@ -227,41 +295,10 @@ Do not retry, do not reshape the command, and do not look for another route to t
     fi
   fi
 
-  # --- (c) writes into the gated region ------------------------------------
-  # Nothing below applies unless the command names the gated region at all.
-  if ! grep -qE 'modules/|build\.sbt|docs/dev/plans/.*-INVENTORY\.md' <<<"$CMD"; then
-    exit 0
-  fi
-
-  WRITE=""
-
-  # A redirection whose TARGET is in the gated region. Only the target is
-  # tested, so reading a gated file into the scratchpad stays allowed.
-  while IFS= read -r TGT; do
-    [ -n "$TGT" ] || continue
-    case "$TGT" in
-      *modules/*|*build.sbt|*docs/dev/plans/*-INVENTORY.md) WRITE="a redirection into '$TGT'"; break ;;
-    esac
-  done <<<"$(grep -oE '(^|[^0-9&<>])>>?[[:space:]]*[^[:space:];|&<>()]+' <<<"$CMD" \
-             | sed -E 's/^.*>>?[[:space:]]*//' || true)"
-
-  # A command whose job is to modify, move, or delete files in place.
-  if [ -z "$WRITE" ] && grep -qE "${SEP}(sed[[:space:]]+[^;|&]*--?[A-Za-z]*i|perl[[:space:]]+[^;|&]*-[A-Za-z]*i|tee|cp|mv|install|rsync|dd|truncate|shred|patch|ln|mkdir|git[[:space:]]+(checkout|restore|apply|mv|rm|clean|stash))([[:space:]]|$)" <<<"$CMD"; then
-    WRITE="an in-place file command"
-  fi
-
-  # An interpreter running inline code (heredoc, -c or -e) carrying a write
-  # construct. This is the route that batches many edits into one call.
-  if [ -z "$WRITE" ] \
-     && grep -qE "${SEP}(python3?|perl|ruby|node|php)([[:space:]]|$)" <<<"$CMD" \
-     && grep -qE '<<|open\(|\.write\(|writeFile|writelines|Path\(' <<<"$CMD"; then
-    WRITE="an interpreter running inline code that writes files"
-  fi
-
   [ -n "$WRITE" ] || exit 0
 
-  # The one-shot Bash-write exemption covers the source region only. A file
-  # inventory decides what the agent may write, so no exemption reaches one.
+  # The one-shot Bash-write exemption never reaches a file inventory, which
+  # decides what the agent may write.
   case "$CMD" in
     *docs/dev/plans/*-INVENTORY.md) ;;
     *)
@@ -272,13 +309,13 @@ Do not retry, do not reshape the command, and do not look for another route to t
       ;;
   esac
 
-  deny "Blocked: this Bash command would write into the gated region (modules/, build.sbt) or into a file inventory (*-INVENTORY.md). Detected $WRITE.
+  deny "Blocked: this Bash command would write a file. Detected $WRITE.
 
-Bash file writes never reach the file-inventory check that gates Edit/Write, so allowing them would make that check optional. This refusal is final for its effect: do not now make the same change with Edit or Write. A gated source file is changed with Edit or Write only when that tool is chosen before the call.
+Bash reads and searches. A file is changed with Edit or Write, in every directory, where the file-inventory check runs. This refusal is final for its effect: do not now make the same change with Edit or Write. A file is changed with Edit or Write only when that tool is chosen before the call.
 
 A file inventory is never written by the agent at all, by any route. To have paths added to one, write the amendment block with the Write tool to .claude/protocol/pending, show the same block in the chat, and let the user run .claude/bin/approve-inventory. The one-shot exemption below does not cover inventories.
 
-If a batched script is genuinely the better tool — many mechanical edits at once — hand the command below back to the user verbatim, as a copy-pasteable block, together with what it does, the exact list of files it touches, and why it beats separate Edit calls. Then STOP and wait.
+If the command is one the user runs, such as a git commit, or a batched script is genuinely the better tool, hand the command below back to the user verbatim, as a copy-pasteable block, together with what it does, the exact list of files it touches, and why. Then STOP and wait.
 
   $CMD
 
@@ -286,7 +323,7 @@ The user either runs it themselves, or grants a ONE-SHOT exemption:
 
   mkdir -p .claude/protocol && printf '%s\n' '<what was approved>' > .claude/protocol/bash-edit-approved
 
-The exemption lifts the tool restriction only, never the plan: every file must still be a bullet in the approved plan's file inventory.
+The exemption lifts the tool restriction only, never the plan: every gated file must still be a bullet in the approved plan's file inventory.
 
 Do not retry and do not reshape the command. If this is a false positive on a read-only command, say so and ask."
 fi
