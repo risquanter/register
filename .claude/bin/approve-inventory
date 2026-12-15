@@ -50,6 +50,8 @@
 # the agent never works around a control and escalates instead.
 set -euo pipefail
 
+umask 022
+
 # Whether a path is already listed must be decided by the SAME rule the hook
 # uses to authorize it, or this script reports a path as covered that the hook
 # will go on to deny. Both match a whole whitespace-delimited token on a bullet
@@ -95,6 +97,7 @@ if [ ! -t 0 ] || [ ! -t 1 ]; then
 fi
 
 [ -f "$PENDING" ] || { echo "no $PENDING — nothing to apply." >&2; exit 1; }
+[ -w .claude/protocol ] || { echo "refusing to run: $(id -un) cannot write .claude/protocol. Run it as danago." >&2; exit 3; }
 
 # --- read and validate the pending file -------------------------------------
 PLAN=""
@@ -261,7 +264,7 @@ fi
 # following "approve" to read. Only a run that reaches the approve phase
 # consumes it.
 if [ "$DRY" -eq 0 ] && { [ "$MODE" = "approve" ] || [ "$MODE" = "both" ]; }; then
-  rm -f "$PENDING"
+  : > "$PENDING"
 fi
 
 echo ""
