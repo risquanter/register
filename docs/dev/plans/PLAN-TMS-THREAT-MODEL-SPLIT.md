@@ -1,11 +1,10 @@
 # PLAN — Splitting the threat models into an application model and a deployment model
 
 **Plan code `TMS`.** Decisions in this document are labelled `TMS-D-1` upward.
-`TMS-D-1` to `TMS-D-3` are ruled in §9.1. `TMS-D-4` is open in §9.2. §9.3 lists
-what the author derived, which is confirmed with the approval of this plan.
+`TMS-D-1` to `TMS-D-4` are ruled in §9.1. No decision is open. §9.3 lists what
+the author derived, which is confirmed with the approval of this plan.
 
-**Status.** Written 2026-12-14. Not approved. One decision is open, so the plan
-confers no implementation coverage yet.
+**Status.** Written 2026-12-14. Not approved.
 
 The user creates `PLAN-TMS-THREAT-MODEL-SPLIT-INVENTORY.md` beside this file
 (§12).
@@ -364,7 +363,19 @@ each `parse` on a value it refuses. A last spec loads the real documents of
 `docs/dev/threat-models/` and expects no defect. It is added in Phase D, when
 both documents follow the layout.
 
-Where the tests live and what runs them is `TMS-D-4`.
+The tests run in the sbt project `tmCheck` (`TMS-D-4`), whose base directory is
+`docs/dev/threat-models/tools`. sbt compiles a source in a project's base
+directory as a main source, so `TmCheck.scala` stays where it is. The tests go
+to the project's default test directory:
+
+| File in `docs/dev/threat-models/tools/src/test/scala/` | Holds | Phase |
+|---|---|---|
+| `TmCheckSpec.scala` | the rule cases, the law of `BomLink`, `canonical`, and each `parse` | A |
+| `ModelDocumentsSpec.scala` | the spec over the real documents | D |
+
+`TmCheck.scala` loses its three `//> using` lines. They state the Scala version
+and two library versions for the Scala runner, and `build.sbt` now states
+them.
 
 ---
 
@@ -550,11 +561,21 @@ proves it (§9.3 item 5).
   listing rule of §5.1, the link and the hashed form of §5.2, and the evidence
   rules. Its paragraph on checks planned with conftest is removed, because
   `TmCheck.scala` does that job.
-- **The skill.** `~/.claude/skills/threat-modelling/SKILL.md` is the user's
-  file and lies outside this repository. Phase E presents its amendment as
-  text for the user to place.
+- **The unit-test command.** `CLAUDE.md` and
+  `.claude/skills/register-dev/SKILL.md` state the unit-test command as
+  `sbt 'commonJVM/test; server/test'`. It becomes
+  `sbt 'commonJVM/test; server/test; tmCheck/test'`, and the module table of
+  each gains a row for `tmCheck`. Both files are Claude configuration, which
+  the user alone writes. Phase A presents the edits as the file, the line
+  before, the line after and the text to paste.
+- **The skill.** `~/.claude/skills/threat-modelling/SKILL.md` is brought to
+  the CycloneDX format: the documents of a model, the layout of §3, the link
+  and the hashed form of §5.2, and the command of the check. The file is
+  Claude configuration, which the user alone writes. Phase E presents the edit
+  as the file, the line before, the line after and the text to paste.
 - **`CLAUDE.md`.** Its sentence on identifiers that keep their spelling loses
-  the words "the `register:` property prefix".
+  the words "the `register:` property prefix". Phase E presents this edit in
+  the same form.
 - **Other documents that name the old files.** `docs/dev/TODO.md` is corrected.
   `PLAN-QTS-QUERY-TEXT-SPAN.md` and `PLAN-SUPPLY-CHAIN-STRATEGY.md` are plans
   not yet implemented, so their mentions are presented to the user in Phase E
@@ -582,25 +603,18 @@ own `hashes` field. §5.2 holds the forms.
 order and no white space, as §5.2 states. The methodology document describes
 it.
 
-### 9.2 Open
+**`TMS-D-4` — an sbt project runs the check. Ruled on 2026-12-15.** A rule in
+`TmCheck.scala` stops nothing until something runs the tool. `build.sbt` gains
+a project `tmCheck` at `docs/dev/threat-models/tools`, and the root project
+aggregates it. `sbt tmCheck/test` runs the rule tests and the spec over the
+real documents, and joins the unit-test command (§8). An edit to a model that
+breaks a rule then turns the test tier red. `build.sbt` is an input of both
+image builds, so the change makes one BATS run due, at the end of Phase A (BATS
+is the Bash Automated Testing System, which runs this repository's smoke tests
+against built images). The option not taken was to keep the tool a script run
+by hand with `scala run`.
 
-**`TMS-D-4` — what runs the check.** A rule in `TmCheck.scala` stops nothing
-until something runs the tool. Today a person runs it by hand.
-
-- **Option A: the script stays a script.** It is run with `scala run`, and its
-  tests with `scala test`, by hand and at each phase of a plan that touches a
-  model. No file of the build changes, and no image is rebuilt. A model can be
-  edited and committed without the check having run.
-- **Option B: an sbt project over the tool's directory.** `build.sbt` gains a
-  project `tmCheck` at `docs/dev/threat-models/tools`, and the root project
-  aggregates it. `sbt tmCheck/test` runs the rule tests and the spec over the
-  real documents, and joins the unit-test command of `CLAUDE.md`. An edit to a
-  model that breaks a rule then turns the test tier red. `build.sbt` is an
-  input of both image builds, so each change to it makes a BATS run due (BATS
-  is the Bash Automated Testing System, which runs this repository's smoke
-  tests against built images).
-
-The project of Option B, as it would be written:
+The project, added to `build.sbt` before the root project:
 
 ```scala
 lazy val tmCheck = (project in file("docs/dev/threat-models/tools"))
@@ -617,7 +631,15 @@ lazy val tmCheck = (project in file("docs/dev/threat-models/tools"))
   )
 ```
 
-Two premises of Option B, and their state:
+The root project's aggregate becomes
+`.aggregate(common.jvm, server, serverIt, app, tmCheck)`.
+
+`zioJsonVersion` and `zioVersion` are the values `build.sbt` already defines
+for the modules, `1.1.3` and `2.1.27`. `Test / fork` with the build root as
+`Test / baseDirectory` lets the spec over the real documents cite them by
+their repository-relative paths.
+
+Two premises, and their state:
 
 - *An image build still loads the build.* Verified by reading. The image
   builds copy `build.sbt` and only `modules/common/src/main/` with one further
@@ -631,8 +653,9 @@ Two premises of Option B, and their state:
   root as its working directory. `tmCheck/run` decoded today's deployment
   model.
 
-Trade-off: Option A keeps a documentation tool out of the product's build.
-Option B makes the rules binding.
+### 9.2 Open
+
+None.
 
 ### 9.3 Derived by the author, confirmed with this plan
 
@@ -665,9 +688,11 @@ Option B makes the rules binding.
 
 The plan ships whole. Each phase ends green and halts.
 
-- **Phase A — the check.** Write the types, the rules and the tests of §4.
-  Run the tool on today's deployment model. It reports defects, which is
-  expected, and the list is the work list of Phase D.
+- **Phase A — the check.** Add the project `tmCheck` to `build.sbt`. Write the
+  types, the rules and the tests of §4. Run the tool on today's deployment
+  model. It reports defects, which is expected, and the list is the work list
+  of Phase D. Present the edits to the unit-test command (§8). A BATS run of
+  suites A and C is due at the end of this phase.
 - **Phase B — the sorting.** Check each row of §5.3 against the control's
   description and the code. Present the table. The user reviews it.
 - **Phase C — the application model.** Write the three files of §6 by stages 1
@@ -681,16 +706,7 @@ The plan ships whole. Each phase ends green and halts.
 
 ## 11. Verification plan
 
-The commands depend on `TMS-D-4` and are fixed when it is ruled.
-
-Under Option A, from the repository root:
-
-```bash
-scala test --server=false docs/dev/threat-models/tools
-scala run --server=false docs/dev/threat-models/tools/TmCheck.scala -- . docs/dev/threat-models/SCALA-APPLICATION-TM.cdx.json docs/dev/threat-models/COMPOSE-PERSISTENT-TM.cdx.json
-```
-
-Under Option B:
+From the repository root:
 
 ```bash
 sbt tmCheck/test
@@ -701,9 +717,8 @@ Expected output of the run: one line per flow with the zones it crosses, then
 `decoded, no defect`. A failure prints one line per defect, then the report of
 §4.1 where a link is stale, and the command exits with status 1.
 
-`--server=false` makes the Scala runner compile in its own process. The
-compile server it otherwise starts fails on this script's Scala version, as
-`COMPOSE-PERSISTENT-TM.md` records.
+Until Phase C writes the application model, the run names the deployment
+model alone.
 
 **No loss.** Every threat, control and assumption of today's two models is
 located in one of the new models or named as dropped with its reason. The
@@ -712,9 +727,14 @@ comparison is reported per threat as a pass or a finding.
 **The diagrams.** Each is rendered in a light and a dark theme by the method
 of the skill's stage 4.
 
-**The project's suite.** `sbt 'commonJVM/test; server/test'`, `sbt app/test`
-and `sbt "serverIt/test"` run after each phase. Under Option B a BATS run of
-suites A and C is due at the end of each phase that changes `build.sbt`.
+**The project's suite.** `sbt 'commonJVM/test; server/test; tmCheck/test'`,
+`sbt app/test` and `sbt "serverIt/test"` run after each phase. Phase A changes
+`build.sbt`, so a BATS run of suites A and C is due at its end. The user runs
+it:
+
+```bash
+tests/bats/run-suites.sh C A
+```
 
 ---
 
@@ -722,11 +742,12 @@ suites A and C is due at the end of each phase that changes `build.sbt`.
 
 The inventory document is
 `docs/dev/plans/PLAN-TMS-THREAT-MODEL-SPLIT-INVENTORY.md`, which does not exist
-yet and which the user creates. Its proposal is written to
-`.claude/protocol/pending` when `TMS-D-4` is ruled, because the decision
-decides whether `build.sbt` and a test directory are on it.
+yet and which the user creates by running `.claude/bin/approve-inventory` on
+the proposal in `.claude/protocol/pending`.
 
-No file under `modules/` is touched.
+No file under `modules/` is touched. `CLAUDE.md` and the two skill files of §8
+are not on it, because the user edits them. Neither are the two files the user
+moves to the archive.
 
 ---
 
