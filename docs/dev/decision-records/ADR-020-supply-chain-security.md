@@ -426,6 +426,15 @@ pass before the version reaches this project.
   `hdr-rng`) are exempt from the cooldown — the account-takeover threat model
   targets third-party upstreams, not artifacts we publish ourselves. The
   pinning rule (§1) still applies. (User-approved 2026-08-09.)
+- **Waiver — Alpine release-branch packages:** an `apk` package pinned from an
+  Alpine release branch is exempt from the cooldown. A release branch serves
+  one revision of each package and removes the previous one when it publishes
+  the next (§1, "OS packages"), so the rule above has no older version to pin,
+  and a build that pins the removed revision fails until the pin moves. The
+  pinning rule (§1) still applies, and `apk` still verifies each package
+  against the distribution's signing keys. The waiver covers `apk` packages
+  only. A base image that carries Alpine is a Docker image and keeps the
+  cooldown. (User-approved 2026-12-15.)
 - Checking a version's publish date:
   - npm: `npm view <pkg>@<version> time` (or `npm view <pkg> time --json`)
   - Maven Central: artifact page on `central.sonatype.com` shows the publish date

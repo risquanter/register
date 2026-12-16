@@ -1,4 +1,4 @@
-ThisBuild / version      := "0.29.1"
+ThisBuild / version      := "0.29.2"
 ThisBuild / scalaVersion := "3.10.1"  // the version vql-engine 0.24.0 is built with
 
 ThisBuild / scalacOptions ++= Seq(
@@ -206,10 +206,26 @@ lazy val app = (project in file("modules/app"))
   )
   .dependsOn(common.js % "compile->compile;test->test")
 
+// The check of the threat models. Its base directory holds `TmCheck.scala`,
+// which sbt compiles as a main source. The forked tests run in the build root,
+// so a test names a model by its repository-relative path.
+lazy val tmCheck = (project in file("docs/dev/threat-models/tools"))
+  .settings(
+    name := "tm-check",
+    libraryDependencies ++= Seq(
+      "dev.zio" %% "zio-json"     % zioJsonVersion,
+      "dev.zio" %% "zio-test"     % zioVersion % Test,
+      "dev.zio" %% "zio-test-sbt" % zioVersion % Test
+    ),
+    testFrameworks += new TestFramework("zio.test.sbt.ZTestFramework"),
+    Test / fork          := true,
+    Test / baseDirectory := (ThisBuild / baseDirectory).value
+  )
+
 // Root project
 lazy val root = (project in file("."))
   .settings(
     name := "register"
   )
-  .aggregate(common.jvm, server, serverIt, app)
+  .aggregate(common.jvm, server, serverIt, app, tmCheck)
   .dependsOn(server)

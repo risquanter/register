@@ -38,8 +38,8 @@ USER root
 # <package>` reports the current revision when bumping.
 RUN apk add --no-cache \
     gmp-dev=6.3.0-r4 \
-    libffi-dev=3.5.2-r1 \
-    patch=2.8-r0
+    libffi-dev=3.8.3-r0 \
+    patch=2.8.1-r0
 
 USER opam
 WORKDIR /home/opam

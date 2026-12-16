@@ -17,7 +17,8 @@ Per-ecosystem map (what is pinned where, what to rebuild):
    ago; take the newest version older than that instead. **Waivers:** a
    version fixing a disclosed vulnerability that affects this project is
    adopted immediately; first-party `com.risquanter` artifacts
-   (metalog-distribution, vql-engine, hdr-rng) are exempt
+   (metalog-distribution, vql-engine, hdr-rng) and `apk` packages pinned
+   from an Alpine release branch are exempt
    (ADR-020 §10). Publish-date checks:
    - npm: `npm view <pkg>@<version> time`
    - Maven Central: artifact page on central.sonatype.com

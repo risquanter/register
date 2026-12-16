@@ -144,7 +144,7 @@ of three levels that can hold it:
 | A response is complete | 2 | `reduce` and `share` name a control and state an effect. `accept` names no control and states none |
 | An effect is stated once | 2 | a control with an effect of its own is named by no response that states the same kind of effect |
 | Boundary or response | 2 | a control in `controlsAtBoundary` is in no response |
-| No unused control | 2 | every control is named by a response or a trust boundary |
+| No unused control | 2 | every control is named by a response or a trust boundary, or links to a risk of another document (§5.2). A control that only such a link puts to use is printed as a warning for review, and the check still passes |
 | A share is below 1 | 1 | `Share` refuses a value outside 0 to below 1 |
 
 **Evidence rules.** A control cites files as external references. Control C1
@@ -161,7 +161,7 @@ Nothing reads these today.
 
 | Rule | Check |
 |---|---|
-| The path exists | every reference that is a path names a file in the repository |
+| The path exists | every reference that is a path names a file in the repository. An absolute path, and a path with a `..` segment, breaks the rule without being read, because it can name a file outside the repository |
 | The quote is still there | a `comment` in double quotes occurs in the cited file, with runs of white space compared as one space |
 | The test is still there | a `test-report` comment `Test <id>` names a test whose title in the cited file begins with `<id>` |
 | Status follows evidence | `verified` needs a `test-report` reference on each control of the response. `implemented` needs a `vcs` reference. `recommended` has neither |
@@ -203,7 +203,7 @@ reason.
 
 ```scala
 /** The serial number of a document: the schema's "urn:uuid:" followed by a UUID. */
-final case class SerialNumber(uuid: java.util.UUID)
+final case class SerialNumber(uuid: UUID) // java.util.UUID, imported at the top of the file (ADR-011 §3)
 object SerialNumber:
   val Prefix = "urn:uuid:" // fixed by the schema's serialNumber pattern
   def parse(text: String): Either[String, SerialNumber]
@@ -313,12 +313,17 @@ enum Rule:
 /** One breach of one rule. `at` is the path of the object, built by the tool for display. */
 final case class Defect(rule: Rule, at: String, detail: String)
 
+/** A finding for the user's review. It does not fail the check. */
+final case class Warning(at: String, detail: String)
+
 /** A document as read from disk: its path, its bytes, its JSON and its decoded form. */
 final case class Loaded(path: String, bytes: Array[Byte], json: Json, document: Document)
 
 def load(path: String, bytes: Array[Byte]): Either[String, Loaded]
 
 def layoutDefects(document: Document): List[Defect]
+/** The controls that no response and no trust boundary names, and that link to a risk of another document. */
+def layoutWarnings(document: Document): List[Warning]
 def evidenceDefects(document: Document, fileText: String => Option[String]): List[Defect]
 def linkDefects(models: List[Loaded]): List[Defect]
 
@@ -337,6 +342,11 @@ def linkReport(models: List[Loaded], target: Loaded): List[String]
 `duplicateRefIds` and `unresolvedRefs` change their result to `List[Defect]`.
 `decode`, `enclosingZones` and `crossings` are unchanged.
 
+`Warning` and `layoutWarnings` were ruled by the user on 2026-12-15: a control
+is removed from a model only with the user's approval, so a control that only
+a link puts to use is listed for review. Family search for `Warning`: keep.
+`Defect` carries a `Rule` and fails the check, and a warning does neither.
+
 **Structure outcomes**, in the words of the `algebraic-structure` skill.
 
 - `layoutDefects`, `evidenceDefects`, `linkDefects`: aggregation. Each is the
@@ -349,7 +359,7 @@ def linkReport(models: List[Loaded], target: Loaded): List[String]
   validation of one value each. None.
 - `canonical`: a transformation of a JSON tree, a fold over it. Its law is that
   two texts of the same JSON value give the same result. Holds.
-- `objectOf`, `hashedObject`, `linkReport`, `load`: none.
+- `objectOf`, `hashedObject`, `linkReport`, `load`, `layoutWarnings`: none.
 
 `evidenceDefects` takes the file reader as a function, so the rules are tested
 without a file system. `tmCheck` supplies a reader over `repositoryRoot`.
@@ -714,7 +724,9 @@ sbt "tmCheck/run . docs/dev/threat-models/SCALA-APPLICATION-TM.cdx.json docs/dev
 ```
 
 Expected output of the run: one line per flow with the zones it crosses, then
-`decoded, no defect`. A failure prints one line per defect, then the report of
+one line `<path>: warning: <control>: <detail>` for each control that only a
+link puts to use, then `decoded, no defect`. A warning does not change the exit
+status. A failure prints one line per defect, then the report of
 §4.1 where a link is stale, and the command exits with status 1.
 
 Until Phase C writes the application model, the run names the deployment
@@ -765,9 +777,22 @@ the first edit. The alignment as far as it is known:
   points. The plan changes none.
 - **ADR-037, constants and closed sets.** Compliant. Each closed set of the
   tool is an enum, and each literal is named with its origin.
-- **ADR-001 and ADR-018, validation and wrappers.** A flagged point, §9.3 item
-  10. The tool's types are not domain types of the product, and its approved
-  design keeps them free of Iron. The user confirms this with the plan.
+- **ADR-001, ADR-018 and ADR-010, validation, wrappers and the failure type.**
+  A flagged point, §9.3 item 10. The tool's types are not domain types of the
+  product, and its approved design keeps them free of Iron. ADR-010 makes
+  `Failure` the one failure type of the server. `Failure` is declared in the
+  `server` module, which the tool does not depend on, so the tool reports with
+  `Either[String, T]` and `List[Defect]`. Confirmed by the user on 2026-12-15.
+- **ADR-011, imports.** Compliant. Every type in a signature is written by its
+  short name.
+- **ADR-026, container images.** Compliant. Both image builds run sbt commands
+  that name their projects, so neither resolves or compiles `tmCheck`.
+- **ADR-029, injection defence.** Compliant. The tool builds no text for a
+  parser.
+- **ADR-033, exception boundaries.** Compliant. `UUID.fromString` is caught as
+  `IllegalArgumentException` in `SerialNumber.parse`, and a file read as
+  `IOException` where `tmCheck` reads it. The SHA-256 lookup is not caught,
+  because every Java runtime provides that algorithm.
 - **ADR-022 and ADR-036, secrets and confidential identifiers.** The models are
   public documents. They name no secret and no workspace identifier.
 

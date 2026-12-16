@@ -78,12 +78,24 @@ fi
 echo "==> building frontend"
 docker compose --profile frontend build frontend
 
+# The socket of the daemon the Docker CLI talks to. On a rootless daemon the
+# socket belongs to user 0 inside a container, which is the invoking user on
+# the host, so the runner runs as user 0 there. On a root daemon the runner
+# keeps its own user and joins the socket's group.
+docker_socket=${DOCKER_HOST:-unix:///var/run/docker.sock}
+docker_socket=${docker_socket#unix://}
+if docker info --format '{{.SecurityOptions}}' | grep -q rootless; then
+  runner_user=(--user 0:0)
+else
+  runner_user=(--group-add "$(stat -c '%g' "$docker_socket")")
+fi
+
 for suite in "${suites[@]}"; do
   echo "==> running $suite"
   docker compose -p register down -v --remove-orphans 2>/dev/null || true
   docker run --rm --userns=host --network host \
-    --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp \
-    -v /var/run/docker.sock:/var/run/docker.sock \
+    "${runner_user[@]}" -e HOME=/tmp \
+    -v "$docker_socket":/var/run/docker.sock \
     -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" \
     local/bats-runner:1.14 "$suite"
 done

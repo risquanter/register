@@ -15,6 +15,7 @@ user-invocable: false
 | `server`    | Scala 3 JVM | `modules/server/` |
 | `serverIt`  | Scala 3 JVM | `modules/server-it/` |
 | `app`       | Scala.js (Laminar) | `modules/app/` |
+| `tmCheck`   | Scala 3 JVM | `docs/dev/threat-models/tools/` |
 
 `server` and `serverIt` depend on `commonJVM`. `app` depends on `commonJS`.
 
@@ -198,7 +199,7 @@ Run from the project root. No Docker required for these.
 
 ```bash
 # All unit tests (common + server; excludes serverIt)
-sbt 'commonJVM/test; server/test'
+sbt 'commonJVM/test; server/test; tmCheck/test'
 
 # Per-module
 sbt commonJVM/test
@@ -213,7 +214,7 @@ sbt "commonJVM/testOnly *RiskLeafSpec"
 sbt "app/testOnly *TreeBuilderStateSpec"
 
 # With filtered output (pass/fail summary)
-sbt 'commonJVM/test; server/test' 2>&1 | \
+sbt 'commonJVM/test; server/test; tmCheck/test' 2>&1 | \
   grep -E 'tests failed|FAILED|\[error\]|success'
 ```
 
@@ -265,7 +266,7 @@ the earlier version of this list untrue.
 
 ### When each tier runs
 
-`commonJVM/test`, `server/test`, `app/test` and `serverIt/test` need no image
+`commonJVM/test`, `server/test`, `tmCheck/test`, `app/test` and `serverIt/test` need no image
 rebuild, so they run after each change, and a commit may be proposed on them. BATS
 suites A and C need the server and frontend images at the current `APP_VERSION`, so
 they run once and the user runs them: for a set of review fixes, when all of them
@@ -373,7 +374,7 @@ What each tier needs, and whether it can build it on demand:
 
 | Tier | Needs | On demand? |
 |---|---|---|
-| `commonJVM/test`, `app/test` | nothing | no Docker at all |
+| `commonJVM/test`, `tmCheck/test`, `app/test` | nothing | no Docker at all |
 | `server/test` | `postgres:18.6-alpine3.24`, fixed by digest in `docker-compose.yml` | yes — public image, pulled |
 | `serverIt/test` | `local/irmin-prod:3.11-p2`, `authzed/spicedb:v1.57.1`, fixed by digest in `docker-compose.server-it.yml` | irmin is a **fixed** tag, unaffected by version bumps; build it once (see Image Builds). spicedb is pulled |
 | BATS A/B/C, manual stack | `local/register-server:${APP_VERSION}`, `local/frontend:${APP_VERSION}`, `local/bats-runner:1.14` | server and frontend build on first `up` after a bump; the runner is built once |
@@ -742,8 +743,9 @@ container, and this machine's daemon runs with user-namespace remapping):
 
 - `--userns=host` — the remapped daemon refuses `--network host` otherwise;
   no-op on daemons without remapping, so the command is portable.
-- `--group-add $(stat -c '%g' /var/run/docker.sock)` — puts the container
-  user in the socket's group; without it every Docker call is permission-denied.
+- `--group-add <the socket's group>` on a root daemon, `--user 0:0` on a
+  rootless one — lets the container user open the socket. The script picks
+  one from `docker info`, and mounts the socket `DOCKER_HOST` names.
 - `-e HOME=/tmp` — the Docker CLI writes `$HOME/.docker`; the image's baked-in
   home is not writable under the remap.
 - Mount the repo's **parent** directory at its **identical host path** (not

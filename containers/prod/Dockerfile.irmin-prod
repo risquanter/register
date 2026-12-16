@@ -47,8 +47,8 @@ LABEL version="3.11-p2"
 # <package>` reports the current revision when bumping.
 RUN apk add --no-cache \
     gmp=6.3.0-r4 \
-    zstd-libs=1.5.7-r2 \
-    libffi=3.5.2-r1
+    zstd-libs=1.6.0-r1 \
+    libffi=3.8.3-r0
 
 # Copy the compiled irmin binary from the builder base
 COPY --from=builder /home/opam/.opam/5.2/bin/irmin /usr/local/bin/irmin
