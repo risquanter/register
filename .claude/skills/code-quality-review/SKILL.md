@@ -412,7 +412,7 @@ duplicated here).** Register's actual JVM-adjacent surfaces:
 
 ## 7. Compiler Hygiene
 
-- Compiles with zero warnings?
+- Compiles? A warning category the project enforces is a compile error in `build.sbt`, so a green compile is the whole check.
 - All imports used? No wildcard imports that widen implicit scope?
 - Deprecation warnings addressed or explicitly suppressed with documented reason?
 - Scala 3: `infix` annotations present on methods designed for infix use?

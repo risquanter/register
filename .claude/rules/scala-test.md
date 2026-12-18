@@ -51,16 +51,19 @@ throw new AssertionError(...)
 ## Algebraic law tests
 
 When providing a new type class instance (Monoid, Functor, Ordering, etc.),
-write law tests for identity and associativity. See ADR-009 for the existing
-pattern in `RiskResultSpec`.
+write a law test for each law the instance claims: associativity and identity,
+and commutativity where the instance is `Commutative`. Each law is tested with
+the input that breaks it, which the global skill `algebraic-structure` lists
+for each structure. See ADR-009 for the existing pattern in
+`TrialOutcomesSpec`.
 
 ```scala
 // Example law test structure
-test("RiskResult.combine is associative") {
+test("associativity: (a ⊕ b) ⊕ c == a ⊕ (b ⊕ c)") {
   val a, b, c = ... // generate or construct test instances
   assertTrue(combine(combine(a, b), c) == combine(a, combine(b, c)))
 },
-test("RiskResult identity left") {
+test("left identity: ∅ ⊕ a == a") {
   assertTrue(combine(empty, a) == a)
 }
 ```

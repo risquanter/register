@@ -64,10 +64,15 @@ single line.
 
 ```scala
 // ✅ CORRECT — define map on the ADT
-extension [A](s: LoadState[A])
-  def map[B](f: A => B): LoadState[B] = s match
+// One arm for each case. A new case is then a compile error here, and
+// nowhere else. A `case other =>` arm with a cast compiles for a new case
+// that holds an `A`, and the value has the wrong type at run time.
+enum LoadState[+A]:
+  def map[B](f: A => B): LoadState[B] = this match
     case Loaded(a) => Loaded(f(a))
-    case other     => other.asInstanceOf[LoadState[B]]
+    case Idle      => Idle
+    case Loading   => Loading
+    case Failed(v) => Failed(v)
 ```
 
 ## Named domain operations
@@ -116,6 +121,6 @@ val result = state.map(f)
 ## Branching on a value's cases
 
 A branch that classifies one value is a `match`, not an `if`/`else` chain. The
-rule, its carve-out and its scope are in the global instructions' code-style
-section, and an existing occurrence in a file being edited is the `boyscout`
-skill's obligation 7.
+rule, its carve-out and its scope are in the `boyscout` skill's code-style
+section, and an existing occurrence in a file being edited is that skill's
+obligation 7.

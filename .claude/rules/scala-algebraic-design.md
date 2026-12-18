@@ -28,9 +28,9 @@ section holds register's instances for it: the type that carries each
 structure here. Layers A and B below are the recognition questions for the
 same structures.
 
-Say which it is — aggregation, transformation, validation, sequencing or
-traversal — before writing the signature, because the structure decides the
-signature rather than the reverse:
+Say which of the fourteen structures it is before writing the signature,
+because the structure decides the signature rather than the reverse. The
+register's own instance of each is in "Register's instances" below.
 
 | If the operation is | then the signature is already constrained |
 |---|---|
@@ -44,6 +44,39 @@ Naming it is what stops a signature being written that the structure then has to
 be bent around. A function whose name says "combine" but whose type is not a
 Monoid's is the common failure, and it is visible at this point and cheap to
 correct.
+
+### Register's instances
+
+The paths are where each instance lived when this was written. The code is the
+authority.
+
+| Structure | Instance | Where the reasoning is |
+|---|---|---|
+| Aggregation | `TrialOutcomes`, with `Commutative` and a configuration-scoped `Identity`. The commutative law licenses `ZIO.foreachPar` over a portfolio's children. | ADR-009 |
+| Validation | a smart constructor built with `Validation.validateWith` | ADR-001 |
+| Transformation | `LoadState.map`, written as one arm for each case | `scala-style.md` |
+| Sequencing | a ZIO `for` whose step reads the step before | |
+| Traversal | `ZIO.foreachPar` over a portfolio's children | ADR-009 |
+| Totality | the loss shape as one case for each mode; an inexhaustive match is a compile error | `build.sbt` |
+| Tree fold | the raw valuation and the mitigated valuation | ADR-034, TERMINOLOGY 1.9 |
+| Homomorphism, kept | `ResultTransformInterpreter.toTransform`: joining two pipelines and interpreting equals interpreting each and composing | its law test |
+| Homomorphism, known to fail | every result-stage transform against `(+)`. A cap of 10 on two losses of 8 gives 10 on the total and 16 on the parts. This is why two valuations exist. | ADR-034, TERMINOLOGY 1.10 and 4.1 |
+| Monoid of transforms | `Identity[RiskResultTransform]` and `Identity[TransformPipeline]`. The order of mitigations comes from `MitigationPrecedence`. | TERMINOLOGY Part 5 |
+| Absorbing element | an absolute replacement in `RiskLeafTransform` | TERMINOLOGY 3.6 |
+| Kleisli composition | the parameter-stage steps, each `A => Validation[ValidationError, A]` | TERMINOLOGY Part 5 |
+| Representable against meaningful | relative against absolute statements, and the two loss distribution modes, as alternatives | TERMINOLOGY Part 6 |
+| Value with its account | `LossDistribution`, with `source`, `applied` and `trials` | ADR-034 |
+| Equality and canonical form | a stored zero and an absent trial are one value; the `Equal` instances; the leaf's fingerprint | ADR-034, ADR-032 |
+| Inverse pair | none recorded. Name the first one met here. | |
+
+### The word "validation" in the register
+
+Three things here hold the word and none of them is the structure.
+`Validation[E, A]` is the ZIO Prelude type that carries the structure when its
+steps are combined with `validateWith` or `zipPar`, and carries sequencing when
+they are chained with `flatMap`. `ValidationError` and `ValidationErrorCode`
+name a refusal of a caller's input. The structure is read from how the steps
+are combined, never from these names.
 
 ### Audit the types the signature names
 
@@ -62,18 +95,28 @@ produces a compile error that reads like a design problem and is not one.
 
 ### Find the family the type belongs to
 
-The search, its two directions, the four outcomes (reuse, generalise, replace,
+The search, its directions, the four outcomes (reuse, generalise, replace,
 keep) and the form of an outcome line are in the global skill `family-search`.
 What follows is what register adds to it.
 
 #### Register's families
 
-- **By declaration**, the families a member can join here: Iron refinement
-  alias, opaque type, nominal wrapper (ADR-018), smart constructor, wire
-  request or response type, Tapir codec, validation utility, domain aggregate,
-  or the state, trigger and helper members of a class.
-- **By job**, what a member can touch here: the endpoints, `Var`s, signals and
-  domain types it reads or writes, and the calls it would make.
+The answers come from the repository, never from this table. Each command is
+run from the repository root.
+
+| Family | File or directory | One member | Naming pattern | Search |
+|---|---|---|---|---|
+| Iron refinement alias | `modules/common/src/main/scala/com/risquanter/register/domain/data/iron/OpaqueTypes.scala` | `type SafeShortStr = String :\| (Not[Blank] & MaxLength[50])` | a purpose name, no `Type` suffix, the constraint inside the alias | `grep -rnE "^\s*type [A-Za-z]+ = .*:\|" modules/common/src/main/scala` |
+| Opaque type | the same file | `opaque type SeedEntityId = SeedEntityIdLong` | the concept's name | `grep -rn "opaque type" modules/*/src/main/scala` |
+| Nominal wrapper (ADR-018) | the same file | `final case class RetentionFactor(toFraction: UnitFraction)` | the concept's name; the field is `to<Inner>` | `grep -rnE "case class [A-Za-z]+\((to[A-Z][A-Za-z]*\|value): " modules/common/src/main/scala` |
+| Smart constructor | the companion of its type | `def create(source: String, subject: ErrorSubject): Validation[ValidationError, TargetingPredicate]` | `create`, returning `Validation[ValidationError, T]` | `grep -rnE "def (create\|fromString\|from)\(.*\): (Validation\|Either)\[" modules/*/src/main/scala` |
+| Closed set | the companion of the type that owns it (ADR-037) | `enum PreviewFit:` | the concept's name; cases are nouns | `grep -rnE "^\s*enum [A-Z]" modules/*/src/main/scala` |
+| Error, failure, problem or refusal set | `common/domain/errors`, `common/http/errors`, `server/domain/errors`, `app/core`, `app/state` | `enum MergeRefusal:` | `<Subject>Error`, `<Subject>Failure`, `<Subject>Problem`, `<Subject>Refusal` or `<Subject>Kind` | `grep -rnE "enum [A-Za-z]*(Error\|Failure\|Problem\|Refusal\|Kind)\b" modules/*/src/main/scala` |
+| Algebraic instance | `modules/common/src/main/scala/com/risquanter/register/domain/PreludeInstances.scala`, or the companion | `given lossIdentity: Identity[Loss]` | `<type><Class>` | `grep -rnE "given .*(Identity\|Associative\|Commutative\|Equal\|Ord)\[" modules/*/src/main/scala` |
+| Wire request or response type, codec | `modules/common/src/main/scala/com/risquanter/register/http` | `final case class RevertTreeRequest(toCommit: CommitHash)` | `<Subject>Request`, `<Subject>Response` | `grep -rnE "case class [A-Za-z]+(Request\|Response)\(" modules/common/src/main/scala` |
+
+**By job**, what a member can touch here: the endpoints, `Var`s, signals and
+domain types it reads or writes, and the calls it would make.
 
 A worked example, for a new refinement holding a non-blank label of at most 50
 characters. The declaration search:
@@ -262,10 +305,11 @@ Once in place, Layer contract enforcement handles the rest — codec validates, 
 5. Does the type represent a result, summary, accumulation, or aggregate? → Monoid
    signal. Check whether a zero element exists.
 
-*Example — `RiskResult`:* "outcomes combined when aggregating portfolios" → Q1 yes;
-"zero trials / no losses" → Q2 yes; "portfolio order irrelevant" → Q3 yes.
-Conclusion: define `Identity[RiskResult]` (ZIO Prelude) before writing any
-aggregation method. The instance is the contract; methods are consumers of it.
+*Example — `TrialOutcomes`:* "outcomes combined when aggregating portfolios" →
+Q1 yes; "zero trials / no losses" → Q2 yes; "portfolio order irrelevant" → Q3
+yes. Conclusion: the `Identity` and `Commutative` instances exist before any
+aggregation method is written. The instance is the contract; methods are
+consumers of it.
 
 ### Functor recognition
 
@@ -324,6 +368,10 @@ aggregation method. The instance is the contract; methods are consumers of it.
 | Chain dependent effects | Monad | ZIO `flatMap`, `for` | Step B needs the result of step A |
 | Apply effects to a collection | Traversable | `ZIO.foreach`, `ZIO.foreachPar` | Simulate all children, validate a list |
 | Fold a tree bottom-up | Catamorphism | Explicit recursion on `TreeIndex` | Aggregate subtrees, compute depth |
+| Apply a function to a combined value | Homomorphism | a law test of `f(a <> b) == f(a) <> f(b)` | Before deciding whether a function may be applied to the parts or only to the total |
+| Compose steps of one type | Monoid of transforms | `Identity[A => A]`-shaped instance, as `Identity[TransformPipeline]` | Mitigation pipelines, any list of steps that may be empty |
+| Compose steps that can refuse | Kleisli composition | `A => Validation[E, A]` folded with `flatMap` | Parameter-stage transforms |
+| Compare, hash or key a value | Equality and canonical form | `Equal[A]`, and one normalising function applied before the hash | Cache keys, fingerprints, content equality |
 
 ### Additional rules
 
