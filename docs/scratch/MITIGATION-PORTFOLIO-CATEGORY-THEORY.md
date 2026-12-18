@@ -70,7 +70,7 @@ applied after `combineAll`", explicitly outside the monoid.
 The resolution is **two valuations, not one corrupted one**:
 
 - **Raw valuation `r`** — the pristine commutative-monoid fold.
-  `RiskResultGroup`'s private constructor keeps it honest by construction:
+  `PortfolioLosses`' private constructor keeps it honest by construction:
   `r(P) = (+) children`, always. Untouched; the cache stays valid.
 - **Mitigated valuation `m`** — a *separate* fold over the same tree, each
   node's rule being "combine the children, then apply this node's transform":
@@ -92,7 +92,7 @@ one.
 Quoted from the recovered analysis:
 
 > The key point that dissolves the 8.14 "collision": the mitigated value of a
-> capped portfolio is **not** a `RiskResultGroup` claiming to be a sum. It is a
+> capped portfolio is **not** a `PortfolioLosses` claiming to be a sum. It is a
 > plain transformed-outcomes value. So there is no lying group, no
 > private-constructor breach, and no need for the 9 ADR exception Option A
 > required. The type system stays exactly as strict as it is now.
@@ -119,7 +119,7 @@ answer does not change when a transform binds.
   mitigations; the raw valuation stays pristine and separate; no domain-type
   change is needed.
 - **Option A — canonical aggregate mutation. WITHDRAWN.** It made the raw
-  `RiskResultGroup` carry `f_P(sum) != sum(children)`, breaking the fold
+  `PortfolioLosses` carry `f_P(sum) != sum(children)`, breaking the fold
   invariant and the cache, and needing a hole in the private-constructor rule.
 
 Option F's worked example, as presented: cap "Servers" at $10M against children
