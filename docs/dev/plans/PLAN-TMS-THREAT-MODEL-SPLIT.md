@@ -4,9 +4,10 @@
 `TMS-D-1` to `TMS-D-4` are ruled in §9.1. No decision is open. §9.3 lists what
 the author derived, which is confirmed with the approval of this plan.
 
-**Status.** Written 2026-12-14. Not approved.
+**Status.** Written 2026-12-14. Approved on 2026-12-15: the token names the
+plan. Phase A is implemented. Phases B to E are not started.
 
-The user creates `PLAN-TMS-THREAT-MODEL-SPLIT-INVENTORY.md` beside this file
+The inventory is `docs/dev/plans/PLAN-TMS-THREAT-MODEL-SPLIT-INVENTORY.md`
 (§12).
 
 ---

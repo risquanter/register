@@ -7,6 +7,11 @@ Plan code `RBC`. Decisions in this document are labelled `RBC-D-<n>`.
 Updated 2026-11-23 against `PLAN-MITIGATION-TREE-ROWS.md` Part A, which has
 landed: Phase 2 is no longer waiting, its decoders are those of §3.2, and it
 gains §3.5. `RBC-D-3` is ruled as of 2026-11-23, and no decision is open.
+Brought to the build of version 0.29.2 on 2026-12-19: §2 is checked against
+Tapir 1.14.1 and zio-json 1.1.3, the versions `build.sbt` pins, §7 runs
+`tmCheck/test`, and §9 states that every part of
+`PLAN-MITIGATION-TREE-ROWS.md` is implemented. The plan is approved, and
+nothing of it is implemented.
 
 ---
 
@@ -51,12 +56,12 @@ one string. `mapOrFail` takes a function returning `Either[String, B]`.
 `(`. The part before it is the path. The part between that `(` and the final
 `)` is the message. It returns
 `DecodeResult.Error(body, JsonDecodeException(List(JsonError(message, path)), cause))`.
-Checked against the class files of `tapir-json-zio_3-1.13.4` and
-`tapir-core_3-1.13.4`: `TapirJsonZio.zioCodec` and `parseErrorMessage` do this,
+Checked against the class files of `tapir-json-zio_3-1.14.1` and
+`tapir-core_3-1.14.1`: `TapirJsonZio.zioCodec` and `parseErrorMessage` do this,
 and `JsonDecodeException` and `JsonError` are public case classes.
 
 zio-json renders a failure as its path followed by the message in parentheses.
-Checked against the class file of `zio-json_3-0.8.0`: `JsonError.render` writes
+Checked against the class file of `zio-json_3-1.1.3`: `JsonError.render` writes
 `.` before a field, `[` and `]` around an index, `{` and `}` around a sum-type
 case, and `(` and `)` around the message. So a path holds no parenthesis, and
 Tapir's split returns the decoder's string unchanged.
@@ -468,7 +473,7 @@ the two specs at the time of writing.
 Commands, each of which must pass:
 
 ```bash
-sbt 'commonJVM/test; server/test'
+sbt 'commonJVM/test; server/test; tmCheck/test'
 sbt app/test
 docker ps -a --filter name=register_it_ -q | xargs -r docker rm -f; docker network ls --filter name=register_it_ -q | xargs -r docker network rm; docker volume ls --filter name=register_it_ -q | xargs -r docker volume rm
 sbt "serverIt/test"
@@ -533,7 +538,8 @@ not checked, and `sbt commonJS/compile` settles it.
 one function changes on the server and no endpoint does, so every body is
 covered, the ones added later included. No internal package and no `catch`.
 *Cons:* it depends on Tapir's split at the first `(`, which §2 checked for
-1.13.4 only. A Tapir upgrade that changed it would turn refusals back into
+1.14.1 only, the version the build pins. A Tapir upgrade that changed it would
+turn refusals back into
 `Unreadable`, and test 2 of §7 would fail.
 
 `EWB-D-41` did not weigh Option B. Its four options were a generic parse before
@@ -563,11 +569,11 @@ writes through `.claude/bin/approve-inventory`. It names the files of §3.1,
 §3.2, §3.3, §3.5 and §7. Four of them are also on the inventory of
 `PLAN-MITIGATION-TREE-ROWS.md`: `MitigationSelection.scala`,
 `AnalysisRequests.scala` and their two specs (§5). Its Part C added two more,
-`OpaqueTypes.scala` and `QueryEndpointSpec.scala`, which Phase 1 edits. That
-plan is open: its Part D and Part E have not landed, and Part E item 1 adds a
-member to `MitigationSelection`. Each phase edits a shared file only while no
-change to it from that plan is in the working tree, and re-reads the file
-first.
+`OpaqueTypes.scala` and `QueryEndpointSpec.scala`, which Phase 1 edits. Every
+part of that plan is implemented, Part E's member of `MitigationSelection`
+included, and the plan stays open only until its browser checks pass. Each
+phase edits a shared file only while no change to it from that plan is in the
+working tree, and re-reads the file first.
 
 ## 10. Terminology impact
 

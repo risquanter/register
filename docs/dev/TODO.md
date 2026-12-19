@@ -8,27 +8,26 @@ not prescribed solutions.
 
 ## Plan landing order — approved plans, in the order they must be implemented
 
-Eight plans were ruled. Two have landed and one was archived, and those three are struck through below; five remain.
+Eight plans were ruled. Four have landed and one was archived, and those five are struck through below; three remain.
 Each plan repeats its own constraint in a Sequencing section, and this is the
 single list.
 
 | # | Plan | Why here |
 |---|---|---|
 | ~~1~~ | ~~`docs/dev/plans/PLAN-NGINX-WORKSPACE-ROUTING.md`~~ | **Archived 2026-11-20** (`docs/archive/plans/ARCHIVE-PLAN-NGINX-WORKSPACE-ROUTING.md`). The masked access log landed in commit `2ba561cc`. The routing half was not built and is superseded by `register-infra`'s PLAN-EGC, rule EGC-D-9 and §3.11 |
-| 2 | `docs/archive/plans/DONE-PLAN-CACHE-REGISTRY-RENAME.md` | must precede 3, 5 and 7 |
+| ~~2~~ | ~~`docs/dev/plans/PLAN-CACHE-REGISTRY-RENAME.md`~~ | **Landed** (`docs/archive/plans/DONE-PLAN-CACHE-REGISTRY-RENAME.md`). It had to precede 3, 5 and 7, so that constraint is met |
 | 3 | `docs/dev/plans/PLAN-WORKSPACE-CACHE-RELEASE.md` | must follow 2: it adds a method to both registries, which 2 renames. Writing it first means writing it twice |
 | ~~4~~ | ~~`docs/dev/plans/PLAN-TELEMETRY-EXPORT.md`~~ | **Landed in 0.10.37** (`docs/archive/plans/DONE-PLAN-TELEMETRY-EXPORT.md`). Metrics and traces now reach the collector by default, so 5's prerequisite is met |
 | 5 | `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md` | depends on 2 (both change `CachedResultResolverLive.scala`). Its other dependency, 4, has landed: the saturation gauge it publishes can now be read |
 | ~~6~~ | ~~`docs/dev/plans/PLAN-LOSSDISTRIBUTION-TO-SERVER.md`~~ | **Landed in 0.10.36** (`docs/archive/plans/DONE-PLAN-LOSSDISTRIBUTION-TO-SERVER.md`). It moved the `LossDistribution` file and `RiskResultTransformSpec.scala` into `server`, which the valuation transplant then rewrote |
-| 7 | `docs/dev/plans/PLAN-RISKTRANSFORM.md` (M4) | must follow 2. The two share fifteen files, including all three scope-resolver sources. M4 adds a `MitigationScopeResolverRegistry` field to `RiskTreeServiceLive` and rewrites the resolver's memo, both of which reach the type through the `MitigationScopeResolverRegistry.forWorkspace` name that 2 introduces. Landing M4 first would grow 2's ripple list by everything M4 adds |
+| ~~7~~ | ~~`docs/dev/plans/PLAN-RISKTRANSFORM.md` (M4)~~ | **Landed** (`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`); BATS suites C and A passed on 2026-11-20. It followed 2, with which it shared fifteen files |
 | — | `docs/dev/plans/PLAN-IRMIN-RECURSIVE-READ.md` | fully independent; shares no file with any of the above and may land at any point |
-| after 7 | item 46 below, the review of collection bounds as types | first work once 7 closes: the M4 slice 10 security review corrected its premise, and the review settles whether Lever 2 stays deferred |
+| after 7 | item 46 below, the review of collection bounds as types | due now, because 7 has closed: the M4 slice 10 security review corrected its premise, and the review settles whether Lever 2 stays deferred |
 
 Steps 3 and 5 both touch `Application.scala`, on different lines — a
 released-cache layer and a limiter layer — so the order between them is a matter
-of diff size, not correctness. Step 4 touched the same file and has landed. Step
-7 is the largest plan by far and is ordered only against step 2, step 6 having
-landed; it is independent of 3 and 5.
+of diff size, not correctness. Step 4 touched the same file and has landed. Both
+plans that 3 and 5 had to follow, 2 and 4, have landed.
 
 ---
 
@@ -1970,7 +1969,7 @@ parked for it are not orphaned; it is deliberately a pointer, not a spec.
 
 ## 46. Reify tree-level collection bounds as Iron `MaxLength` refined types (Lever 2) — deferred
 
-Reference: `docs/dev/plans/PLAN-RISKTRANSFORM.md` §9, "Lever 2".
+Reference: `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §9, "Lever 2".
 
 **What it is.** Replace the plain collection fields on the domain aggregates —
 `RiskTree.nodes`, `RiskTree.mitigations`, `TransformPipeline.steps`,
@@ -2148,7 +2147,7 @@ memory stays bounded by the number of live tree-and-branch pairs.
 
 **Ruled 2026-09-13: the slot holds two revisions, evicting the least recently
 used.** The code today still holds one; the capacity-2 change is specified in
-`docs/dev/plans/PLAN-RISKTRANSFORM.md` §7.6.8 and lands with that plan. The
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.6.8 and lands with that plan. The
 ruling closes the cost this item was originally written about — a single slot
 means a historic read overwrites the head entry, so a caller alternating between
 a pin and the head recomputes on every call and the memo contributes nothing. At
@@ -2936,7 +2935,7 @@ run as the owner at start.
 
 ## 71. A relative transform that lowers a leaf's upper bound across many leaves — undecided
 
-Reference: `docs/dev/plans/PLAN-RISKTRANSFORM.md`, "Task (last step) — route the
+Reference: `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`, "Task (last step) — route the
 'how to say a loss is dampened' material into user documentation", under "Open
 question — should the ceiling reduction be its own transform?".
 

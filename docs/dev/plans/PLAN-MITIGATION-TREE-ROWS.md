@@ -1,14 +1,14 @@
 # Plan: the tree card is a grid of mitigations and nodes against selections
 
-**Status:** The tree rows and Parts A to E are implemented, and
+**Status:** The tree rows and Parts A to H are implemented, and
 `commonJVM/test`, `server/test`, `app/test` and `serverIt/test` are green for
-them, and for Parts F and G. BATS suites C and A and the browser checks are the
-user's. The plan closes when every check in the
-section "Browser checks" passes.
+them. The user reported every test tier green on 2026-12-19. The browser checks
+are the user's. The plan closes when every check in the section "Browser
+checks" passes.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which the user writes.
 
-The plan has nine parts. The first sections cover the rows of a tree card and
+The plan has ten parts. The first sections cover the rows of a tree card and
 the order of its selects, in the `app` module (Scala.js frontend) alone. Part
 A changes the body and the answer of both analysis endpoints, in the `common`,
 `server` and `app` modules. Part B makes the card's body a grid, in the `app`
@@ -19,8 +19,12 @@ inputs, in the `app` module. Part E removes duplicates a review found. Part F
 gives each curve its own colour, makes a node row's cell a line sample, and
 draws the chart's text for the hovered curve, in the `app` module. Part G
 gives every curve its card's colour, highlights a query's matches on demand
-and makes the settings switches, in the `app` module. The remaining parts are implemented in the order B2, C, D, E, F, each with all
-test tiers green and its own commit before the next starts.
+and makes the settings switches, in the `app` module. Part H gives a card a
+colour family per column, makes every cell control the line sample, puts the
+choice of scenario before the choice of tree, and starts the chart's switches
+off, in the `app` module. The parts after B were implemented in the order B2,
+C, D, E, F, G, H, each with all test tiers green and its own commit before the
+next started.
 
 ---
 

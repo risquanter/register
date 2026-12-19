@@ -2,10 +2,12 @@
 
 Plan code `QTS`. Decisions in this document are labelled `QTS-D-<n>`.
 
-**Status.** Written 2026-12-04 at version 0.28.6. No decision is open. The plan
-authorizes nothing until the user approves it and applies its inventory,
-`docs/dev/plans/PLAN-QTS-QUERY-TEXT-SPAN-INVENTORY.md`, which does not exist yet
-and which the user creates with `.claude/bin/approve-inventory`.
+**Status.** Written 2026-12-04 at version 0.28.6. Brought to the code of
+version 0.29.2 on 2026-12-19: §3.1 and §4 quote `evaluate` as it now is, §2
+names the OpenTelemetry version the build now pins, and §7 runs `tmCheck/test`.
+No decision is open. The plan is approved: the token names it, and its
+inventory is `docs/dev/plans/PLAN-QTS-QUERY-TEXT-SPAN-INVENTORY.md`. Nothing of
+it is implemented.
 
 **Origin.** Threat T14 of `docs/dev/threat-models/APPLICATION-TM.md`, "Query
 text leaves register-server in span attributes", was ruled `reduce` on
@@ -45,8 +47,9 @@ Nothing stands in for the text: the span keeps `query.tree_id`,
 name.
 
 **QTS-D-2 — spans are read back through an exporter written in test code.**
-`io.opentelemetry:opentelemetry-sdk-trace` 1.57.0 is already a compile
-dependency in `build.sbt`, and it declares the `SpanExporter` interface. A test
+`io.opentelemetry:opentelemetry-sdk-trace` is already a compile dependency in
+`build.sbt`, at 1.68.0, the value of `openTelemetryVersion` there, and it
+declares the `SpanExporter` interface. A test
 class implementing it needs no new dependency. `PLAN-OBS-TELEMETRY-NAMING.md`
 OBS-D-4 asks whether to add `opentelemetry-sdk-testing`, whose
 `InMemorySpanExporter` does the same job. If OBS-D-4 is ruled A, that plan
@@ -60,17 +63,19 @@ No signature changes. In `evaluate`, step 7 loses one line:
 
 ```scala
 // before
-        queryText = parsed.toString
-        _ <- tracing.setAttribute("query.text", queryText)
+        // 7. Evaluate via vql.typed pipeline, over every element of the range
+        _ <- tracing.setAttribute("query.text", text.value)
         output <- ZIO.fromEither(
 
 // after
-        queryText = parsed.toString
+        // 7. Evaluate via vql.typed pipeline, over every element of the range
         output <- ZIO.fromEither(
 ```
 
-`queryText` stays, because step 9 passes it to `QueryResponseBuilder.from`, which
-echoes the query back to the caller who sent it.
+`text` is the `QueryText.QueryText` parameter of `evaluate`, the query as the
+caller submitted it. The parameter stays, because step 9 passes it to
+`QueryResponseBuilder.from`, which echoes the query back to the caller who sent
+it.
 
 The edit brings the file's span keys and span-name prefix under ADR-037 §2, as
 the `boyscout` skill obliges. They are matched exactly by trace backends, so
@@ -172,10 +177,10 @@ keep, because no existing member does this job.
 test("an answered query's span carries no query text") {
   given Checked[Authority] = TestChecked.value
   val recorded = RecordedSpans()
-  val parsed = VagueQueryParser.parse("""Q[>=]^{1/1} x (eq(x, node_named("Alpha")), leaf(x))""").toOption.get
+  val (text, parsed) = query("""Q[>=]^{1/1} x (eq(x, node_named("Alpha")), leaf(x))""")
   (for
     svc      <- ZIO.service[QueryService]
-    _        <- svc.evaluate(WorkspaceId(safeId("qsl-span-ws")), tree.id, parsed, entity, BranchRef.Main, None)
+    _        <- svc.evaluate(WorkspaceId(safeId("qsl-span-ws")), tree.id, text, parsed, entity, BranchRef.Main, None)
     spans    <- recorded.finished
     evaluate  = spans.filter(_.getName == "QueryService.evaluate")
     keys      = evaluate.flatMap(_.getAttributes.asMap.keySet.asScala.map(_.getKey))
@@ -196,8 +201,10 @@ test("an answered query's span carries no query text") {
 }
 ```
 
-The query names the node "Alpha" by its display name, which is the case T14
-describes. The test asserts on the span's literal name and keys, not on the
+`query` is the spec's existing private helper,
+`query(source: String): (QueryText.QueryText, ParsedQuery)`, which the other
+cases of `serviceSuite` call. The query names the node "Alpha" by its display
+name, which is the case T14 describes. The test asserts on the span's literal name and keys, not on the
 companion's constants, so a rename fails it. The `query.tree_id` assertion shows
 that the test reads the span's attributes at all, so the absence assertion
 cannot pass vacuously.
@@ -221,10 +228,18 @@ It names `QueryServiceLive.scala`, `QueryServiceLiveSpec.scala` and the new
 `InMemoryTelemetry.scala`.
 
 Documents edited without the gate, in the threat-modelling skill's third commit:
-`docs/dev/threat-models/APPLICATION-TM.md` and its notes, and
-`docs/dev/threat-models/COMPOSE-PERSISTENT-TM.md` with its `.cdx.json`. T14 gets
-the second mitigation's `implemented_in` and `test`, and the status
-`mitigated-tested` in `compose-inmem` and `compose-persistent`.
+the application model, and `docs/dev/threat-models/COMPOSE-PERSISTENT-TM.md`
+with its `.cdx.json`. T14 gets the second mitigation's `implemented_in` and
+`test`, and the status `mitigated-tested` in `compose-inmem` and
+`compose-persistent`.
+
+Which files hold the application model depends on
+`PLAN-TMS-THREAT-MODEL-SPLIT.md`. Until its Phase C lands, they are
+`docs/dev/threat-models/APPLICATION-TM.md` and `APPLICATION-TM-NOTE.md`. After
+Phase C they are `docs/dev/threat-models/SCALA-APPLICATION-TM.cdx.json` with
+`SCALA-APPLICATION-TM.md` and `SCALA-APPLICATION-TM-NOTE.md`, which that plan
+creates, and its Phase E archives the two earlier files. T14's evidence is
+written into the files that exist when this plan lands.
 
 Not touched: `RiskTreeServiceLive.scala` and the other services, whose span
 attributes carry identifiers only.
@@ -234,7 +249,7 @@ attributes carry identifiers only.
 Commands, each expected to pass:
 
 ```bash
-sbt 'commonJVM/test; server/test'
+sbt 'commonJVM/test; server/test; tmCheck/test'
 sbt app/test
 docker ps -a --filter name=register_it_ -q | xargs -r docker rm -f; docker network ls --filter name=register_it_ -q | xargs -r docker network rm; docker volume ls --filter name=register_it_ -q | xargs -r docker volume rm
 sbt serverIt/test
