@@ -120,3 +120,8 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/components/Popover.scala
 - modules/app/src/test/scala/app/components/BranchBarSpec.scala
 - modules/app/src/test/scala/app/views/TreeDetailViewSpec.scala
+- modules/server-it/src/test/scala/com/risquanter/register/http/DemoSimpleScriptSpec.scala
+- modules/server-it/src/test/scala/com/risquanter/register/http/DemoEnterpriseScriptSpec.scala
+- modules/app/src/main/scala/app/state/FormState.scala
+- modules/common/src/main/scala/com/risquanter/register/domain/data/iron/ValidationUtil.scala
+- modules/server/src/main/scala/com/risquanter/register/simulation/LognormalHelper.scala

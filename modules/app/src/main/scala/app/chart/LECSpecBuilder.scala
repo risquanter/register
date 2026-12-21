@@ -135,7 +135,7 @@ object PinnedAxes:
   *   - Colour encoding: `scale.domain` (curveIds) + `scale.range` (hex colours)
   *   - Per-curve annotations, each coloured to match that curve's own line,
   *     each with its own show/hide toggle and a value in its label, stacked
-  *     as two lines ("P95" over "$131M"). Their text is drawn only for the
+  *     as two lines ("P95" over "131M"). Their text is drawn only for the
   *     hovered curve, and only while the Labels toggle (`showLabels`) is on:
   *     - Tail quantile lines (dashed), each independently toggleable:
   *       P90 (`showP90`), P95 (`showP95`), P99 (`showP99`), P99.5 (`showP995`);
@@ -149,7 +149,7 @@ object PinnedAxes:
   *       line to anchor it to): (`showNoLossProbability`)
   *   - X-axis domain starts at 0 (not the smallest actual loss) — a
   *     risk's true likely outcome (often "no loss") must stay representable
-  *   - Axes: B/M formatting on X, percentage on Y
+  *   - Axes: K/M/B abbreviation on X, percentage on Y
   *   - Dark theme config ([[VegaSpecShared.darkConfig]] — transparent
   *     background, light-on-dark text, app's own font stack, text sizes from
   *     `VegaSpecShared`)
@@ -696,17 +696,22 @@ object LECSpecBuilder:
 
   // ── Annotation helpers ────────────────────────────────────────
 
-  /** Format a loss value for a static annotation label. Losses arrive already
-    * in millions and need no scaling here — mirrors the x-axis's own
-    * `labelExpr` B/M formatting so the label and axis never disagree.
+  /** Format a loss value for a static annotation label, with the thresholds and
+    * suffixes of `VegaSpecShared.lossAxisLabelExpr`, so the label and the axis
+    * never disagree. A loss carries no unit, so no currency sign is added.
+    * {{{
+    * formatLossValue(2500000.0)   // "2.5M"
+    * }}}
     */
   private def formatLossValue(value: Double): String =
-    if value >= 1000 then f"$$${value / 1000}%,.1fB"
-    else if value >= 10 then f"$$${math.round(value)}%,dM"
-    else if value >= 1 then f"$$$value%.1fM"
-    // Below $1M whole-M rounding would print "$0M" for genuinely nonzero
-    // values (an AAL of 0.25 is $250k, not zero) — switch to thousands.
-    else f"$$${math.round(value * 1000)}%,dK"
+    if value >= 1e9 then trimmed(f"${value / 1e9}%,.1f") + "B"
+    else if value >= 1e6 then trimmed(f"${value / 1e6}%,.1f") + "M"
+    else if value >= 1e3 then f"${value / 1e3}%,.0f" + "K"
+    else f"$value%,.0f"
+
+  /** Drops a trailing ".0", as the axis's `~` format does. */
+  private def trimmed(formatted: String): String =
+    formatted.stripSuffix(".0")
 
   /** One series' "probability of no loss" row: its legend label, then the
     * probability as a whole-number percentage. */

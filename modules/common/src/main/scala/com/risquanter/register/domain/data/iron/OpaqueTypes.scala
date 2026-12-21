@@ -155,7 +155,7 @@ given JsonDecoder[NonNegativeInt] = JsonDecoder[Int].mapOrFail(_.refineEither[Gr
 // foldable for literal autoRefine in this Iron version.
 type NonNegativeDouble = Double :| (GreaterEqual[0.0] & LessEqual[1.7976931348623157e308])
 
-// A loss figure in millions: strictly positive and finite. The upper bound is
+// A loss figure: strictly positive and finite. The upper bound is
 // Double.MaxValue spelled out, which is what excludes positive infinity —
 // Greater[0.0] alone admits it. Losses feed a logarithm in the distribution
 // fit, so zero is as unusable as a negative figure.
@@ -553,7 +553,7 @@ object QueryLiteral:
   given JsonEncoder[QueryLiteral] = JsonEncoder[String].contramap(_.value)
   given JsonDecoder[QueryLiteral] = JsonDecoder[String].mapOrFail(fromString)
 
-// QueryText: a screening query's text. The 2048 ceiling is the targeting
+// QueryText: a query's text. The 2048 ceiling is the targeting
 // source's, for the same reason: it bounds what the engine's parser is handed.
 // No minimum: the parser refuses an empty text with its own refusal.
 type QueryTextConstraint = MaxLength[2048]
@@ -573,7 +573,7 @@ object QueryText:
   def fromString(s: String): Either[String, QueryText] =
     s.refineEither[QueryTextConstraint]
 
-  // The body of a screening query, refined on decode so a text over the bound
+  // The body of a query, refined on decode so a text over the bound
   // is refused before a handler runs.
   given JsonEncoder[QueryText] = JsonEncoder[String].contramap(_.value)
   given JsonDecoder[QueryText] = JsonDecoder[String].mapOrFail(fromString)

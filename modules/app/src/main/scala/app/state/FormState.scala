@@ -119,7 +119,7 @@ object ShapeInput:
   /** The label an input carries, and the name a summary entry gives it. */
   def label(input: ShapeInput): String = input match
     case Percentiles => "Percentiles"
-    case Quantiles   => "Quantiles (loss in $M)"
+    case Quantiles   => "Quantiles (loss)"
     case Terms       => "Terms (optional)"
     case MinLoss     => "Minimum Loss"
     case MaxLoss     => "Maximum Loss"
@@ -127,7 +127,7 @@ object ShapeInput:
   /** The example an empty input shows. */
   def placeholder(input: ShapeInput): String = input match
     case Percentiles => "e.g., 10, 50, 90"
-    case Quantiles   => "e.g., 50, 200, 1000 ($50M, $200M, $1B)"
+    case Quantiles   => "e.g., 50000, 200000, 1000000"
     case Terms       => "e.g. 3"
     case MinLoss     => "e.g., 1000"
     case MaxLoss     => "e.g., 50000"

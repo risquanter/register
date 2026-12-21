@@ -4,9 +4,12 @@
 `commonJVM/test`, `server/test`, `app/test` and `serverIt/test` are green for
 them. The user reported every test tier green on 2026-12-19. The browser checks
 are the user's. The plan closes when every check in the section "Browser
-checks" passes.
+checks" passes, the two demo specs run the scripts' queries, as the section
+"The demo specs follow the scripts" states, and no code reads a loss as
+millions, as the section "A loss has no unit" states.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
-which the user writes.
+which `.claude/bin/approve-inventory` writes from the agent's block in
+`.claude/protocol/pending`.
 
 The plan has ten parts. The first sections cover the rows of a tree card and
 the order of its selects, in the `app` module (Scala.js frontend) alone. Part
@@ -667,19 +670,19 @@ part's contract.
 Two entries of `docs/user/TERMINOLOGY.md` are affected, both approved by the
 user.
 
-- Term: 4.4, "Inherent risk and residual risk". Paired with MTR-D-6 and rule 1
+- Term: 3.1, "Inherent risk and residual risk". Paired with MTR-D-6 and rule 1
   of this part: a curve read and an exceedance read state their selection in
   every request, so neither returns anything by default. The entry reads "A
   curve read or an exceedance read returns it when the request states the
   inherent selection."
-- Term: 3.9, "Resolved scope". Paired with rule 10 of this part, which decides
+- Term: 2.9, "Resolved scope". Paired with rule 10 of this part, which decides
   `withMitigations` by a mitigation's scope at a node or below it. The entry
   names the two cases: a mitigation is **direct** at a node its resolved scope
   holds, and **transitive** at a node when its resolved scope holds a node
   below that node.
 
 The types `CurveValuationRequest` and `CurveValuationResponse` use the
-glossary's word "valuation". Parts 2, 4.2 and 4.5 of the glossary were checked
+glossary's word "valuation". `docs/dev/CONCEPTS.md` Part 2 and 3.2, and glossary 3.2, were checked
 against them. A valuation on the wire is one fold under one selection, which is
 the glossary's meaning, so no wording there is stale.
 
@@ -693,8 +696,8 @@ Each describes the request and the answer of this part.
 - `docs/dev/decision-records/ADR-010.md`, the `getLECCurvesMulti` line of §4.
 - `.claude/skills/adr-constraints/SKILL.md`, the Layer 2 row of ADR-040.
 - `docs/dev/ARCHITECTURE.md`, the paragraph on `lec-multi`.
-- `docs/user/API-TUTORIAL.md`, the section on selections.
-- `docs/user/MITIGATION-WALKTHROUGH.md`, the `figures` and `chance` helpers and
+- `docs/user/API-GUIDE.md`, the section on selections.
+- `docs/user/GUIDED-TOUR.md`, the `figures` and `chance` helpers and
   steps 8 and 11.
 - `examples/demo-mitigations-curl.sh` and `examples/demo-mitigations-httpie.sh`.
 - `tests/perf/measure-simulation.sh`, the body of its curve request.
@@ -1316,7 +1319,7 @@ None.
 
 #### Terminology impact
 
-None. `docs/user/TERMINOLOGY.md` 4.5 defines a selection as "the set of
+None. `docs/user/TERMINOLOGY.md` 3.2 defines a selection as "the set of
 mitigations a valuation applies". A column states one selection, and the
 glossary describes no interface.
 
@@ -1324,8 +1327,8 @@ glossary describes no interface.
 
 Each describes the grid.
 
-- `docs/user/MITIGATION-WALKTHROUGH.md`, step 11.
-- `README.md`, the paragraphs on the tree card in the Analyze view.
+- `docs/user/GUIDED-TOUR.md`, step 11.
+- `docs/user/UI-GUIDE.md`, the paragraphs on the tree card in the Analyze view.
 - `examples/stage-history-slider-curl.sh`,
   `examples/stage-history-slider-httpie.sh` and
   `examples/stage-compare-slots.sh`, in their printed browser steps.
@@ -2206,18 +2209,18 @@ None is open. Each item below was open and is now a stated rule.
 #### Terminology impact
 
 None. No glossary heading names a query's match, a mark or a pinned box.
-`docs/user/TERMINOLOGY.md` 4.5 states that in a screening query a selection is
+`docs/user/TERMINOLOGY.md` 3.2 states that in a query a selection is
 a figure's second argument, which is unchanged.
 
 #### Documents that describe this
 
 Brought to current state in the same pass:
 
-- `docs/user/MITIGATION-WALKTHROUGH.md`, step 11: "Those boxes cannot be
+- `docs/user/GUIDED-TOUR.md`, step 11: "Those boxes cannot be
   unchecked while the query matches."
 - `docs/test/TEST-PLAN-QUERY-RESULT-VISUALIZATION.md`, T-F1.11, the fixed box.
-- `docs/user/API-TUTORIAL.md`, the example answer's `satisfyingNodeIds`.
-- `docs/user/VQL-QUERY-EXAMPLES.md`, the sentence naming `satisfyingNodeIds`.
+- `docs/user/API-GUIDE.md`, the example answer's `satisfyingNodeIds`.
+- `docs/user/VQL-REFERENCE.md`, the sentence naming `satisfyingNodeIds`.
 - `docs/dev/decision-records/ADR-040-analysis-read-contract.md` and
   `docs/dev/decision-records/ADR-028-appendix-technical-design.md`, as above.
 - This plan's Part B rules 1 and 5.
@@ -3199,9 +3202,9 @@ chart's controls.
 
 #### Documents that describe this
 
-- `docs/user/UI-OVERVIEW.md` states MTR-D-29 to MTR-D-31. It gains the
+- `docs/user/UI-GUIDE.md` states MTR-D-29 to MTR-D-31. It gains the
   switch's name and place, and "switch" for the controls of MTR-D-32.
-- `docs/user/MITIGATION-WALKTHROUGH.md`, step 11: the **Labels** box and
+- `docs/user/GUIDED-TOUR.md`, step 11: the **Labels** box and
   **Pin curves** are switches.
 - This plan: rule 5 and the worked example of Part C, rule 1 of Part F, and
   browser checks 33 and 34 state the three palettes. They are swept when this
@@ -3749,10 +3752,10 @@ control or a switch, and no entry's meaning changes.
 
 #### Documents that describe this
 
-- `docs/user/UI-OVERVIEW.md`: "Curve colours" states the pair, the four
-  pairs and the swatch. "Switches and boxes" says the table holds no
-  checkbox. The highlight example's colours follow.
-- `docs/user/MITIGATION-WALKTHROUGH.md`, step 11: the boxes of the mitigation
+- `docs/user/UI-GUIDE.md`: "Curve colours" states the pair, the four
+  pairs and the swatch. "Switches" names every setting that is a switch.
+  The highlight example's colours follow.
+- `docs/user/GUIDED-TOUR.md`, step 11: the boxes of the mitigation
   rows are controls, and the scenario is picked before the tree.
 - This plan: MTR-D-28, MTR-D-29, MTR-D-30, MTR-D-32, Part B's column rule
   and "The select order" each gain a line naming the ruling of this part
@@ -3805,6 +3808,200 @@ The leaked-state cleanup of the `register-dev` skill runs before
 browser checks are in "Part H" of the section below.
 
 Version: PATCH on landing.
+
+---
+
+## The demo specs follow the scripts
+
+Two integration specs run the queries of the two demo scripts against a live
+server. `DemoSimpleScriptSpec` follows `examples/demo-simple-curl.sh`, and
+`DemoEnterpriseScriptSpec` follows `examples/demo-enterprise-curl.sh`. The
+scripts changed and the specs did not, so each spec now runs a set of queries
+that differs from its script's. The specs are brought to the scripts' set.
+
+`DemoSimpleScriptSpec` loses the two queries the script no longer runs:
+
+```
+Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 1000000)))
+Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 1000000)))
+```
+
+and gains the four queries the script runs and the spec does not:
+
+```
+Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 500000)))
+Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 500000)))
+Q[>=]^{3/4} x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))
+Q[>=]^{3/4}[0] x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))
+```
+
+`DemoEnterpriseScriptSpec` loses the six queries the script no longer runs:
+
+```
+Q[>=]^{3/4} x (leaf(x), gt_loss(p95(x, "inherent"), 1000000))
+Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))
+Q[~]^{1/5} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))
+Q[>=]^{9/10} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 5000000)))
+Q[~]^{3/4} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 5000000)))
+Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Technology and Cyber")), gt_loss(p95(x, "inherent"), 5000000))
+```
+
+and gains the ten queries the script runs and the spec does not. The last one
+names the leaf Counterparty Default by its identifier, which the spec reads from
+the tree it created:
+
+```
+Q[>=]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 1000000))
+Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))
+Q[~]^{1/10} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))
+Q[>=]^{9/10} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 8000000)))
+Q[~]^{1/2} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 8000000)))
+Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Technology and Cyber")), gt_loss(p95(x, "inherent"), 8000000))
+Q[>=]^{1/1} x (eq(x, node_named("Ransomware Attack")), gt_loss(p99(x, "inherent"), 10000000))
+Q[>=]^{1/2} x (eq(x, node_named("Ransomware Attack")) \/ eq(x, node_named("Data Breach - PII")), gt_loss(p99(x, "inherent"), 5000000))
+Q[>=]^{1/2} x (leaf(x) /\ ~eq(x, node_named("Internal Fraud")), gt_loss(p99(x, "inherent"), 1000000))
+Q[>=]^{1/1} x (eq(x, node_id("<Counterparty Default's id>")), gt_prob(lec(x, 10000000, "inherent"), 0.01))
+```
+
+Each added query asserts the answer the script prints for it: whether it is
+satisfied, the proportion, and the range size. The figures are read from a run
+of the spec.
+
+The two files are
+`modules/server-it/src/test/scala/com/risquanter/register/http/DemoSimpleScriptSpec.scala`
+and
+`modules/server-it/src/test/scala/com/risquanter/register/http/DemoEnterpriseScriptSpec.scala`.
+The inventory names both.
+
+Verification:
+
+```bash
+sbt "serverIt/testOnly *DemoSimpleScriptSpec *DemoEnterpriseScriptSpec"
+```
+
+Expected: both suites pass.
+
+```bash
+tests/bats/check-example-variants.sh
+```
+
+Expected: `curl and httpie variants match: simple enterprise mitigations`.
+
+---
+
+## A loss has no unit
+
+`docs/user/TERMINOLOGY.md` 1.3 states that a loss is an amount of money in the
+unit its author used, and that the register applies none. Nothing in the
+simulation scales a loss. The examples enter whole dollars. The charts and five
+comments still read every loss as millions, so a loss of 5 000 000 is drawn on
+the axis as `5,000,000M`. This section removes every reading of a loss as
+millions.
+
+### The charts
+
+One rule formats a loss everywhere it is drawn: the axis of the curve chart, the
+axis of the distribution preview, and the annotation labels of the curve chart.
+It abbreviates by magnitude and adds no currency sign.
+
+| Loss | Drawn as |
+|---|---|
+| 950 | `950` |
+| 12 400 | `12K` |
+| 2 500 000 | `2.5M` |
+| 1 200 000 000 | `1.2B` |
+
+`modules/app/src/main/scala/app/chart/VegaSpecShared.scala`, the axis rule:
+
+```scala
+  /** X-axis `labelExpr` shared by all loss axes, so annotation labels and axes
+    * never disagree across chart surfaces. A loss carries no unit, so the label
+    * abbreviates by magnitude and adds no currency sign. */
+  val lossAxisLabelExpr: String =
+    "if(datum.value >= 1e9, format(datum.value / 1e9, ',.1~f') + 'B', " +
+      "if(datum.value >= 1e6, format(datum.value / 1e6, ',.1~f') + 'M', " +
+      "if(datum.value >= 1e3, format(datum.value / 1e3, ',.0f') + 'K', " +
+      "format(datum.value, ',.0f'))))"
+```
+
+`modules/app/src/main/scala/app/chart/LECSpecBuilder.scala`, the annotation
+rule:
+
+```scala
+  /** Format a loss value for a static annotation label, with the thresholds and
+    * suffixes of `VegaSpecShared.lossAxisLabelExpr`, so the label and the axis
+    * never disagree. A loss carries no unit, so no currency sign is added.
+    * {{{
+    * formatLossValue(2500000.0)   // "2.5M"
+    * }}}
+    */
+  private def formatLossValue(value: Double): String =
+    if value >= 1e9 then trimmed(f"${value / 1e9}%,.1f") + "B"
+    else if value >= 1e6 then trimmed(f"${value / 1e6}%,.1f") + "M"
+    else if value >= 1e3 then f"${value / 1e3}%,.0f" + "K"
+    else f"$value%,.0f"
+
+  /** Drops a trailing ".0", as the axis's `~` format does. */
+  private def trimmed(formatted: String): String =
+    formatted.stripSuffix(".0")
+```
+
+Structure: none. `formatLossValue` is a plain function of one number, and the
+four arms are range checks, so they stay `if` under the `boyscout` rule.
+Family search: keep. The nearest member is `lossAxisLabelExpr`, which is a Vega
+expression evaluated in the browser's chart library and cannot be called from
+Scala.
+
+### The form
+
+`modules/app/src/main/scala/app/state/FormState.scala`, in `label`:
+
+```scala
+    case Quantiles   => "Quantiles (loss)"
+```
+
+and in `placeholder`, whose example read each figure as millions:
+
+```scala
+    case Quantiles   => "e.g., 50000, 200000, 1000000"
+```
+
+### The comments
+
+Each of these comments says a loss is in millions. Each loses that clause and
+keeps the rest.
+
+- `modules/server/src/main/scala/com/risquanter/register/simulation/LECGenerator.scala`,
+  the object's scaladoc: "Loss values are in millions, so 1L = $1M." is
+  deleted.
+- `modules/common/src/main/scala/com/risquanter/register/domain/data/iron/OpaqueTypes.scala`:
+  "A loss figure in millions: strictly positive and finite." becomes "A loss
+  figure: strictly positive and finite."
+- `modules/common/src/main/scala/com/risquanter/register/domain/data/iron/ValidationUtil.scala`:
+  "a loss figure in millions." becomes "a loss figure."
+- `modules/server/src/main/scala/com/risquanter/register/simulation/LognormalHelper.scala`:
+  the two `@param` lines lose "in millions".
+- `modules/app/src/main/scala/app/chart/LECSpecBuilder.scala`: the scaladoc of
+  `formatLossValue` is replaced as above.
+
+### Files
+
+`VegaSpecShared.scala`, `LECSpecBuilder.scala`, `LECGenerator.scala` and
+`OpaqueTypes.scala` are on the inventory. `FormState.scala`,
+`ValidationUtil.scala` and `LognormalHelper.scala` are added to it.
+
+### Verification
+
+```bash
+sbt 'commonJVM/test; server/test; app/test'
+```
+
+Expected: all three pass.
+
+In the browser, on the enterprise workspace: the loss axis of the curve chart
+reads `1M`, `10M` and so on, never a figure followed by `M` with six more
+digits. An annotation label agrees with the axis. The leaf form's quantile field
+is labelled "Quantiles (loss)".
 
 ---
 
@@ -3863,8 +4060,8 @@ tree:
 3. **Run is blocked before a tree is chosen** (MTR-D-18). Before choosing a
    tree, **Run** is disabled, and its hover box says why. The **Load Trees**
    band is above the query panel.
-4. On the baseline card choose Regional Bank Risk Register and
-   `with-controls`.
+4. On the baseline card choose `with-controls` and then Regional Bank Risk
+   Register.
 
 ### Part B — the grid
 
@@ -3875,11 +4072,11 @@ tree:
 6. **The second worked example of Part B**, "What a card's state is". Each
    step gives the stated result:
    1. Add column A. Nothing is drawn.
-   2. Check `MFA and awareness training` on A's Mitigations line. Nothing is
-      drawn.
+   2. Click the control of `MFA and awareness training` on A's Mitigations
+      line. Nothing is drawn.
    3. Check `Cyber` under Inherent. `Cyber` is drawn with circles.
-   4. Check `Cyber` under A. `Cyber` is drawn twice, in two shades of one
-      palette, with circles and with squares.
+   4. Check `Cyber` under A. `Cyber` is drawn twice, in orange with circles
+      and in lime with squares (MTR-D-33).
    5. Click A's title. Only the circles stay.
    6. Click A's title again, so A is shown again.
 7. **At most eight columns** (MTR-D-9). Add columns until F exists. The `+`
@@ -3891,8 +4088,8 @@ tree:
 
 ### Part B — mirror and copy
 
-10. Click **+ Compare tree**. On the new card choose the same tree and `main`.
-    Turn its Mirror on.
+10. Click **+ Compare tree**. On the new card choose `main` and then the same
+    tree. Turn its Mirror on.
 11. **The first worked example of Part B** (MTR-D-11). Before it, check
     `Cyber` under Inherent and under A on the baseline, and click A's title
     there so A is hidden. Then:
@@ -3929,7 +4126,7 @@ tree:
 
 ### Part B2 — every chosen comparison card takes part
 
-16. Add a comparison card on Regional Bank Risk Register and `with-controls`,
+16. Add a comparison card on `with-controls` and Regional Bank Risk Register,
     the baseline's own place. It fills with the baseline's boxes, and with
     **Overlay** chosen the legend lists both cards.
 17. Add a second comparison card. Its two selects offer the first card's branch
@@ -3941,7 +4138,8 @@ tree:
 ### Part C — the worked example on the walkthrough's tree
 
 19. Uncheck every box on the baseline. Each step gives the stated result.
-    Every curve drawn is a shade of the card's palette (MTR-D-29).
+    Every curve drawn is under Inherent, so it is a shade of orange, the
+    first card's Inherent family (MTR-D-33).
 
     | Step | Checked under Inherent | Marked | Drawn |
     |---|---|---|---|
@@ -3965,8 +4163,8 @@ tree:
 
 ### Part C — Mirror carries the query
 
-21. Switch the baseline to `main`. Add a comparison card on Regional Bank Risk
-    Register and `with-controls`, and turn its Mirror on. Run the residual
+21. Switch the baseline to `main`. Add a comparison card on `with-controls`
+    and Regional Bank Risk Register, and turn its Mirror on. Run the residual
     query. The baseline marks six leaves, because `main` holds no mitigation.
     The card marks three, its own matches (MTR-D-17).
 22. Check `Enterprise` under Inherent on the baseline. The card checks
@@ -4006,14 +4204,13 @@ tree:
 
 33. Set the baseline to `with-controls` on the walkthrough's tree and click
     **Run**. Each matched leaf's Inherent cell shows a line with a circle, in
-    a shade of the card's palette. Every other cell shows an empty outline.
-34. **A colour for each curve** (MTR-D-26). Click the Residual cell of one
-    matched leaf. Its Residual cell shows a line with a triangle, in another
-    shade of the card's palette. Its Inherent cell and its Inherent curve
-    keep their shade.
-35. Move the pointer over that Residual cell. A swatch appears in the cell.
-    Click it and pick a colour. The Residual curve and its cell take the
-    colour. The Inherent curve keeps its own.
+    a shade of orange. Every other cell shows an empty outline.
+34. **A colour for each curve** (MTR-D-26, MTR-D-33). Click the Residual cell
+    of one matched leaf. Its Residual cell shows a line with a triangle, in a
+    shade of aqua. Its Inherent cell and its Inherent curve keep their shade.
+35. The square beside that Residual cell's control is filled with the curve's
+    colour (MTR-D-37). Click it and pick a colour. The Residual curve and its
+    cell take the colour. The Inherent curve keeps its own.
 36. **Hover** (rule 5). With the pointer over the Residual cell, only the
     Residual curve is emphasised. With the pointer over the leaf's name, both
     of its curves are. With the pointer over a curve in the chart, its cell is
@@ -4034,7 +4231,8 @@ These checks apply once Part G has landed.
 
 40. **The card's colour** (MTR-D-29, MTR-D-30). Open the walkthrough's tree on
     `with-controls`. Check `Enterprise` under Inherent and under Residual.
-    Both curves are shades of orange. Click **Run**. The matched leaves'
+    The Inherent curve is a shade of orange and the Residual curve a shade of
+    aqua (MTR-D-33). Click **Run**. The matched leaves'
     curves are shades of orange too. Uncheck and check one matched leaf's
     Inherent cell. Its curve returns in the same shade.
 41. **The match cell.** Each matched leaf's Inherent cell is yellow. Its

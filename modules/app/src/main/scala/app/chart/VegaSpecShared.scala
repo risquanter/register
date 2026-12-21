@@ -99,10 +99,14 @@ object VegaSpecShared:
   val ProbabilityAxisTitle: String  = "Probability"
   val ProbabilityAxisFormat: String = ".1~%"
 
-  /** X-axis B/M `labelExpr` shared by all loss axes, so annotation labels and
-    * axes never disagree across chart surfaces. */
+  /** X-axis `labelExpr` shared by all loss axes, so annotation labels and axes
+    * never disagree across chart surfaces. A loss carries no unit, so the label
+    * abbreviates by magnitude and adds no currency sign. */
   val lossAxisLabelExpr: String =
-    "if(datum.value >= 1e3, format(datum.value / 1e3, ',.1f') + 'B', format(datum.value, ',.0f') + 'M')"
+    "if(datum.value >= 1e9, format(datum.value / 1e9, ',.1~f') + 'B', " +
+      "if(datum.value >= 1e6, format(datum.value / 1e6, ',.1~f') + 'M', " +
+      "if(datum.value >= 1e3, format(datum.value / 1e3, ',.0f') + 'K', " +
+      "format(datum.value, ',.0f'))))"
 
   /** One vertical rule + its stacked text label, as data.
     *

@@ -32,8 +32,8 @@ object LognormalHelper {
     *   μ + σ * (1.645) = log(maxLoss)
     * Solving: σ = (log(maxLoss) - log(minLoss)) / 3.29
     * 
-    * @param minLoss 90% CI lower bound (5th percentile) in millions
-    * @param maxLoss 90% CI upper bound (95th percentile) in millions
+    * @param minLoss 90% CI lower bound (5th percentile)
+    * @param maxLoss 90% CI upper bound (95th percentile)
     * @return LognormalDistribution wrapping Apache Commons Math implementation
     */
   def fromLognormal90CI(minLoss: Long, maxLoss: Long): Either[ValidationError, LognormalDistribution] = {

@@ -280,8 +280,8 @@ object ValidationUtil {
       .map(_ => refusal(location, FieldProblem.OutOfRange(ValueRange.NonNegative)))
   }
 
-  // Refinement for a strictly positive, finite double — a loss figure in
-  // millions. LessEqual[1.7976931348623157e308] rejects +Infinity; Greater[0.0]
+  // Refinement for a strictly positive, finite double — a loss figure.
+  // LessEqual[1.7976931348623157e308] rejects +Infinity; Greater[0.0]
   // already rejects -Infinity, NaN and zero (IEEE 754 comparisons against the
   // first two are always false). Zero is refused because the distribution fit
   // takes the logarithm of a loss.

@@ -89,11 +89,19 @@ object DemoSimpleScriptSpec extends ZIOSpecDefault:
           // Q3: only 1/4 leaves have >5% chance of exceeding $2M, satisfying the <=1/2 bar
           q3 <- query(client, key, treeId)("""Q[<=]^{1/2} x (leaf(x), gt_prob(lec(x, 2000000, "inherent"), 0.05))""")
 
-          // Q4: at least 2/3 of portfolios have ≥1 direct child with P95 > $1M (all 3 qualify)
-          q4 <- query(client, key, treeId)("""Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 1000000)))""")
+          // Q4: at least 2/3 of portfolios have ≥1 direct child with P95 > $500K (all 3 qualify)
+          q4 <- query(client, key, treeId)("""Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 500000)))""")
 
-          // Q5: only 1/3 of portfolios have ALL direct children with P95 > $1M — fails >=1/2; margin=0.17
-          q5 <- query(client, key, treeId)("""Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 1000000)))""")
+          // Q5: 2/3 of portfolios have ALL direct children with P95 > $500K — Third Party Risk
+          //     fails it, because Regulatory Fine's P95 is below $500K
+          q5 <- query(client, key, treeId)("""Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 500000)))""")
+
+          // Q-T1: 2/3 of portfolios have P95 > $2M — 0.667 is below 3/4 and above 3/4 - 0.1,
+          //       so the default tolerance of 0.1 satisfies it
+          qt1 <- query(client, key, treeId)("""Q[>=]^{3/4} x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))""")
+
+          // Q-T2: the same question with tolerance 0 — 2/3 is not enough
+          qt2 <- query(client, key, treeId)("""Q[>=]^{3/4}[0] x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))""")
 
           // Q-S1: exactly 1/2 of IT Risk leaves (Cyber Breach) have P95 > $2M — meets >=1/2 bar
           qs1 <- query(client, key, treeId)("""Q[>=]^{1/2} x (leaf_descendant_of(x, node_named("IT Risk")), gt_loss(p95(x, "inherent"), 2000000))""")
@@ -108,7 +116,9 @@ object DemoSimpleScriptSpec extends ZIOSpecDefault:
           assertTrue(q2.rangeSize == 4, q2.satisfied) &&
           assertTrue(q3.rangeSize == 4, q3.satisfied) &&
           assertTrue(q4.rangeSize == 3, q4.satisfied) &&
-          assertTrue(q5.rangeSize == 3, !q5.satisfied) &&        // 1/3≈33% fails Q[>=]^{1/2}; margin=0.17
+          assertTrue(q5.rangeSize == 3, q5.satisfied) &&         // 2/3 sat Q[>=]^{1/2}
+          assertTrue(qt1.rangeSize == 3, qt1.satisfied) &&       // 2/3 sat Q[>=]^{3/4} within tolerance 0.1
+          assertTrue(qt2.rangeSize == 3, !qt2.satisfied) &&      // 2/3 fails Q[>=]^{3/4} at tolerance 0
           assertTrue(qs1.rangeSize == 2, qs1.satisfied) &&
           assertTrue(qs2.rangeSize == 2, !qs2.satisfied) &&
           assertTrue(qs3.rangeSize == 2, qs3.satisfied)

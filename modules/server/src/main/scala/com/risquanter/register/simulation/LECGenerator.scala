@@ -7,8 +7,7 @@ import com.risquanter.register.domain.data.iron.{NonNegativeLong, Probability, P
 
 /** Generates Loss Exceedance Curve data from simulation outcomes.
   *
-  * A curve gives P(Loss >= x) at evenly spaced ticks. Loss values are in
-  * millions, so 1L = $1M.
+  * A curve gives P(Loss >= x) at evenly spaced ticks.
   */
 object LECGenerator {
 

@@ -5,7 +5,7 @@ import zio.test.*
 import sttp.client3.*
 import sttp.client3.ziojson.*
 import com.risquanter.register.http.requests.{RiskTreeDefinitionRequest, RiskPortfolioDefinitionRequest, RiskLeafDefinitionRequest, DistributionShapeRequest}
-import com.risquanter.register.http.responses.{WorkspaceBootstrapResponse, QueryResponse}
+import com.risquanter.register.http.responses.{TreeStructureResponse, WorkspaceBootstrapResponse, QueryResponse}
 import com.risquanter.register.http.support.{SttpClientFixture, DemoSpecSupport}
 
 /** Regression tests reproducing every query in demo-enterprise-{httpie,curl}.sh.
@@ -223,25 +223,25 @@ object DemoEnterpriseScriptSpec extends ZIOSpecDefault:
           q1   <- query(client, key, treeId)("""Q[>=]^{1/4} x (leaf(x), gt_loss(p99(x, "inherent"), 10000000))""")
           // Q2: ~6/21 leaves have >10% chance of exceeding $1M — satisfies <=1/2
           q2   <- query(client, key, treeId)("""Q[<=]^{1/2} x (leaf(x), gt_prob(lec(x, 1000000, "inherent"), 0.10))""")
-          // Q3: ~14/21 leaves have unconditional P95 > $1M — typically false (~62% < 75% threshold) but not asserted; boundary unstable
-          q3   <- query(client, key, treeId)("""Q[>=]^{3/4} x (leaf(x), gt_loss(p95(x, "inherent"), 1000000))""")
-          // Q4: ~5-6/21 leaves have unconditional P95 > $5M — far below ~1/2
-          q4   <- query(client, key, treeId)("""Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))""")
-          // Q4b: 4-5/21≈19-24% is "about 1/5" — Q[~]^{1/5} showcases vague tolerance; stably satisfied whether 4 or 5 leaves qualify
-          q4b  <- query(client, key, treeId)("""Q[~]^{1/5} x (leaf(x), gt_loss(p95(x, "inherent"), 5000000))""")
+          // Q3: 13/21 leaves have unconditional P95 > $1M — satisfies >=1/2
+          q3   <- query(client, key, treeId)("""Q[>=]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 1000000))""")
+          // Q4: 2/21 leaves have unconditional P95 > $8M — far below ~1/2
+          q4   <- query(client, key, treeId)("""Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))""")
+          // Q4b: 2/21≈0.095 is "about 1/10" — Q[~]^{1/10} showcases vague tolerance
+          q4b  <- query(client, key, treeId)("""Q[~]^{1/10} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))""")
           // Q5: portfolios with P95 > $50M — p95 is more stable than p99 (5× more MC samples); satisfies <=1/3
           q5   <- query(client, key, treeId)("""Q[<=]^{1/3} x (portfolio(x), gt_loss(p95(x, "inherent"), 50000000))""")
           // Q6: 2/21 leaves have >5% chance of exceeding $10M — satisfies <=1/4
           q6   <- query(client, key, treeId)("""Q[<=]^{1/4} x (leaf(x), gt_prob(lec(x, 10000000, "inherent"), 0.05))""")
-          // Q7: 8/11 portfolios have a child with P95 > $5M — short of the 9/10 bar
-          q7   <- query(client, key, treeId)("""Q[>=]^{9/10} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 5000000)))""")
-          // Q7b: same proportion satisfies the vague ~3/4 threshold (within tolerance)
-          q7b  <- query(client, key, treeId)("""Q[~]^{3/4} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 5000000)))""")
+          // Q7: 5/11 portfolios have a child with P95 > $8M — short of the 9/10 bar
+          q7   <- query(client, key, treeId)("""Q[>=]^{9/10} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 8000000)))""")
+          // Q7b: same proportion satisfies the vague ~1/2 threshold (within tolerance)
+          q7b  <- query(client, key, treeId)("""Q[~]^{1/2} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 8000000)))""")
           // Q8: 10/11 portfolios have ALL direct children with P99 > $1M — satisfies >=1/2
           q8   <- query(client, key, treeId)("""Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p99(y, "inherent"), 1000000)))""")
 
-          // Q-A: no Technology and Cyber leaf has unconditional P95 > $5M (0/4) — fails >=2/3
-          qa   <- query(client, key, treeId)("""Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Technology and Cyber")), gt_loss(p95(x, "inherent"), 5000000))""")
+          // Q-A: no Technology and Cyber leaf has unconditional P95 > $8M (0/4) — fails >=2/3
+          qa   <- query(client, key, treeId)("""Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Technology and Cyber")), gt_loss(p95(x, "inherent"), 8000000))""")
           // Q-Ab: P99 > $1M — all 4 Cyber leaves clear it (Insider Threat P99 is 80th conditional ≫ $1M; 5%-prob P95 edge gone)
           qab  <- query(client, key, treeId)("""Q[>=]^{2/3} x (leaf_descendant_of(x, node_named("Technology and Cyber")), gt_loss(p99(x, "inherent"), 1000000))""")
           // Q-B: 1/3 Operational Risk children clear the LEC bar — fails >=1/2
@@ -263,6 +263,22 @@ object DemoEnterpriseScriptSpec extends ZIOSpecDefault:
           // Q-Db: same proportion IS "about 1/2" — Q[~]^{1/2} showcases around tolerance vs strict Q[<=]
           qdb  <- query(client, key, treeId)("""Q[~]^{1/2} x (leaf(x), ~descendant_of(x, node_named("Technology and Cyber")) /\ gt_loss(p95(x, "inherent"), 1000000))""")
 
+          // Q-E: one risk by name — Ransomware Attack has P99 > $10M
+          qe   <- query(client, key, treeId)("""Q[>=]^{1/1} x (eq(x, node_named("Ransomware Attack")), gt_loss(p99(x, "inherent"), 10000000))""")
+          // Q-F: two risks picked by hand — at least one of the pair has P99 > $5M
+          qf   <- query(client, key, treeId)("""Q[>=]^{1/2} x (eq(x, node_named("Ransomware Attack")) \/ eq(x, node_named("Data Breach - PII")), gt_loss(p99(x, "inherent"), 5000000))""")
+          // Q-G: every leaf but Internal Fraud — 20 leaves in the range
+          qg   <- query(client, key, treeId)("""Q[>=]^{1/2} x (leaf(x) /\ ~eq(x, node_named("Internal Fraud")), gt_loss(p99(x, "inherent"), 1000000))""")
+          // Q-H: one risk by identifier, read from the tree this spec created
+          structure <- basicRequest.header("X-Branch", "main")
+                         .get(uri"${client.baseUrl}/w/$key/risk-trees/$treeId/structure")
+                         .response(asJson[TreeStructureResponse])
+                         .send(client.backend)
+                         .flatMap(r => ZIO.fromEither(r.body))
+          counterparty <- ZIO.fromOption(structure.tree.nodes.find(_.name.value == "Counterparty Default"))
+                            .orElseFail(new NoSuchElementException("Counterparty Default is not in the created tree"))
+          qh   <- query(client, key, treeId)(s"""Q[>=]^{1/1} x (eq(x, node_id("${counterparty.id.value}")), gt_prob(lec(x, 10000000, "inherent"), 0.01))""")
+
           // With boundary-assigned seed identities every figure below is
           // deterministic, and the three threshold-straddling queries (Q1, Q7b,
           // Q-D) carry explicit margin assertions — the proportion must sit a
@@ -271,16 +287,16 @@ object DemoEnterpriseScriptSpec extends ZIOSpecDefault:
         yield assertTrue(q1.rangeSize == 21, q1.satisfied) &&   // 13/21=0.619 sat Q[>=]^{1/4}(0.25)
           assertTrue(q1.proportion >= 0.25 + 0.10) &&             // Q1 margin: ≥0.10 above the bar (actual 0.37)
           assertTrue(q2.rangeSize == 21, q2.satisfied) &&         // 6/21=0.286 sat Q[<=]^{1/2}(0.50); margin 0.21
-          assertTrue(q3.rangeSize == 21, !q3.satisfied) &&        // 13/21=0.619 < 0.75; margin 0.13 (was unstable pre-redesign)
-          assertTrue(q4.rangeSize == 21, !q4.satisfied) &&        // 5/21=0.238 outside About(1/2,0.1)
-          assertTrue(q4b.rangeSize == 21, q4b.satisfied) &&       // 5/21=0.238 inside About(1/5,0.1)
+          assertTrue(q3.rangeSize == 21, q3.satisfied) &&         // 13/21=0.619 sat Q[>=]^{1/2}; margin 0.12
+          assertTrue(q4.rangeSize == 21, !q4.satisfied) &&        // 2/21=0.095 outside About(1/2,0.1)
+          assertTrue(q4b.rangeSize == 21, q4b.satisfied) &&       // 2/21=0.095 inside About(1/10,0.1)
           assertTrue(q5.rangeSize == 11, q5.satisfied) &&         // 0/11 sat Q[<=]^{1/3}
           assertTrue(q6.rangeSize == 21, q6.satisfied) &&         // 2/21=0.095 sat Q[<=]^{1/4}
-          assertTrue(q7.rangeSize == 11, !q7.satisfied) &&        // 8/11=0.727 < 9/10 bar (0.8 with tolerance); margin 0.07
-          assertTrue(q7b.rangeSize == 11, q7b.satisfied) &&       // 8/11=0.727 inside About(3/4,0.1) band [0.65,0.85]
+          assertTrue(q7.rangeSize == 11, !q7.satisfied) &&        // 5/11=0.455 < 9/10 bar (0.8 with tolerance)
+          assertTrue(q7b.rangeSize == 11, q7b.satisfied) &&       // 5/11=0.455 inside About(1/2,0.1) band [0.4,0.6]
           assertTrue(                                             // Q7b margin: ≥0.05 from both band edges
-            q7b.proportion >= (3.0 / 4 - 0.1) + 0.05,
-            q7b.proportion <= (3.0 / 4 + 0.1) - 0.05
+            q7b.proportion >= (1.0 / 2 - 0.1) + 0.05,
+            q7b.proportion <= (1.0 / 2 + 0.1) - 0.05
           ) &&
           assertTrue(q8.rangeSize == 11, q8.satisfied) &&         // 10/11=0.909 sat Q[>=]^{1/2}
           assertTrue(qa.rangeSize == 4, !qa.satisfied) &&         // 0/4
@@ -293,7 +309,11 @@ object DemoEnterpriseScriptSpec extends ZIOSpecDefault:
           assertTrue(qc2b.rangeSize == 3, qc2b.satisfied) &&      // 3/3
           assertTrue(qd.rangeSize == 21, !qd.satisfied) &&        // 9/21=0.4286 outside About(1/4,0.1) band [0.15,0.35]
           assertTrue(qd.proportion >= (0.25 + 0.1) + 0.05) &&     // Q-D margin: ≥0.05 above the band's upper edge (actual 0.079)
-          assertTrue(qdb.rangeSize == 21, qdb.satisfied)          // 9/21=0.4286 inside About(1/2,0.1); around-tolerance contrast
+          assertTrue(qdb.rangeSize == 21, qdb.satisfied) &&       // 9/21=0.4286 inside About(1/2,0.1); around-tolerance contrast
+          assertTrue(qe.rangeSize == 1, qe.satisfied) &&          // 1/1
+          assertTrue(qf.rangeSize == 2, qf.satisfied) &&          // at least 1/2
+          assertTrue(qg.rangeSize == 20, qg.satisfied) &&         // Internal Fraud left out of 21
+          assertTrue(qh.rangeSize == 1, qh.satisfied)             // 1/1
       }
     ).provideLayerShared(harnessLayer) @@
       TestAspect.withLiveClock @@
