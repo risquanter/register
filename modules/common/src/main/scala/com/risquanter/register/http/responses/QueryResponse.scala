@@ -11,7 +11,7 @@ final case class QueryMatch(nodeId: NodeId, cappedMeanLoss: NonNegativeLong)
 object QueryMatch:
   given JsonCodec[QueryMatch] = DeriveJsonCodec.gen
 
-/** Result of evaluating a proportional screening query over a risk tree.
+/** Result of evaluating a proportional query over a risk tree.
   *
   * A query such as "at least 2/3 of leaves have P95 above 5M" produces
   * a boolean verdict together with the actual proportion and the specific

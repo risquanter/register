@@ -39,7 +39,7 @@ final class AnalyzeQueryState(
 ):
 
   // ── Query input ───────────────────────────────────────────────
-  /** The text the query box starts with: an example screening query. */
+  /** The text the query box starts with: an example query. */
   private val defaultQuery = "Q[>=]^{2/3} x (leaf(x), gt_loss(p95(x, \"inherent\"), 50))"
   val queryInput: Var[String] = Var(defaultQuery)
 

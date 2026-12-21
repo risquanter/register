@@ -48,7 +48,7 @@ cat <<EOF
 SHOT LIST — open $WURL, then per shot:
 
 [slide 17]  Distribution-Preview form (lognormal / CI mode)
-   Click: Tree builder → open leaf "Cloud Provider Outage" (or "Data Breach PII")
+   Click: Tree builder → open leaf "Cloud Provider Outage" (or "Data Breach - PII")
           → the edit form shows the CI inputs + live distribution preview.
    Clip:  the form card incl. the preview curve.
    NOTE:  the PDF y-axis (~0.0000007) is a DENSITY per euro, not a probability,

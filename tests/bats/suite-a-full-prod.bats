@@ -280,7 +280,7 @@ run_staging_script() {
 # ============================================================================
 # Mitigation walkthrough scripts — curl and HTTPie variants must stay in step
 # ============================================================================
-# These scripts are what docs/user/MITIGATION-WALKTHROUGH.md tells a reader to
+# These scripts are what docs/user/GUIDED-TOUR.md tells a reader to
 # run. They live here rather than in the in-memory suite because they read the
 # tree's commit history and fork a scenario, and both need the Irmin backend.
 #
@@ -316,7 +316,7 @@ run_mitigation_walkthrough() {
         fi
     done
 
-    # The script issues eight screening queries about the mitigations. A rejected
+    # The script issues eight queries about the mitigations. A rejected
     # query prints no verdict line.
     local verdicts
     verdicts=$(echo "$output" | grep -c 'proportion=[0-9]' || true)

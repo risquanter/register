@@ -4,7 +4,7 @@
 #
 # Builds a three-level risk tree, gives it a short commit history, forks a
 # scenario, adds four mitigations there, and prints the tree's figures with and
-# without them. docs/user/MITIGATION-WALKTHROUGH.md explains each step.
+# without them. docs/user/GUIDED-TOUR.md explains each step.
 #
 # Commit history needs the Irmin backend (the in-memory repository keeps none).
 # Bring the persistence stack up first.
@@ -174,7 +174,7 @@ create_scenario() {
     source:='{"type": "Branch", "name": "main"}'
 }
 
-# Runs a screening query. $1 branch, $2 query text
+# Runs a query. $1 branch, $2 query text
 send_query() {
   http --ignore-stdin POST "$BASE/w/$WS_KEY/risk-trees/$TREE_ID/query" "X-Branch:$1" \
     query="$2"
@@ -280,7 +280,7 @@ print_figures() {
                         { printf "  %-18s %-10s %11s %10s %10s %10s\n", $1, $2, $3, $4, $5, $6 }'
 }
 
-# Runs a screening query and prints its verdict. $1 branch, $2 label, $3 query text
+# Runs a query and prints its verdict. $1 branch, $2 label, $3 query text
 run_query() {
   local branch="$1" label="$2" q="$3"
   echo -e "\n  ${YEL}Query:${RST} $label"
@@ -312,7 +312,7 @@ info "Server: $BASE"
 header "Step 1 — Bootstrap workspace + tree (C1 Create)"
 
 BOOTSTRAP=$(bootstrap) || {
-  fail "No answer from $BASE. Start the stack: docs/user/MITIGATION-WALKTHROUGH.md, What you need."
+  fail "No answer from $BASE. Start the stack: docs/user/GUIDED-TOUR.md, What you need."
   exit 1
 }
 WS_KEY=$(echo "$BOOTSTRAP" | jq -r '.workspaceKey // empty')
@@ -473,8 +473,8 @@ show "every mitigation (residual)"                    "$RESIDUAL"
 P_INHERENT=$(exceedance with-controls "$ROOT_ID" "$THRESHOLD" "$INHERENT")
 P_RESIDUAL=$(exceedance with-controls "$ROOT_ID" "$THRESHOLD" "$RESIDUAL")
 
-# ── Step 9: Screening queries about the mitigations ──────────────────────────
-header "Step 9 — Screening queries: inherent, residual, and one mitigation"
+# ── Step 9: Queries about the mitigations ────────────────────────────────────
+header "Step 9 — Queries: inherent, residual, and one mitigation"
 
 # Q-M1, Q-M2 — the same question under the two selections a word names.
 run_query with-controls \

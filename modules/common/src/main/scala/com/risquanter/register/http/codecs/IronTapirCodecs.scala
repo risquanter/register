@@ -297,7 +297,7 @@ object IronTapirCodecs {
     (s: String) => QueryLiteral.fromString(s).toOption
   )(_.value)
 
-  /** Schema for QueryText.QueryText, the body of a screening query. */
+  /** Schema for QueryText.QueryText, the body of a query. */
   given Schema[QueryText.QueryText] = Schema.string.map[QueryText.QueryText](
     (s: String) => QueryText.fromString(s).toOption
   )(_.value)
