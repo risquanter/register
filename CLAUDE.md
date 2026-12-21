@@ -48,7 +48,7 @@ Non-waivers (pre-refuted rationalizations): "the user said proceed" (reaches onl
 
 **Mechanical enforcement.** A PreToolUse hook gates source edits under `modules/` and `build.sbt`. The user-owned token `.claude/protocol/approved` names the approved plans. Each plan's inventory, `docs/dev/plans/PLAN-<name>-INVENTORY.md`, lists the files. An edit is allowed only if the file is on a bullet line of the inventory of a plan the token names. A file the inventory does not name is denied even mid-plan: stop, and follow `plan-protocol`, "When the inventory does not name a file".
 
-Never write the protocol machinery: `.claude/protocol/` other than `pending`, `.claude/hooks/`, `.claude/bin/`, `.claude/settings.json`, or any `*-INVENTORY.md`. The hook refuses all of it, whatever the token says. Reading it is fine. The hook also refuses a Bash write in every directory. Getting around the hook by any route is a G7 violation.
+Never write the protocol machinery: `.claude/protocol/` other than `pending`, `.claude/hooks/`, `.claude/bin/`, `.claude/settings.json`, or any `*-INVENTORY.md`. The hook refuses all of it, whatever the token says. Reading it is fine. An inventory is amended through `.claude/protocol/pending`, as the `plan-protocol` skill states under "Amending an inventory". The hook also refuses a Bash write in every directory. Getting around the hook by any route is a G7 violation.
 
 ## Raising a decision
 
@@ -69,19 +69,21 @@ Decision needed: [single specific closed question]
 
 ## Where the knowledge lives
 
-Five documents divide the ground. Read the one that owns your question rather than all of them:
+Seven documents divide the ground. Read the one that owns your question rather than all of them:
 
 | Document | Owns |
 |---|---|
 | `CLAUDE.md` (this file) | What the project is, its modules, the gates, and the common commands |
-| `docs/user/TERMINOLOGY.md` | The domain concepts and how they work — risk, loss distribution, LEC, mitigation, inherent vs residual, how risks compose. **Read this before touching simulation or mitigation code.** |
+| `docs/user/TERMINOLOGY.md` | The user's vocabulary — risk, portfolio, loss distribution, trial, random stream, LEC, mitigation and its stages, inherent vs residual, selection, query |
+| `docs/dev/CONCEPTS.md` | How the figures are computed and protected — combine, monoid, fold, homomorphism, the raw and mitigated valuations, the cache key, how mitigations compose, sensitive values, serving a request. **Read it and the terminology before touching simulation or mitigation code.** |
 | `docs/dev/ARCHITECTURE.md` | How the system is built — layers, dependency direction, data flow, repository and cache contracts, the concurrency model |
 | `docs/dev/decision-records/` | Which design constraints bind. Every record present is in force; the `adr-constraints` skill routes to the ones that bear on a change and holds none of their content |
 | `docs/dev/plans/` | What is being built and whether it is done. No other document tracks roadmap state. |
+| `docs/ROADMAP.md` | A preview of planned features for readers outside the project: what each is and what it would let a user do, by horizon. It is a direction, not roadmap state: it holds no status, progress or dates. |
 
 ## What this is
 
-Risquanter Register — a quantitative risk analysis platform. Domain experts describe hierarchical risk models (leaves = risk events with occurrence probability + loss distribution; portfolios aggregate children). Monte Carlo simulation produces Loss Exceedance Curves (LECs) at every tree level. Incremental re-simulation via a Merkle-tree cache: editing one leaf re-simulates only that node and its ancestors. Storage backend is Irmin (Git-like content-addressed store, GraphQL API). A vague-quantifier first-order-logic query language (vql-engine) supports screening queries over live trees.
+Risquanter — a quantitative risk analysis platform. Domain experts describe hierarchical risk models (leaves = risk events with occurrence probability + loss distribution; portfolios aggregate children). Monte Carlo simulation produces Loss Exceedance Curves (LECs) at every tree level. Incremental re-simulation via a Merkle-tree cache: editing one leaf re-simulates only that node and its ancestors. Storage backend is Irmin (Git-like content-addressed store, GraphQL API). A vague-quantifier first-order-logic query language (vql-engine) supports analytical queries over live trees.
 
 First-party libraries (`metalog-distribution`, `vql-engine`, `hdr-rng`) are consumed as binary artifacts from Maven Central; sibling checkouts are not needed to build register or its images.
 ## Modules (sbt, Scala 3.10.1)
@@ -119,7 +121,7 @@ Day-to-day frontend dev: `REGISTER_CORS_ORIGINS=http://localhost:5173 docker com
 
 **Versioning:** the user runs every bump; the agent never edits the version. The report of each landed step carries, in this order: the register-dev skill's bump command with the next version filled in, the commit block, the plan close-out block when the step closes a plan, and the BATS commands when a BATS run is due. The scheme, the command and the files it rewrites are in the register-dev skill, "Versioning".
 
-**The product's name in documentation:** prose in every document, plan, decision record and threat model calls the product "Risquanter Register" or "the register", never a bare "register", because the lowercase word without an article reads as an ordinary noun to anyone who does not know the project. "Risquanter Register" is the default. "The register" is used in two cases: where the sentence already shows the product is meant, as in "A mitigation in the register changes a leaf's likelihood or its loss", and in technical text that refers to the register as one component of a larger system, beside other components. Identifiers keep their spelling: `register-server`, `register-network`, `register_app`, the `register:` property prefix and paths stay as they are, in code font.
+**The product's name in documentation:** the product is Risquanter. Prose in every document, plan, decision record and threat model calls it "Risquanter". Where the sentence before already names it, it is "it". Where the context calls for the category, it is "the register", or "the quantitative register" where the contrast with a qualitative risk register matters. It is never a bare "register", because the lowercase word without an article reads as an ordinary noun, and never "Risquanter Register", because `register` is the name of the repository and of its main component. Identifiers keep their spelling: `register-server`, `register-network`, `register_app`, the `register:` property prefix and paths stay as they are, in code font.
 
 ## Correct-by-construction (always active)
 

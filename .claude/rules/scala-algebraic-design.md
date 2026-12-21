@@ -58,13 +58,13 @@ authority.
 | Sequencing | a ZIO `for` whose step reads the step before | |
 | Traversal | `ZIO.foreachPar` over a portfolio's children | ADR-009 |
 | Totality | the loss shape as one case for each mode; an inexhaustive match is a compile error | `build.sbt` |
-| Tree fold | the raw valuation and the mitigated valuation | ADR-034, TERMINOLOGY 1.9 |
+| Tree fold | the raw valuation and the mitigated valuation | ADR-034, CONCEPTS 1.3 |
 | Homomorphism, kept | `ResultTransformInterpreter.toTransform`: joining two pipelines and interpreting equals interpreting each and composing | its law test |
-| Homomorphism, known to fail | every result-stage transform against `(+)`. A cap of 10 on two losses of 8 gives 10 on the total and 16 on the parts. This is why two valuations exist. | ADR-034, TERMINOLOGY 1.10 and 4.1 |
-| Monoid of transforms | `Identity[RiskResultTransform]` and `Identity[TransformPipeline]`. The order of mitigations comes from `MitigationPrecedence`. | TERMINOLOGY Part 5 |
-| Absorbing element | an absolute replacement in `RiskLeafTransform` | TERMINOLOGY 3.6 |
-| Kleisli composition | the parameter-stage steps, each `A => Validation[ValidationError, A]` | TERMINOLOGY Part 5 |
-| Representable against meaningful | relative against absolute statements, and the two loss distribution modes, as alternatives | TERMINOLOGY Part 6 |
+| Homomorphism, known to fail | every result-stage transform against `(+)`. A cap of 10 on two losses of 8 gives 10 on the total and 16 on the parts. This is why two valuations exist. | ADR-034, CONCEPTS 1.4 and 3.1 |
+| Monoid of transforms | `Identity[RiskResultTransform]` and `Identity[TransformPipeline]`. The order of mitigations comes from `MitigationPrecedence`. | CONCEPTS Part 4 |
+| Absorbing element | an absolute replacement in `RiskLeafTransform` | TERMINOLOGY 2.6 |
+| Kleisli composition | the parameter-stage steps, each `A => Validation[ValidationError, A]` | CONCEPTS Part 4 |
+| Representable against meaningful | relative against absolute statements, and the two loss distribution modes, as alternatives | TERMINOLOGY 1.4 and 2.6 |
 | Value with its account | `LossDistribution`, with `source`, `applied` and `trials` | ADR-034 |
 | Equality and canonical form | a stored zero and an absent trial are one value; the `Equal` instances; the leaf's fingerprint | ADR-034, ADR-032 |
 | Inverse pair | none recorded. Name the first one met here. | |

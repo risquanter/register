@@ -460,7 +460,7 @@ npm audit signatures              # registry signature + Sigstore provenance che
 `engine-strict=true` in `.npmrc` make `npm install`/`npm ci` refuse to run
 on any other npm/Node, with `EBADENGINE`. The host's Node and its bundled npm
 come from the nodejs.org tarball; the install, upgrade and cleanup commands are
-in `docs/user/DEVELOPMENT-SETUP.md`, "Installing Node.js on the host". The
+in `docs/dev/DEVELOPMENT-SETUP.md`, "Installing Node.js on the host". The
 frontend image's `node:26.13.1-alpine3.24` base runs the same pair, and a pin
 naming any other version stops its `npm ci`. `npm audit signatures` needs npm
 9.5.0 or newer for Sigstore provenance, which 11.20.0 meets.
@@ -475,7 +475,7 @@ Full incident writeup, the `npm ci` vs `npm install` distinction for
 `Dockerfile.frontend-prod`, and Sigstore/`npm audit signatures` status:
 `docs/dev/decision-records/ADR-020-supply-chain-security.md` §7–§9. Prerequisites and the
 same command sequence for new contributors:
-`docs/user/DEVELOPMENT-SETUP.md`.
+`docs/dev/DEVELOPMENT-SETUP.md`.
 
 ---
 
@@ -629,7 +629,7 @@ implementation, drops the second `git mv`.
 
 For day-to-day development, `docker compose up` builds application images automatically
 (`pull_policy: build`). The explicit commands below are needed for one-time builder base
-setup and CI. See `docs/user/IMAGE-BUILD-REFERENCE.md` for the full reference.
+setup and CI. See `docs/operate/IMAGE-BUILD-REFERENCE.md` for the full reference.
 
 The two builder bases are independent of each other. `register-prod` requires
 `graalvm-builder` and `irmin-prod` requires `irmin-builder`; `frontend-prod`
@@ -811,5 +811,5 @@ sbt
 
 ## Reference
 
-- Docker & Development guide: [docs/user/DOCKER-DEVELOPMENT.md](../../../docs/user/DOCKER-DEVELOPMENT.md)
-- Testing guide: [docs/test/TESTING.md](../../../docs/test/TESTING.md)
+- Docker & Development guide: [docs/dev/DOCKER-DEVELOPMENT.md](../../../docs/dev/DOCKER-DEVELOPMENT.md)
+- Testing guide: [docs/dev/TESTING.md](../../../docs/dev/TESTING.md)
