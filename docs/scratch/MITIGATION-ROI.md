@@ -17,7 +17,7 @@
 > project's glossary, and uses its own words for five of the glossary's concepts. A
 > risk that "fires" is one whose event happens. Its "firing probability" or
 > "frequency" `p` is the leaf's likelihood (1.1). The "base" run is inherent risk
-> (4.4). A "mitigated" run is the tree valued under a selection (4.5). A "year" is
+> (3.1). A "mitigated" run is the tree valued under a selection (3.2). A "year" is
 > the modelling period (1.1). The glossary has no entry for AAL, VaR, TVaR, ROSI or
 > NPV. Sections 2 and 3 of this note define them.
 
@@ -231,7 +231,7 @@ can disagree by any amount, and they disagree here.
 
 **Where to measure.** At the **nearest enclosing portfolio node**, with-vs-without the
 mitigation, exactly as `DEPENDENCE.md` (a) prescribes — because the tail is a portfolio
-property, and register's selections (glossary 4.5) already make with-vs-without a
+property, and register's selections (glossary 3.2) already make with-vs-without a
 first-class flow: one tree is valued under the empty selection and under the
 selection holding the mitigation.
 
@@ -336,7 +336,7 @@ right: don't bake in an opinionated rate.
 > the claims here as the state of understanding when the note was written, superseded by
 > whatever the two codebases actually show.
 
-Register runs a screening query language over the live risk tree. A query can call
+Risquanter runs a query language over the live risk tree. A query can call
 functions that read a simulated result — `p95(x, m)` and `p99(x, m)` return a
 quantile of node `x`'s losses under the selection `m` names, and `lec(x, t, m)`
 returns the chance that they reach the loss `t`.

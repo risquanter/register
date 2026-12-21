@@ -16,7 +16,7 @@
 
 ### Scope — What This ADR Covers (and What It Doesn't)
 
-The three-layer authorization model ([AUTHORIZATION-PLAN.md](./plans/AUTHORIZATION-PLAN.md)) delegates most credential handling to the infrastructure stack:
+The three-layer authorization model ([AUTHORIZATION-PLAN.md](../plans/AUTHORIZATION-PLAN.md)) delegates most credential handling to the infrastructure stack:
 
 | Secret type | Where it lives | Handler |
 |---|---|---|
@@ -25,7 +25,7 @@ The three-layer authorization model ([AUTHORIZATION-PLAN.md](./plans/AUTHORIZATI
 | JWT tokens | Browser memory → `Authorization` header | Istio validates; app sees only decoded claims via `x-jwt-claims` |
 | mTLS certificates | ztunnel auto-rotated | Zero-config, never in app code |
 
-**This ADR does NOT cover those secrets** — they are structurally unreachable by design (ADR-012, [AUTHORIZATION-PLAN.md](./plans/AUTHORIZATION-PLAN.md)).
+**This ADR does NOT cover those secrets** — they are structurally unreachable by design (ADR-012, [AUTHORIZATION-PLAN.md](../plans/AUTHORIZATION-PLAN.md)).
 
 This ADR covers:
 1. **`WorkspaceKeySecret`** — the Layer 0 capability credential that lives in application code

@@ -4,7 +4,7 @@
   "blueprints": [
     {
       "refId": "BP",
-      "name": "Risquanter Register, deployment compose-persistent",
+      "name": "Risquanter, deployment compose-persistent",
       "description": "Docker Compose with the frontend and persistence profiles and the env file .env.irmin, in auth mode capability-only. The observability profile adds the OpenTelemetry collector. The model covers the running system. Building the images, the test stacks and the development workflow are outside it.",
       "modelTypes": [
         "data-flow"
@@ -183,7 +183,7 @@
         {
           "refId": "WSKEY",
           "name": "Workspace key",
-          "description": "A secret: holding it is permission to use the workspace. 128 bits from SecureRandom, base64url-encoded to 22 characters. Only its SHA-256 hash is stored. Defined in ADR-021 §1–2, ADR-022 and TERMINOLOGY.md §8.2."
+          "description": "A secret: holding it is permission to use the workspace. 128 bits from SecureRandom, base64url-encoded to 22 characters. Only its SHA-256 hash is stored. Defined in ADR-021 §1–2, ADR-022 and CONCEPTS.md §6.2."
         },
         {
           "refId": "TREES",
@@ -204,7 +204,7 @@
         {
           "refId": "WSID",
           "name": "Confidential identifier (workspace identifier)",
-          "description": "Holding it grants nothing. It never crosses to the client. Defined in ADR-036 and TERMINOLOGY.md §8.3 and §8.7.",
+          "description": "Holding it grants nothing. It never crosses to the client. Defined in ADR-036 and CONCEPTS.md §6.3 and §6.7.",
           "placements": [
             {
               "dataStore": "VOL",
@@ -215,7 +215,7 @@
         {
           "refId": "RESNAMES",
           "name": "Resource names",
-          "description": "Tree, node and mitigation identifiers. They cross to the client in both directions, and may appear in a server log. Defined in TERMINOLOGY.md §8.4 and §8.7.",
+          "description": "Tree, node and mitigation identifiers. They cross to the client in both directions, and may appear in a server log. Defined in CONCEPTS.md §6.4 and §6.7.",
           "placements": [
             {
               "dataStore": "VOL",

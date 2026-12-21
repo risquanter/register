@@ -27,7 +27,7 @@ Both analysis endpoints take the required `X-Branch` header and an optional `at`
 .in(query[Option[CommitHash]]("at").description("Commit pin for point-in-time read — absent = branch head."))
 ```
 
-The query endpoint names its version the same way, with the same header and the same `at` parameter. A screening query is a read of the tree's figures, so it is answered at the version it names, and a commit outside the branch's history is refused as it is for a curve request. Its request body and its answer are ruled by ADR-028.
+The query endpoint names its version the same way, with the same header and the same `at` parameter. A query is a read of the tree's figures, so it is answered at the version it names, and a commit outside the branch's history is refused as it is for a curve request. Its request body and its answer are ruled by ADR-028.
 
 ### 2. Both Endpoints Are POST With a JSON Body Stating Selections
 

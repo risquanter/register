@@ -143,11 +143,11 @@ register-server keeps trees and workspaces in its own memory.
 
 | Asset | Why it matters | Where it is defined |
 |---|---|---|
-| Workspace key (`WorkspaceKeySecret`) | A **secret**: holding it is permission to use the workspace. 128 bits from `SecureRandom`, base64url-encoded to 22 characters. Only its SHA-256 hash is stored | ADR-021 §1–2, ADR-022, [TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.2 |
+| Workspace key (`WorkspaceKeySecret`) | A **secret**: holding it is permission to use the workspace. 128 bits from `SecureRandom`, base64url-encoded to 22 characters. Only its SHA-256 hash is stored | ADR-021 §1–2, ADR-022, [CONCEPTS.md](../CONCEPTS.md) §6.2 |
 | Risk trees, their history and their scenarios | The customer's risk analysis | ADR-017, ADR-021 |
 | Simulation results: loss exceedance curves and cached values | Derived from the risk trees, and as confidential as they are | no record classifies them |
-| Confidential identifier (workspace identifier) | Holding it grants nothing. It never crosses to the client | ADR-036, [TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.3, §8.7 |
-| Resource names (tree, node and mitigation identifiers) | Cross to the client in both directions, and may appear in a server log | [TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.4, §8.7 |
+| Confidential identifier (workspace identifier) | Holding it grants nothing. It never crosses to the client | ADR-036, [CONCEPTS.md](../CONCEPTS.md) §6.3, §6.7 |
+| Resource names (tree, node and mitigation identifiers) | Cross to the client in both directions, and may appear in a server log | [CONCEPTS.md](../CONCEPTS.md) §6.4, §6.7 |
 | Database credentials | `REGISTER_DB_USER` and `REGISTER_DB_PASSWORD` | ADR-022 |
 | SpiceDB token (`SPICEDB_TOKEN`) | Read only in `fine-grained` mode | ADR-022, AUTHORIZATION-PLAN L2.2 |
 | User identity (`x-user-id`) | Decoded into `UserId.Authenticated`. In `identity` and `fine-grained` mode the application reads it as already validated by the edge | ADR-012 §7 |
@@ -292,7 +292,7 @@ each one exists. The solid box inside B2 is the register-server component, and
 its two ports are where the flows end. Who can reach a process without a drawn
 flow is read from §2.6.
 
-**System version:** 0.29.2
+**System version:** 0.29.3
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -450,7 +450,7 @@ process boundary and a listening port.
 | DF8 | T12, T19 | T12, T19 | T12, T9 |
 | DF10 | T13 | T14, T19 | none: batched asynchronous export (`TelemetryLive.scala`). No test proves it |
 | DF11 | T22 | T22 | none: read once at start |
-| DF12 | none: daemon taken as correct | T5, T22. Span attributes: none, the `debug` exporter at `verbosity: normal` prints a summary line per batch (`otel-collector-config.yaml`). Workspace identifier in the server log: none, permitted ([TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.3) | T23 |
+| DF12 | none: daemon taken as correct | T5, T22. Span attributes: none, the `debug` exporter at `verbosity: normal` prints a summary line per batch (`otel-collector-config.yaml`). Workspace identifier in the server log: none, permitted ([CONCEPTS.md](../CONCEPTS.md) §6.3) | T23 |
 | DF13 | T13 | T13 | T13 |
 | DF15 | T21 | none: the file is in the public repository | none: read at start |
 | DF16 | T22 | T22 | T8 |
@@ -1081,7 +1081,7 @@ labels its simulation duration and trial counts with `node_name`, whose value
 is the node's identifier. So anyone who reaches the port reads how often each
 node was simulated, by node identifier, and how often requests fail. They read
 no query text, no workspace key and no workspace identifier. A node identifier
-is a resource name ([TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.4).
+is a resource name ([CONCEPTS.md](../CONCEPTS.md) §6.4).
 
 The running output agrees. Checked at version 0.28.6 with collector 0.95.0 and
 the profile up: after `examples/demo-simple-curl.sh`,

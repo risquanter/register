@@ -1,16 +1,16 @@
-# Risquanter Register — Mitigation Walkthrough
+# Guided tour
 
 This guide scripts the HTTP API through one complete sequence: create a tree, read it, change it and read its history, add mitigations, and compare the tree's figures with and without them. It is a way to try the mitigation features by hand. It is not an acceptance test.
 
 There are two ways to do that. Run one of the two ready-made scripts, which do every step and print the figures. Or send the requests yourself, one step at a time, with the commands below. Each step says what to check in the answer. Then [step 11](#step-11--examine-the-mitigations-in-the-browser) examines the result in the browser.
 
-For what each mitigation field means, see [API-TUTORIAL.md, section 4](API-TUTORIAL.md#4-mitigations). For the concepts, see [TERMINOLOGY.md, Part 3](TERMINOLOGY.md#part-3--mitigation) and [Part 4](TERMINOLOGY.md#part-4--valuing-a-tree-with-and-without-mitigation).
+For what each mitigation field means, see [the API guide, section 4](API-GUIDE.md#4-mitigations). For the concepts, see [Terminology, Part 2](TERMINOLOGY.md#part-2--mitigation) and [Part 3](TERMINOLOGY.md#part-3--reading-a-trees-figures).
 
 ## What you need
 
 | Requirement | Detail |
 |---|---|
-| A stack with the Irmin store | Step 4 reads the tree's history and step 5 forks a scenario. Both need the Irmin store, which keeps every saved version. The default in-memory mode keeps only the latest version. Start the persistent stack as [PERSISTENT-SETUP.md](PERSISTENT-SETUP.md) describes: `docker compose --profile persistence --profile frontend --env-file .env.irmin up -d --wait`. |
+| A stack with the Irmin store | Step 4 reads the tree's history and step 5 forks a scenario. Both need the Irmin store, which keeps every saved version. The default in-memory mode keeps only the latest version. Start the persistent stack as [Persistent setup](../operate/PERSISTENT-SETUP.md) describes: `docker compose --profile persistence --profile frontend --env-file .env.irmin up -d --wait`. |
 | API address | `http://localhost:18080` throughout. That is the frontend container, and its port is set in `docker-compose.yml`. It passes API requests on to the server. |
 | An HTTP client | [curl](https://curl.se/) or [httpie](https://httpie.io/) (the `http` command). Every command is given for both, and both send the same requests. |
 | `jq` | Reads values out of JSON answers and builds the requests that save a tree. |
@@ -62,13 +62,13 @@ Enterprise (portfolio)
     └── Regulatory Fine       lognormal   8%  $500K–$12M
 ```
 
-The percentage is the leaf's likelihood. The range is its loss distribution, in one of the two forms [API-TUTORIAL.md](API-TUTORIAL.md#leaf-risk-parameters-a-modellers-guide) describes. All figures in this guide were chosen for the walkthrough.
+The percentage is the leaf's likelihood. The range is its loss distribution, in one of the two forms the [Modelling guide](MODELLING-GUIDE.md#stating-a-risk) describes. All figures in this guide were chosen for the walkthrough.
 
 ---
 
 ## Step 1 — Create the workspace and the tree
 
-**In the scripts:** the section that starts at `# ── Step 1:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L308) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L311).
+**In the scripts:** the section that starts at `# ── Step 1:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
 One request creates a workspace and its first tree.
 
@@ -148,7 +148,7 @@ The answer:
 }
 ```
 
-The workspace key is a [secret](TERMINOLOGY.md#82-secret): whoever holds it can read and change the workspace. Every later request carries it in its address. Keep it and the tree's id in two variables:
+The workspace key is a [secret](../dev/CONCEPTS.md#62-secret): whoever holds it can read and change the workspace. Every later request carries it in its address. Keep it and the tree's id in two variables:
 
 ```bash
 export WS_KEY=$(jq -r '.workspaceKey' bootstrap.json)
@@ -206,7 +206,7 @@ From here on the steps call these four functions, and a command is the same for 
 
 ## Step 2 — Read the structure and note the ids
 
-**In the scripts:** the section that starts at `# ── Step 2:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L326) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L329).
+**In the scripts:** the section that starts at `# ── Step 2:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
 The structure read returns every node with the id the server gave it.
 
@@ -238,15 +238,15 @@ FINE_ID=$(node_id "Regulatory Fine")
 
 ## Step 3 — Read the inherent figures
 
-**In the scripts:** the section that starts at `# ── Step 3:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L347) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L350).
+**In the scripts:** the section that starts at `# ── Step 3:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
-[Inherent risk](TERMINOLOGY.md#44-inherent-risk-and-residual-risk) is the loss before any mitigation is applied. Every analysis read states a [selection](TERMINOLOGY.md#45-selection), which says which mitigations the read applies. A selection is a JSON object, and its `kind` field names one of three cases. `{"kind": "Inherent"}` applies no mitigation. Keep it in a variable:
+[Inherent risk](TERMINOLOGY.md#31-inherent-risk-and-residual-risk) is the loss before any mitigation is applied. Every analysis read states a [selection](TERMINOLOGY.md#32-selection), which says which mitigations the read applies. A selection is a JSON object, and its `kind` field names one of three cases. `{"kind": "Inherent"}` applies no mitigation. Keep it in a variable:
 
 ```bash
 INHERENT='{"kind": "Inherent"}'
 ```
 
-The curve read answers each node's [loss exceedance curve](TERMINOLOGY.md#111-loss-exceedance-curve) and a few summary figures. Its body is a list named `valuations`. Each entry holds one selection and the nodes to draw under it:
+The curve read answers each node's [loss exceedance curve](TERMINOLOGY.md#17-loss-exceedance-curve) and a few summary figures. Its body is a list named `valuations`. Each entry holds one selection and the nodes to draw under it:
 
 ```json
 { "valuations": [ { "selection": {"kind": "Inherent"}, "nodeIds": ["<Enterprise id>", "<Cyber id>"] } ] }
@@ -285,7 +285,7 @@ chance main "$ROOT_ID" 1000000 "$INHERENT" | jq -c .
 
 ## Step 4 — Change the tree twice and read its history
 
-**In the scripts:** the section that starts at `# ── Step 4:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L354) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L357).
+**In the scripts:** the section that starts at `# ── Step 4:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
 ### How a tree is saved
 
@@ -443,7 +443,7 @@ chance main "$ROOT_ID" 1000000 "$INHERENT" | jq -c .
 
 ## Step 5 — Fork a scenario
 
-**In the scripts:** the section that starts at `# ── Step 5:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L387) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L390).
+**In the scripts:** the section that starts at `# ── Step 5:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
 A **scenario** is a named branch that starts as a copy of another branch and is then changed apart from it. A scenario is not needed to compare figures with and without mitigations: one tree gives both sets of figures, as step 8 shows. This guide uses one for a different reason. The mitigations are a proposal, and a scenario holds a proposal without changing `main`.
 
@@ -468,11 +468,11 @@ From now on a request with `X-Branch: with-controls` reads and changes the scena
 
 ## Step 6 — Add three mitigations
 
-**In the scripts:** the section that starts at `# ── Step 6:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L397) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L400).
+**In the scripts:** the section that starts at `# ── Step 6:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
-A [mitigation](TERMINOLOGY.md#31-mitigation) is stored on the tree, so it is added with the same save as a node. A new one goes in `newMitigations`.
+A [mitigation](TERMINOLOGY.md#21-mitigation) is stored on the tree, so it is added with the same save as a node. A new one goes in `newMitigations`.
 
-Each mitigation names the nodes it applies to with a [targeting predicate](TERMINOLOGY.md#38-targeting-predicate): a condition over one node, `x`, that names other nodes by id. The three used here:
+Each mitigation names the nodes it applies to with a [targeting predicate](TERMINOLOGY.md#28-targeting-predicate): a condition over one node, `x`, that names other nodes by id. The three used here:
 
 | Predicate | Holds for |
 |---|---|
@@ -527,7 +527,7 @@ read_tree with-controls | jq -c '.mitigationScopes[]'
 {"mitigationId":"<fraud monitoring id>","outcome":{"kind":"Resolved","scope":["<Payment Fraud id>"]}}
 ```
 
-`scope` is the mitigation's [resolved scope](TERMINOLOGY.md#39-resolved-scope): the nodes its predicate holds for in this version of the tree.
+`scope` is the mitigation's [resolved scope](TERMINOLOGY.md#29-resolved-scope): the nodes its predicate holds for in this version of the tree.
 
 Keep the three ids:
 
@@ -542,9 +542,9 @@ FRAUD_MON_ID=$(mitigation_id "Fraud monitoring")
 
 ## Step 7 — Add an absolute statement
 
-**In the scripts:** the section that starts at `# ── Step 7:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L427) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L430).
+**In the scripts:** the section that starts at `# ── Step 7:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
-The three mitigations above are [relative statements](TERMINOLOGY.md#36-relative-and-absolute-statements): each changes a figure by a fraction. An absolute statement says what one leaf's figure is after the control. This one says that after a remediation programme, Regulatory Fine's likelihood is 3%.
+The three mitigations above are [relative statements](TERMINOLOGY.md#26-relative-and-absolute-statements): each changes a figure by a fraction. An absolute statement says what one leaf's figure is after the control. This one says that after a remediation programme, Regulatory Fine's likelihood is 3%.
 
 An absolute statement names its leaf in `anchor` and carries no `target`. The server writes the target from the anchor.
 
@@ -587,11 +587,11 @@ read_tree main | jq '(.tree.mitigations // []) | length'
 
 ## Step 8 — Compare the figures with and without the mitigations
 
-**In the scripts:** the section that starts at `# ── Step 8:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L453) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L456).
+**In the scripts:** the section that starts at `# ── Step 8:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
 Step 3 used the first of the three kinds of selection. The other two apply mitigations.
 
-`{"kind": "Residual"}` applies every mitigation the tree holds, each at every node in its scope. That gives [residual risk](TERMINOLOGY.md#44-inherent-risk-and-residual-risk), the loss after every mitigation.
+`{"kind": "Residual"}` applies every mitigation the tree holds, each at every node in its scope. That gives [residual risk](TERMINOLOGY.md#31-inherent-risk-and-residual-risk), the loss after every mitigation.
 
 `{"kind": "Selected", …}` names the mitigations to apply, in a `mitigations` object keyed by mitigation id. Each entry carries a `scope`. `FullScope` applies the mitigation at every node in its scope. `NodesOnly` applies it at the nodes listed in `nodes`, and at no other.
 
@@ -661,11 +661,11 @@ The server answers `422`, and the body names each mitigation with the problem `M
 
 **Check:** on `with-controls`, the inherent selection gives the probability step 4 gave for the newest version of `main`. Adding mitigations did not change the inherent figures.
 
-## Step 9 — Ask a screening query both ways
+## Step 9 — Ask a query both ways
 
-**In the scripts:** the section that starts at `# ── Step 9:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L473) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L476).
+**In the scripts:** the section that starts at `# ── Step 9:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
-A screening query takes the selection inside the query, as the last argument of a figure. The words `"inherent"` and `"residual"` name the two selections of step 3 and step 8. [VQL-QUERY-EXAMPLES.md](VQL-QUERY-EXAMPLES.md#the-mitigation-argument) describes the argument in full.
+A [query](TERMINOLOGY.md#33-query) states its selection in its own text, as the last argument of a figure. The words `"inherent"` and `"residual"` name the two selections of step 3 and step 8. The [VQL reference](VQL-REFERENCE.md#the-mitigation-argument) describes the argument in full.
 
 The question: do at least two thirds of the leaves have a 5% or higher chance of losing 500 thousand or more?
 
@@ -724,13 +724,13 @@ http --ignore-stdin POST "$BASE/w/$WS_KEY/risk-trees/$TREE_ID/query" "X-Branch:w
 
 The three leaves are Ransomware, Data Breach and Phishing, the mitigation's scope from step 6. At the other four leaves the figure with the mitigation equals the inherent figure, so they are not counted.
 
-The scripts run this query as Q-M4, with six more about the mitigations beside it. [VQL-QUERY-EXAMPLES.md](VQL-QUERY-EXAMPLES.md#queries-about-mitigations) explains each of them.
+The scripts run this query as Q-M4, with six more about the mitigations beside it. The [VQL reference](VQL-REFERENCE.md#queries-about-mitigations) explains each of them.
 
 **Check:** the answer counts three of the seven leaves.
 
 ## Step 10 — Make the statement stale and re-affirm it
 
-**In the scripts:** the section that starts at `# ── Step 10:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh#L520) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh#L523).
+**In the scripts:** the section that starts at `# ── Step 10:` in [demo-mitigations-curl.sh](../../examples/demo-mitigations-curl.sh) and [demo-mitigations-httpie.sh](../../examples/demo-mitigations-httpie.sh).
 
 The absolute statement from step 7 was written about Regulatory Fine as it stood then. Re-estimate that leaf, and send the statement back as it is. `KEEP_ALL` sends it with `"stamp": {"kind": "KeepIfUnchanged"}`, which keeps the stored fingerprint:
 
@@ -746,7 +746,7 @@ read_tree with-controls | jq -c '.staleMitigationIds'
 ["<remediation id>"]
 ```
 
-The statement is now [stale](TERMINOLOGY.md#36-relative-and-absolute-statements). Its stored fingerprint is the old leaf's, and the leaf has changed. It still applies to every read. The list tells its author that the figure was judged against a leaf that no longer has those figures.
+The statement is now [stale](TERMINOLOGY.md#26-relative-and-absolute-statements). Its stored fingerprint is the old leaf's, and the leaf has changed. It still applies to every read. The list tells its author that the figure was judged against a leaf that no longer has those figures.
 
 To say the 3% still holds for the leaf as it now is, send the statement back with `"stamp": {"kind": "Restamp"}`. The server then records the leaf's current fingerprint:
 
@@ -766,7 +766,7 @@ read_tree with-controls | jq -c '.staleMitigationIds'
 
 ## Step 11 — Examine the mitigations in the browser
 
-The browser shows mitigations, applies them and compares their figures, but it cannot create one (at the time of writing). That is why steps 1 to 10 build the data through the API. This step starts from what the script leaves behind: the tree on `main` with three commits, and the scenario `with-controls` with seven commits and four mitigations.
+The browser shows mitigations, applies them and compares their figures, but it cannot create one. That is why steps 1 to 10 build the data through the API. This step starts from what the script leaves behind: the tree on `main` with three commits, and the scenario `with-controls` with seven commits and four mitigations.
 
 ### Open the workspace
 
@@ -784,7 +784,7 @@ The first card in **Load Trees** is the baseline card. It has two controls: the 
 
 ### The card is a table
 
-The card's body is one table. Each row is a mitigation or a node of the tree. Each column is a [selection](TERMINOLOGY.md#45-selection), the set of mitigations a curve is computed under.
+The card's body is one table. Each row is a mitigation or a node of the tree. Each column is a [selection](TERMINOLOGY.md#32-selection), the set of mitigations a curve is computed under.
 
 The card starts with two columns. **Inherent** applies no mitigation. **Residual** applies every mitigation the tree holds. The `+` button after the last column adds a column of your own, named `A`, then `B`, up to `F`. The limit of six comes from the chart, which has eight marker shapes to tell columns apart.
 
@@ -870,7 +870,7 @@ The second card starts with the **Inherent** and **Residual** columns, and with 
 
 Remove the second card with its `−` button.
 
-### Ask a screening query
+### Ask a query
 
 The query pane is below **Load Trees**. **Run** stays disabled until the baseline card has a tree. Type the query of step 9 into **Query Expression**:
 

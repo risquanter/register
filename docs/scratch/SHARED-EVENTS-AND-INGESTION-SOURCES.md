@@ -100,16 +100,16 @@ things at every leaf:
 So a leaf records at most one loss per trial, however often its event would
 happen in a real year (limitation L1).
 
-The losses of one trial are then added up the tree. The glossary calls this
-per-trial addition **combine** (1.7). Every figure the register reports is
+The losses of one trial are then added up the tree. `docs/dev/CONCEPTS.md`
+calls this per-trial addition **combine** (1.1). Every figure the register reports is
 counted off the ten thousand totals at each node. The **loss exceedance curve**
-(glossary 1.11) is one of them: for each loss, the share of trials that lost at
+(glossary 1.7) is one of them: for each loss, the share of trials that lost at
 least that much.
 
 **The property this note is about.** Each leaf's coin uses its own **random
 stream** (glossary 1.6): a sequence of numbers, one per trial, that belongs to
-that leaf alone. So no leaf's coin is related to any other's. The glossary
-states the consequence in 1.8: "Combining this way models risks that are
+that leaf alone. So no leaf's coin is related to any other's.
+`docs/dev/CONCEPTS.md` states the consequence in 1.2: "Combining this way models risks that are
 independent of one another. Two risks that always strike together, or never
 together, are not expressed by summing their losses trial by trial."
 
@@ -290,7 +290,7 @@ The design keeps the 0.10 as one event that both leaves read.
 
 ### 5.4 What stays as it is
 
-- Losses are still added per trial, so combine (glossary 1.7) is unchanged.
+- Losses are still added per trial, so combine (CONCEPTS 1.1) is unchanged.
 - A leaf still records zero or one loss per trial (limitation L1).
 - A leaf with no shared event is the leaf of today.
 
@@ -338,9 +338,9 @@ both needs a third coin. Section 16, question 1, takes that up.
 ## 7. A control in the two-coin design
 
 A **mitigation** is a risk reduction measure recorded on the tree, apart from
-the leaf's own figures (glossary 3.1). That lets the register value a leaf
+the leaf's own figures (glossary 2.1). That lets the register value a leaf
 both ways: **inherent risk** before any mitigation and **residual risk** after
-(glossary 4.4).
+(glossary 3.1).
 
 `api` sits behind a web application firewall. Say it stops 9 attacks in 10.
 *Borrowed from the life table note, stage 14:* a firewall decides by rule, so
@@ -357,7 +357,7 @@ api's own chance, residual     0.8 × 0.1 = 0.08
 
 The register has this form already. A mitigation that multiplies a leaf's
 likelihood by a factor is a **relative statement** at the **parameter stage**
-(glossary 3.2, 3.6).
+(glossary 2.2, 2.6).
 
 The whole example, valued both ways:
 
@@ -858,7 +858,7 @@ A decision read off any of these depends on the spread, and so on the design:
   that figure and heads the section "The aggregate that actually matters:
   ΔTVaR at the portfolio node". TVaR is the mean loss of the worst trials;
 - a query that compares a portfolio's figure with a loss threshold;
-- a cap or a deductible on a portfolio (glossary 3.4), which acts on a trial's
+- a cap or a deductible on a portfolio (glossary 2.4), which acts on a trial's
   total.
 
 ### L3 — Figures come in three kinds
@@ -1033,7 +1033,7 @@ this check before anything is built.
   the risk, compare the portfolio node's curve across branches". One variation
   is one branch.
 - **Selections.** Valuing the tree with and without a mitigation is a selection
-  (glossary 4.5), so the two options of a decision need no second tree.
+  (glossary 3.2), so the two options of a decision need no second tree.
 - **A draft plan.** `docs/dev/SENSITIVITY-ANALYSIS-PLAN.md` describes varying
   "the parameters of one leaf at a time" and ranking leaves by the effect on a
   tree-level figure. Its header says it "Requires redesign before approval". It
@@ -1093,7 +1093,7 @@ Each is a place where the note can be wrong.
    chance. Can a mitigation act on a shared event? Is the shared event a node
    that a query can name and a person can see?
 6. **What does inherent risk mean for `db`?** Its figure changes when a
-   mitigation on `api` is selected. Glossary 4.4 defines inherent and residual
+   mitigation on `api` is selected. Glossary 3.1 defines inherent and residual
    risk per node from the mitigations whose target covers that node.
 7. **What does the design touch in the register?** At least these:
    - the leaf's shape, which gains a reference to a shared event;
@@ -1104,7 +1104,7 @@ Each is a place where the note can be wrong.
      as well;
    - incremental re-simulation, where a change to a shared event affects every
      leaf that names it;
-   - the sentence in glossary 1.8 about independence.
+   - the sentence in CONCEPTS 1.2 about independence.
 8. **Is one leaf per shared event good enough?** The register can hold "CVE-1
    is exploited against the shop" as one leaf today, with the loss stated as
    the total over the assets breached.
@@ -1159,7 +1159,8 @@ All are scratch notes or working documents. None is a settled design.
 
 | Document | What it holds that this note uses |
 |---|---|
-| `docs/user/TERMINOLOGY.md` | the glossary: risk, leaf, trial, random stream, combine, mitigation, inherent and residual risk |
+| `docs/user/TERMINOLOGY.md` | the glossary: risk, leaf, trial, random stream, mitigation, inherent and residual risk |
+| `docs/dev/CONCEPTS.md` | combine, and the independence it models |
 | `docs/scratch/LIFE-TABLE-LEAVES-AND-REACHABILITY.md` | a score turned into a likelihood; reachability deciding which days count; a firewall's 90% as a belief; beliefs updated by tests; splitting an event by cause; a Kubernetes mapping |
 | `docs/scratch/CONTROL-AS-FACT-OR-MITIGATION.md` | a control counted twice; the attack chain with a fixed factor; one CVE on several assets; a tree grouped by CVE; two methods for a likelihood |
 | `docs/scratch/Argumentation-Engine.md` | reachability rules, argumentation graphs, and which engine each needs |

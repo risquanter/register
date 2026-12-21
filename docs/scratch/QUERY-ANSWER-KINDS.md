@@ -1,4 +1,4 @@
-# What a screening query can answer, and four answers it cannot give yet
+# What a query can answer, and four answers it cannot give yet
 
 **Status: exploratory scratch. Not a plan, not a decision record, not a
 decision.** It records four kinds of answer the query language does not give
@@ -6,15 +6,15 @@ today, what each would look like, and what to investigate for each. The
 function and predicate names in the examples that do not exist today are marked
 as invented.
 
-The glossary, `docs/user/TERMINOLOGY.md`, calls a query over a tree a screening
-query (4.5). It has no entry for a range, a scope, an answer variable or a
+The glossary, `docs/user/TERMINOLOGY.md`, defines a query over a tree
+(3.3). It has no entry for a range, a scope, an answer variable or a
 sort. Each is defined where it first appears.
 
 ---
 
 ## 1. What a query answers today
 
-A screening query has the form `Q[op]^{k/n} x (R(x), φ(x))`. The **range** `R`
+A query has the form `Q[op]^{k/n} x (R(x), φ(x))`. The **range** `R`
 picks the members to count over. The **scope** `φ` is the condition counted.
 The answer is satisfied or not, the proportion, the counts, and the list of
 members that matched. The query pane marks those members on the chart.
@@ -47,7 +47,7 @@ def satisfyingSet(
 
 Its documentation says the variable's "inferred sort must be a domain type". A
 **sort** is a kind of thing a variable can range over. The register's knowledge
-base has a mitigation sort: the glossary (4.5) writes `p95(x, m)` under
+base has a mitigation sort: the glossary (3.2) writes `p95(x, m)` under
 `∃m : mitigation`. The register calls `satisfyingSet` today for targeting
 predicates, over nodes.
 
@@ -165,7 +165,7 @@ yes or no.
 
 **To investigate.**
 
-- Which figures may be summed. The glossary, Part 7: "You combine losses, not
+- Which figures may be summed. `docs/dev/CONCEPTS.md`, Part 5: "You combine losses, not
   curves." A mean loss adds across independent leaves. A percentile does not:
   the 95th percentile of a portfolio is not the sum of its leaves' 95th
   percentiles. A sum of percentiles would return a number with no meaning.
@@ -186,7 +186,7 @@ language answers "is it true that". Arithmetic (2.3) is a moderate gap, because
 
 Sums (2.4) are mostly a comparison with general-purpose languages. The tree
 already aggregates correctly, and a sum of percentiles is not meaningful
-(TERMINOLOGY.md Part 7: "You combine losses, not curves").
+(CONCEPTS.md Part 5: "You combine losses, not curves").
 
 ## 4. A related figure a query cannot return
 

@@ -111,7 +111,7 @@ In these models, **boundary** always means trust boundary, in the component
 sense defined below.
 
 The project uses "trust boundary" in a second context. In the codebase, the
-decision records and [TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.1, a trust
+decision records and [CONCEPTS.md](../CONCEPTS.md) §7.1, a trust
 boundary is "the line a value may not cross without being checked". That
 meaning is about values: where a value must be checked, and whose fault a failed
 check is. It also covers boundaries no component drawing shows, such as the

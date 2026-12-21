@@ -390,7 +390,7 @@ does not serve answer variables yet: it answers this query with a 422 naming
 `docs/dev/plans/PLAN-QAV-QUERY-ANSWER-VARIABLES.md` records the work that
 would serve it.
 
-### Exceedance screening
+### Exceedance query
 
 ```
 Q[<=]^{1/4} x (leaf(x), gt_prob(lec(x, 10000000, "inherent"), 0.05))

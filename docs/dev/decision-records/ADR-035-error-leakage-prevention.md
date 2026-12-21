@@ -106,7 +106,7 @@ rather than merely quiet.
 **A secret and a confidential identifier are bounded in opposite directions** —
 see ADR-036 §3 for the matching half — so one rule for both is wrong about one of
 them. Both terms are defined in
-[docs/user/TERMINOLOGY.md](../../user/TERMINOLOGY.md); the constraint is:
+[docs/dev/CONCEPTS.md](../CONCEPTS.md), Part 6; the constraint is:
 
 | | a server log, including `logMessage` | the wire |
 |---|---|---|

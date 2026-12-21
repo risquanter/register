@@ -8,7 +8,7 @@
 
 ## Context
 
-- Analysts need to ask **proportional screening questions** across risk
+- Analysts need to ask **proportional questions** across risk
   trees: "do at least ⅔ of leaves have P95 above 5M?", "which portfolios
   have most children with extreme tail risk?"
 - These questions require iterating over nodes, computing per-node metrics
@@ -37,7 +37,7 @@ the `common` module parses query text with it on both sides
 every referenced node's simulation results, which the browser does not hold
 and which are too large to transfer per query.
 
-A mitigation's targeting predicate is not a screening query. It reads only the
+A mitigation's targeting predicate is not a query. It reads only the
 tree's structure, so `StructuralKnowledgeBase` in `common` evaluates it on
 both sides: the server resolves stored scopes with it, and the browser shows
 the scope of a predicate being written.

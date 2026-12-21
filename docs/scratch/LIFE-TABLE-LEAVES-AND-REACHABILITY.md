@@ -178,15 +178,15 @@ the share of trials with a loss of at least 5 million is the chance of losing
 ## Stage 4 — a control reduces the chance
 
 A firewall sits in front of `db`. The register calls a risk reduction measure a
-**mitigation** (glossary 3.1). It is recorded on the tree, not folded into
+**mitigation** (glossary 2.1). It is recorded on the tree, not folded into
 the leaf's figures. That lets the register value the leaf both ways:
 
-- **Inherent risk** is the leaf before any mitigation (glossary 4.4).
-- **Residual risk** is the leaf after its mitigations (glossary 4.4).
+- **Inherent risk** is the leaf before any mitigation (glossary 3.1).
+- **Residual risk** is the leaf after its mitigations (glossary 3.1).
 
 A mitigation that changes a leaf's likelihood before the simulation runs is a
-**parameter-stage** mitigation (glossary 3.2). It can state its effect in two
-ways (glossary 3.6):
+**parameter-stage** mitigation (glossary 2.2). It can state its effect in two
+ways (glossary 2.6):
 
 - A **relative statement**: "cut the likelihood to a tenth of what it was."
 - An **absolute statement**: "with this control the likelihood is 0.02."
@@ -232,8 +232,8 @@ db                    (portfolio)
 ```
 
 In each trial the register flips each leaf's coin separately and adds the three
-losses. The glossary calls this per-trial addition **combine** (1.7), and says
-of it in 1.8: "Combining this way models risks that are independent of one
+losses. `docs/dev/CONCEPTS.md` calls this per-trial addition **combine** (1.1),
+and says of it in 1.2: "Combining this way models risks that are independent of one
 another."
 Independent means one vulnerability being exploited says nothing about whether
 another is.
@@ -425,7 +425,7 @@ Estate                                   (portfolio)
 ```
 
 A mitigation says what it targets by a condition that picks out a set of nodes
-(glossary 3.1). The two portfolios under `db` exist so that "every leaf under
+(glossary 2.1). The two portfolios under `db` exist so that "every leaf under
 `db, firewall working`" picks out the right three leaves. `batch` does not
 appear in the tree.
 
@@ -586,7 +586,7 @@ only ever asks about a way in from a fixed starting point.
 
 **What one control was worth.** The register can value the tree with any chosen
 set of its mitigations applied. The glossary calls such a set a **selection**
-(4.5). Valuing the tree with the firewall alone and comparing against inherent
+(3.2). Valuing the tree with the firewall alone and comparing against inherent
 risk gives the firewall's worth for the year: 0.70 against 0.58 for the estate,
 and the same comparison for losses. `docs/scratch/MITIGATION-ROI.md` works out
 the comparison for losses: the drop in the mean yearly loss, the drop in the

@@ -1,6 +1,6 @@
 # Threat Model — Docker Compose with persistence
 
-This model covers one deployment of Risquanter Register: Docker Compose with the
+This model covers one deployment of Risquanter: Docker Compose with the
 `frontend` and `persistence` profiles and the env file `.env.irmin`, in auth
 mode `capability-only`. The `observability` profile adds the OpenTelemetry
 collector, and the model says where an element or a threat exists only while
@@ -125,7 +125,7 @@ id is the `refId` of an asset, a data store or an actor. An arrow's label
 begins with the `refId` of a flow. Who can reach a process without a drawn flow
 is read from §2.
 
-**System version:** 0.29.2
+**System version:** 0.29.3
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -251,7 +251,7 @@ under its number.
 | DF8 | T12, T19 | T12, T19 | T12, T9 |
 | DF10 | T13 | T14, T19 | none: batched asynchronous export (`TelemetryLive.scala`). No test proves it |
 | DF11 | T22 | T22 | none: read once at start |
-| DF12 | none: daemon taken as correct | T5, T22. Span attributes: none, the `debug` exporter at `verbosity: normal` prints a summary line per batch. Workspace identifier in the server log: none, permitted ([TERMINOLOGY.md](../../user/TERMINOLOGY.md) §8.3) | T23 |
+| DF12 | none: daemon taken as correct | T5, T22. Span attributes: none, the `debug` exporter at `verbosity: normal` prints a summary line per batch. Workspace identifier in the server log: none, permitted ([CONCEPTS.md](../CONCEPTS.md) §6.3) | T23 |
 | DF13 | T13 | T13 | T13 |
 | DF15 | T21 | none: the file is in the public repository | none: read at start |
 | DF16 | T22 | T22 | T8 |
@@ -310,7 +310,7 @@ control that a test proves in part. The response to each of these three is
 
 ## 6. What a risk tree can be built from
 
-A later tool reads the JSON document and creates a risk tree in Risquanter Register. A
+A later tool reads the JSON document and creates a risk tree in Risquanter. A
 risk tree's leaves are risks, each with a likelihood and a loss distribution,
 and its mitigations change a leaf's likelihood or its loss. This section states
 which fields that tool reads, and which values a person must still supply.

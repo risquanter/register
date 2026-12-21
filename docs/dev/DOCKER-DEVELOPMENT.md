@@ -17,8 +17,8 @@ All images are built locally from source. There are two distinct tiers:
 **Builder bases** — `local/graalvm-builder:25` and `local/irmin-builder:3.11-p2` — install
 heavyweight toolchains (GraalVM/sbt, OCaml/opam) once and are reused across all application
 builds. You build these manually; they rarely change. See
-[ADR-026](../dev/ADR-026-container-image-strategy.md) for the image strategy and
-[ADR-020](../dev/ADR-020-supply-chain-security.md) for supply chain security policy.
+[ADR-026](decision-records/ADR-026-container-image-strategy.md) for the image strategy and
+[ADR-020](decision-records/ADR-020-supply-chain-security.md) for supply chain security policy.
 
 **Application images** — `local/register-server`, `local/frontend`, `local/irmin-prod` — are
 built automatically by `docker compose up`. The compose file uses `pull_policy: build` for
@@ -44,7 +44,7 @@ versioned tag (e.g. `:0.1.1`) while only the `:dev` image exists locally.
 ## One-time setup: Builder base images
 
 Build these once after cloning. Rebuild only when the toolchain version changes — see
-[Image Build Reference](IMAGE-BUILD-REFERENCE.md) for the full command reference and rebuild
+[Image Build Reference](../operate/IMAGE-BUILD-REFERENCE.md) for the full command reference and rebuild
 triggers.
 
 ```bash
@@ -55,7 +55,7 @@ docker build -f containers/builders/Dockerfile.graalvm-builder \
 ```
 
 For Irmin persistence, the Irmin builder base is also required. See
-[Persistent Setup](PERSISTENT-SETUP.md).
+[Persistent Setup](../operate/PERSISTENT-SETUP.md).
 
 ---
 
@@ -107,7 +107,7 @@ Access: **http://localhost:18080**
 docker compose --profile frontend down
 ```
 
-### Use case C: Full stack — register + Irmin + Postgres persistence + nginx frontend
+### Use case C: Full stack — register-server + Irmin + Postgres persistence + nginx frontend
 
 Register-server defaults to in-memory storage for both risk trees and workspace
 metadata. The `.env.irmin` overrides switch it onto the persistent backends.
@@ -208,7 +208,7 @@ This does not apply to nginx mode.
 management needed. Each run uses a unique compose project (`register_it_<uuid>`) for isolation.
 
 **Prerequisite:** `local/irmin-prod:3.11-p2` must exist. Build it with the commands in
-[Image Build Reference](IMAGE-BUILD-REFERENCE.md) if you have not already.
+[Image Build Reference](../operate/IMAGE-BUILD-REFERENCE.md) if you have not already.
 
 ```bash
 # Run all integration tests
@@ -235,62 +235,12 @@ docker network ls --filter name=register_it_ --format '{{.ID}}' | xargs -r docke
 
 ---
 
-## Configuration — Environment Variables
+## Configuration
 
-Configure via `docker-compose.yml`, `.env` file, or inline overrides.
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `REGISTER_SERVER_HOST` | `0.0.0.0` | Server bind address |
-| `REGISTER_SERVER_PORT` | `8090` | Main API server port |
-| `REGISTER_HEALTH_PORT` | `8091` | Health probe port (kubelet liveness/readiness) |
-| `REGISTER_DEFAULT_NTRIALS` | `10000` | Monte Carlo trials run per risk leaf |
-| `REGISTER_TRIAL_PARALLELISM` | `8` | How many trial batches of one leaf run at once |
-| `REGISTER_MAX_CONCURRENT_SIMULATIONS` | `4` | Intended cap on how many risk nodes resolve at once. Not read by the server yet — setting it changes nothing today. Connecting it is planned — PLAN-REF(SIMULATION-CONCURRENCY-BOUNDS), `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md`, which also renames this variable |
-| `REGISTER_SEED3` | `0` | HDR histogram seed 3 (0 = random, ADR-003) |
-| `REGISTER_SEED4` | `0` | HDR histogram seed 4 (0 = random, ADR-003) |
-| `REGISTER_CURVE_TICK_COUNT` | `100` | How many thresholds a loss exceedance curve is sampled at. Chosen by this project: enough for a smooth line on a chart |
-| `REGISTER_CURVE_TAIL_CUTOFF` | `0.005` | Trailing curve ticks below this exceedance probability are not drawn. 0.5% is the Solvency II 1-in-200 year return period |
-| `REGISTER_CORS_ORIGINS` | empty in compose | Allowed CORS origins (comma-separated). The Vite workflow passes `http://localhost:5173`. `localhost:18080` (nginx) is intentionally absent — in that mode the browser only talks to nginx; API calls are proxied server-side so the browser never issues a cross-origin request to port 8090. |
-| `REGISTER_WORKSPACE_TTL` | `72h` | Workspace time-to-live |
-| `REGISTER_WORKSPACE_IDLE_TIMEOUT` | `1h` | Workspace idle expiry |
-| `REGISTER_WORKSPACE_REAPER_INTERVAL` | `5m` | How often the reaper runs |
-| `REGISTER_WORKSPACE_MAX_TREES` | `10` | Max risk trees per workspace. A create beyond it is refused with a 400 before the tree is written |
-| `REGISTER_CASCADE_DELETE_PARALLELISM` | `8` | How many deletes one workspace cascade runs at once. Chosen by this project, not measured |
-| `REGISTER_CONFLICT_SCAN_FETCH_PARALLELISM` | `8` | How many candidate paths a merge's conflict scan fetches from Irmin at once. Chosen by this project, not measured |
-| `OTEL_SERVICE_NAME` | `risk-register` | OpenTelemetry service name |
-| `REGISTER_TELEMETRY_EXPORTER` | `otlp` | Where metrics and traces go. `otlp` sends them to the collector; `console` prints them on the server's own output. Unrelated to `LOG_LEVEL`, which governs application logs |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4317` | OTLP endpoint, used when the exporter is `otlp` |
-| `REGISTER_REPOSITORY_TYPE` | `in-memory` | Set to `irmin` to enable Irmin backend. Read by **both** `register-server` and `frontend` (see `/config.json` below) — one variable, one source of truth, so the two containers can never disagree on whether scenarios are available. |
-| `IRMIN_URL` | `http://localhost:9080` | Irmin GraphQL URL (use `http://irmin:8080` inside compose) |
-| `IRMIN_BRANCH` | `main` | Irmin default branch |
-| `IRMIN_TIMEOUT` | `30s` | Irmin request timeout (HOCON duration, e.g. `30s`, `2m`) |
-| `IRMIN_HEALTHCHECK_ATTEMPT_TIMEOUT` | `5s` | Startup readiness: per-attempt probe timeout (ADR-031) |
-| `IRMIN_HEALTHCHECK_BUDGET` | `45s` | Startup readiness: total bounded wait before failing closed (ADR-031) |
-| `BACKEND_URL` | `http://register-server:8090` | **Frontend (nginx) only** — register-server URL for proxy_pass |
-| `APP_VERSION` | `dev` | **Frontend (nginx) only** — app version shown in the SPA sidebar footer (via `/config.json`); also tags the local images |
-| `REGISTER_DEBUG_UI` | `false` | **Frontend (nginx) only** — set to `true` to show developer debug UI (Design view dirty-state bar) via `/config.json`. Example: `REGISTER_DEBUG_UI=true docker compose --profile frontend up -d` |
-
-### `/config.json` — frontend capability discovery
-
-The `frontend` container's entrypoint script writes `/tmp/config.json` at startup
-(served by nginx at `GET /config.json`, `Cache-Control: no-cache`) from the same
-`REGISTER_REPOSITORY_TYPE` variable `register-server` reads:
-
-```json
-{"scenariosEnabled": true}
-```
-
-`true` when `REGISTER_REPOSITORY_TYPE=irmin`, `false` otherwise. This lets the SPA
-know whether scenario branching is available without an API round trip, and without
-the two containers being configured to disagree — set the variable once, both
-containers read it. The backend's own `ScenarioServiceNotSupported` stub (501 on
-`repository.type=in-memory`) is what actually enforces this; `/config.json` only
-controls whether the SPA shows the UI for it (milestone-2b Phase B item 6). No SPA
-code consumes it yet — there is no scenario UI to gate until item 9 (BranchBar).
-
-Kubernetes: set `REGISTER_REPOSITORY_TYPE` on both the `register-server` and
-`frontend` pod specs from the same source (e.g. the same ConfigMap key).
+Every environment variable, the env files and `/config.json` are described in
+[Configuration](../operate/CONFIGURATION.md). A variable can be set in an env
+file or inline, as in
+`REGISTER_DEBUG_UI=true docker compose --profile frontend up -d`.
 
 ---
 
@@ -319,7 +269,7 @@ curl -s -X POST http://localhost:9080/graphql \
   -H "Content-Type: application/json" \
   -d '{"query":"{ __typename }"}'          # Irmin GraphQL
 curl -s http://localhost:18080/ | grep -q '<html' && echo OK   # nginx frontend
-curl -s http://localhost:18080/config.json                     # {"scenariosEnabled": true|false}
+curl -s http://localhost:18080/config.json                     # {"scenariosEnabled": …, "appVersion": …, "debugUi": …}
 ```
 
 ### Irmin data volume
@@ -352,7 +302,7 @@ docker compose logs -f irmin               # Irmin only
 
 ## See also
 
-- [Image Build Reference](IMAGE-BUILD-REFERENCE.md) — complete build command reference,
+- [Image Build Reference](../operate/IMAGE-BUILD-REFERENCE.md) — complete build command reference,
   rebuild triggers, and CI workflow
-- [Persistent Setup](PERSISTENT-SETUP.md) — Irmin-backed persistence setup
+- [Persistent Setup](../operate/PERSISTENT-SETUP.md) — Irmin-backed persistence setup
 

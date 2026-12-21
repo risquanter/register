@@ -23,7 +23,7 @@ about it.
 
 The register already does the analysis part well. It values a tree of risks,
 and it values the same tree with and without a chosen set of mitigations, which
-the glossary calls a selection (4.5). What it lacks is the record around that
+the glossary calls a selection (3.2). What it lacks is the record around that
 analysis. Today a leaf holds an identifier, a name, its parent, a likelihood
 (the field is named `probability` in the code), a loss distribution and a seed. A mitigation holds an identifier, a name, a
 target, a spec and a precedence. Neither holds a description, an owner, a date,
@@ -68,8 +68,8 @@ Ordered by how much each gives for its size.
 | 4 | Requirement references | mitigation | Which framework requirements the control meets, as a structured pair (see below) |
 | 5 | Review date | leaf, portfolio | When the risk was last reviewed and when the next review is due. An ISMS requires periodic review |
 | 6 | Test records | mitigation | The evidence the control works, and the input to the update of stage 15 (see below) |
-| 7 | Appetite point | the tree's root | One loss and one chance, such as "a loss of 10 million at most 1 year in 20". The root's loss exceedance curve is out of appetite where it passes above that point. A screening query can already test one such point, with `gt_prob` and `lec`. The addition is storing the point with the tree |
-| 8 | Control report | read only | Per mitigation: owner, status, requirements, tests, and its worth: the inherent figure against the figure with that one mitigation selected (glossary 4.5). No new data, only a view of items 1 to 6 beside the existing valuation |
+| 7 | Appetite point | the tree's root | One loss and one chance, such as "a loss of 10 million at most 1 year in 20". The root's loss exceedance curve is out of appetite where it passes above that point. A query can already test one such point, with `gt_prob` and `lec`. The addition is storing the point with the tree |
+| 8 | Control report | read only | Per mitigation: owner, status, requirements, tests, and its worth: the inherent figure against the figure with that one mitigation selected (glossary 3.2). No new data, only a view of items 1 to 6 beside the existing valuation |
 
 An **ISMS**, an information security management system, is the management
 cycle ISO 27001 defines: scope, policy, risk assessment, risk treatment,

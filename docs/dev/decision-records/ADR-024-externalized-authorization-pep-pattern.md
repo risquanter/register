@@ -176,6 +176,6 @@ trait BootstrapProvisioner:
 ## References
 
 - [ADR-012: Service Mesh Strategy](./ADR-012.md) — mesh validates JWT; app extracts claims only
-- [AUTHORIZATION-PLAN.md](./plans/AUTHORIZATION-PLAN.md) — Layer 2 design, SpiceDB provisioning, ops paths
+- [AUTHORIZATION-PLAN.md](../plans/AUTHORIZATION-PLAN.md) — Layer 2 design, SpiceDB provisioning, ops paths
 - Google Zanzibar: Google's Consistent, Global Authorization System (2019) — reference for PDP/PAP separation
 - XACML 3.0 (OASIS) — formalizes PEP/PDP/PAP/PIP roles

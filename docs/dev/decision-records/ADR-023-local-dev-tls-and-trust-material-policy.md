@@ -142,8 +142,8 @@ sslmode = disable  # LOCAL DEV ONLY; forbidden in staging/prod
 
 | Location | Pattern |
 |----------|---------|
-| `docs/AUTHORIZATION-PLAN.md` | TLS-by-default local cluster posture + security notes |
-| `docs/DOCKER-DEVELOPMENT.md` (or new ops doc) | Local trust bootstrap instructions (mkcert/local CA hints) |
+| `docs/dev/plans/AUTHORIZATION-PLAN.md` | TLS-by-default local cluster posture + security notes |
+| `docs/dev/DOCKER-DEVELOPMENT.md` (or new ops doc) | Local trust bootstrap instructions (mkcert/local CA hints) |
 | Kubernetes overlays/charts | HTTPS ingress and local-only exception overlays |
 | Secret management docs | No private trust material in repo; secret injection workflow |
 | PostgreSQL provisioning scripts/charts | Per-service DB and least-privilege roles |
@@ -154,4 +154,4 @@ sslmode = disable  # LOCAL DEV ONLY; forbidden in staging/prod
 
 - [ADR-012: Service Mesh Strategy](./ADR-012.md)
 - [ADR-022: Secret & Credential Handling](./ADR-022-secret-handling.md)
-- [AUTHORIZATION-PLAN.md](./AUTHORIZATION-PLAN.md)
+- [AUTHORIZATION-PLAN.md](../plans/AUTHORIZATION-PLAN.md)

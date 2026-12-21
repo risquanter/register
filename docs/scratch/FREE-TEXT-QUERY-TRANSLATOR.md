@@ -1,7 +1,7 @@
 # The query language, and a small language model that translates into it
 
 **Status: exploratory scratch. Not a plan, not a decision record, not a
-decision.** It records the review's verdict on giving Risquanter Register a
+decision.** It records the review's verdict on giving Risquanter a
 query language of its own, the idea of a small language model that translates a
 free-text question into that language, the review's comparison of that
 language with SQL as the model's target, and what an investigation would have
@@ -13,8 +13,8 @@ judgement)* are the review's inference, not something a source states.
 its `docs/STRATEGY-answer-set-queries.md` calls "vql-engine 0.24.0
 (unreleased)".
 
-The glossary, `docs/user/TERMINOLOGY.md`, calls a query over a tree a screening
-query (4.5). It has no entry for a language model, a translator, an answer set
+The glossary, `docs/user/TERMINOLOGY.md`, defines a query over a tree
+(3.3). It has no entry for a language model, a translator, an answer set
 or a candidate. Each is defined where it first appears.
 
 ---
@@ -24,7 +24,7 @@ or a candidate. Each is defined where it first appears.
 A security officer types a question in ordinary words, such as "do most of our
 cyber risks exceed five million in a bad year?". A **language model** is a
 program trained on text to produce text. A small one, trained for this one job,
-turns the question into a screening query. Risquanter Register then parses and
+turns the question into a query. Risquanter then parses and
 evaluates the query as it does any other.
 
 The claim behind the idea: the register's query language suits this better than
@@ -43,7 +43,7 @@ plan step back into a sentence."
 
 **In the register now, at 0.23.0:**
 
-- Boolean screening queries: a range, a scope and a proportional quantifier
+- Boolean queries: a range, a scope and a proportional quantifier
   (`~`, `>=` or `<=`, a ratio k/n, and a tolerance that is 0.1 unless the query
   states one).
 - Typed binding against the catalog the register declares. A mismatch is a
@@ -183,7 +183,8 @@ Definition 2 requires ("S ≠ ∅"). It also has to write the dialect.
   question for each.
 - **Questions out of scope.** This language cannot state a sum of percentiles,
   so the translator must refuse it. A SQL model writes `SUM(p95)`, which the
-  glossary rules out (Part 7: "You combine losses, not curves").
+  `docs/dev/CONCEPTS.md` rules out (Part 5: "You combine losses, not
+  curves").
 - **Where SQL wins otherwise.** "Which" and "how much" work in SQL today.
   Free-text questions are mostly "which" and "how much", so a translator into
   this language depends on answers it does not give yet.
@@ -300,7 +301,7 @@ boundaries until the register adopts 0.24.0.
 The questions count things over a tree whose figures are computed on demand.
 "Do at least two thirds of the leaves under Cyber exceed 5 million?" is one
 line here and a four-way join in SQL. The language is read-only, its vocabulary
-is the 13 predicates and 5 functions Risquanter Register declares, and every
+is the 13 predicates and 5 functions Risquanter declares, and every
 query is type-checked before it runs. The price is that query evaluation is
 built here. "Which" questions are the current example.
 
@@ -335,7 +336,7 @@ No. Percentiles do not add, and the tree already combines losses trial by
 trial, so a portfolio is the correct total.
 
 **Can I ask "improves by at least a million"?**
-Not today. The grammar has `+`, `−`, `*` and `/`, and Risquanter Register
+Not today. The grammar has `+`, `−`, `*` and `/`, and Risquanter
 declares no arithmetic function. Whether catalog work alone closes the gap is
 untested.
 

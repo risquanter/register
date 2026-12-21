@@ -1,6 +1,6 @@
 # Image Build Reference
 
-Complete reference for every `docker build` command. See [Docker Development Guide](DOCKER-DEVELOPMENT.md) for compose use cases, integration test setup, and configuration reference. For day-to-day development, builder
+Complete reference for every `docker build` command. See the [Docker development guide](../dev/DOCKER-DEVELOPMENT.md) for compose use cases and integration test setup, and [Configuration](CONFIGURATION.md) for every variable. For day-to-day development, builder
 bases are built once; application images are built automatically by `docker compose up`.
 
 ## Builder bases (manual, one-time)
@@ -43,7 +43,7 @@ docker build -f containers/prod/Dockerfile.irmin-prod \
   -t local/irmin-prod:3.11-p2 \
   containers/prod/
 
-# Register server — GraalVM native binary on distroless (~5-10 min)
+# register-server — GraalVM native binary on distroless (~5-10 min)
 # Requires: local/graalvm-builder:25
 docker build -f containers/prod/Dockerfile.register-prod \
   -t local/register-server:${APP_VERSION} .

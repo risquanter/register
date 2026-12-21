@@ -364,7 +364,7 @@ more, so that count is stale whichever order is chosen.
 ### S3-3 (ownership gap, medium) — TODO 40 is implemented by M4 without being told
 
 TODO 40, "Bound the multi-LEC endpoint's node-id list", is marked open and
-proposes sharing one bounding mechanism with TODO 41 (screening-query input
+proposes sharing one bounding mechanism with TODO 41 (query input
 bounds) rather than re-implementing per endpoint. M4 slice 1 adds
 `MaxRequestedNodes = 10000` inside `LECCurvesMultiRequest`, which closes TODO 40
 with a per-endpoint constant — the outcome TODO 40 asked to avoid.

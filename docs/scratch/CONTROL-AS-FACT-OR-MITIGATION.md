@@ -49,8 +49,8 @@ entered both ways:        scale 0.5 on 0.10       likelihood 0.05
 The third line credits the firewall twice.
 
 A second effect follows from the first way. A control entered as a fact is
-inside inherent risk (glossary 4.4). No mitigation exists for it, so no
-selection (glossary 4.5) can value the tree with and without it. Its worth is
+inside inherent risk (glossary 3.1). No mitigation exists for it, so no
+selection (glossary 3.2) can value the tree with and without it. Its worth is
 not reported, and a query for the mitigations in effect on an asset does not
 show it.
 
@@ -96,7 +96,7 @@ form and a 90% mitigation for the same firewall are the double count.
 Three details follow from the rule.
 
 - **The leaves need a place the mitigation can target.** A targeting predicate
-  "may use only the tree's structure" (glossary 3.8). So the step that builds
+  "may use only the tree's structure" (glossary 2.8). So the step that builds
   the tree puts the leaves of the "firewall working" case under their own
   portfolio, as stage 8 does.
 - **A control that worked for part of a row cuts the row.** A mitigation has no
@@ -240,7 +240,7 @@ simulated separately:
 
 The error is small where likelihoods are small. It sits in the trials with
 several losses, which are the tail of the loss exceedance curve (glossary
-1.11).
+1.7).
 
 This is the limit of the life table note's stage 11.
 `docs/scratch/DEPENDENCE.md` records its cause: "leaves simulate
@@ -284,8 +284,9 @@ None of them covers one CVE on several workloads. A software bill of materials
 with shared base images produces that case for most of its vulnerabilities.
 
 The simulation has no leaf whose event depends on another leaf's event. Each
-leaf owns its random streams, and the glossary says of the per-trial sum:
-"Combining this way models risks that are independent of one another" (1.8).
+leaf owns its random streams, and `docs/dev/CONCEPTS.md` says of the per-trial
+sum: "Combining this way models risks that are independent of one another"
+(1.2).
 
 ---
 
@@ -411,7 +412,7 @@ sits between the two.
 2. **Which controls get an efficiency** (Part 1).
 3. **Which method writes the leaves, and at which grouping** (Parts 6 and 7).
 4. **Targeting by asset.** A targeting predicate "may use only the tree's
-   structure" (glossary 3.8). A mitigation in effect on an asset can be written
+   structure" (glossary 2.8). A mitigation in effect on an asset can be written
    today only where the tree has a portfolio for that asset.
 5. **Whose loss a leaf draws.** The business states a loss distribution for an
    asset. Every CVE leaf under the asset draws from it separately, so two

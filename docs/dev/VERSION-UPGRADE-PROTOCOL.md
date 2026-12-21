@@ -3,8 +3,8 @@
 A map for version bumps and dependency changes: what is pinned where, what a
 change triggers downstream, and which document holds the actual commands.
 This file does **not** repeat build instructions — those live in the
-register-dev skill, `docs/user/IMAGE-BUILD-REFERENCE.md`, and
-`docs/user/DOCKER-DEVELOPMENT.md`. Policy (pinning, cooldown, trust,
+register-dev skill, `docs/operate/IMAGE-BUILD-REFERENCE.md`, and
+`docs/dev/DOCKER-DEVELOPMENT.md`. Policy (pinning, cooldown, trust,
 signatures) lives in `docs/dev/decision-records/ADR-020-supply-chain-security.md`.
 
 ---

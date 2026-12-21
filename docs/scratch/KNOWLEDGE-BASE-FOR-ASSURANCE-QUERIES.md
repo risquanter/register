@@ -38,7 +38,7 @@ appears.
 
 ### The query form
 
-The glossary calls a query over a tree a screening query (4.5). The engine
+The glossary defines a query over a tree (3.3). The engine
 evaluates one sentence shape. From
 `core/src/main/scala/vql/parser/VagueQueryParser.scala` in the engine:
 
@@ -110,7 +110,7 @@ The predicates the register offers today:
 
 Three functions read the simulation: `p95(x, m)`, `p99(x, m)` and
 `lec(x, t, m)`. The last one gives the chance that node `x` loses at least `t`.
-The final slot names the selection the tree is valued with (glossary 4.5): the
+The final slot names the selection the tree is valued with (glossary 3.2): the
 constant `inherent`, the constant `residual`, or a bound mitigation variable.
 The two constants are written quoted in a query, as in `p95(x, "residual")`. A
 bound `m` means the tree valued with that one mitigation alone. The code maps
@@ -247,7 +247,7 @@ Three pieces, all in the register:
 ## Question 1 — how many requirements have a control of a given effectiveness
 
 **The criterion.** The loss exceedance curve gives, for a node and a loss, the
-chance of losing at least that much (glossary 1.11). Take as the criterion: a
+chance of losing at least that much (glossary 1.7). Take as the criterion: a
 control is adequate if the tree's root, valued with that control alone, has at
 most a 5% chance of losing 10 million or more.
 
@@ -314,7 +314,7 @@ a sum of costs. A query returns a proportion. So the question takes two steps.
    satisfying set. `MitigationScopeResolver.scala` does it for every targeting
    condition, over nodes.
 2. **The figure.** The tree is valued once with no mitigation, and once with
-   that set as the selection (glossary 4.5). The mean loss of each is read off,
+   that set as the selection (glossary 3.2). The mean loss of each is read off,
    and the costs of the set are added. The example reads the figures at the
    root. At which node a benefit is measured is the ROI plan's open Decision 5.
 

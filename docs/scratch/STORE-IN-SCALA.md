@@ -6,8 +6,8 @@ Scala would have to take into account. Nothing in it is ruled. Statements about
 Irmin's own library are marked where they were not checked against Irmin's
 source.
 
-`docs/user/TERMINOLOGY.md`, the project's glossary, defines the fingerprint and
-the cache key (Part 2) and the store as a peer (8.1). It has no entry for a
+`docs/dev/CONCEPTS.md` defines the fingerprint and the cache key (Part 2) and
+the store as a peer (7.1). It has no entry for a
 commit, a branch, a merge base or a projection. Each is defined where it first
 appears.
 
@@ -15,7 +15,7 @@ appears.
 
 ## 1. The question
 
-Risquanter Register keeps its trees in Irmin, a store written in OCaml. Irmin
+Risquanter keeps its trees in Irmin, a store written in OCaml. Irmin
 records every save as a **commit**, a snapshot of the whole store with a link
 to the commit before it. A **branch** is a name that points at one commit. The
 register runs Irmin as a separate server and reaches it over GraphQL.
@@ -208,7 +208,7 @@ def hashOf(leaf: RiskLeaf): ContentHash =
 The general form: a stored type declares its projections, and the store keeps
 one hash per projection per node, combined up the tree. Three uses then become
 one mechanism: the cache key, the list of nodes a commit changed, and the
-fingerprint an absolute statement records (glossary 3.6).
+fingerprint an absolute statement records (glossary 2.6).
 
 To settle: how a projection's encoding is kept stable across releases, which
 `LeafSimContent` does today with a private encoder and a snapshot test.
@@ -235,7 +235,7 @@ field. Whether a mitigation and a node need different rules.
 
 A store that keeps every past version resists deletion by design. A workspace
 expires after 72 hours or an hour of no use, both this project's defaults
-(glossary 8.2), and its data is meant to go. A plan states how a workspace's
+(CONCEPTS 6.2), and its data is meant to go. A plan states how a workspace's
 history is removed for good, and when the objects only it referenced are
 reclaimed. With a store per workspace (TODO item 63) deletion is dropping one
 store.

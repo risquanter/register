@@ -1,4 +1,4 @@
-# Risk Register - Architecture Documentation
+# Architecture
 
 **This document owns how the system is built**: layer boundaries, dependency
 direction, data flow through a simulation, the repository and cache contracts,
@@ -6,7 +6,8 @@ and the concurrency model. Everything in it describes the code as it now is.
 
 It does not own three things. The domain concepts — what a risk, a loss
 distribution, an LEC or a mitigation *is* — are in
-[docs/user/TERMINOLOGY.md](../user/TERMINOLOGY.md). The binding design
+[docs/user/TERMINOLOGY.md](../user/TERMINOLOGY.md), and how the figures are
+computed from them is in [docs/dev/CONCEPTS.md](CONCEPTS.md). The binding design
 constraints are in the `adr-constraints` skill. What is being built and whether
 it is done is in [docs/dev/plans/](plans/) — so this document carries no
 roadmap, no future sections and no status markers.
@@ -28,32 +29,29 @@ roadmap, no future sections and no status markers.
 11. [Testing Strategy](#testing-strategy)
 12. [Data Volume and Caching](#data-volume-and-caching)
 13. [Scope and Responsibilities](#scope-and-responsibilities)
-14. [Implementation Status](#implementation-status)
-15. [Appendix A: HDR Histogram for Million-Scale Trials](#appendix-a-hdr-histogram-for-million-scale-trials)
-16. [Appendix B: ZIO Metrics Bridge for Runtime Observability](#appendix-b-zio-metrics-bridge-for-runtime-observability)
+14. [Appendix A: HDR Histogram for Million-Scale Trials](#appendix-a-hdr-histogram-for-million-scale-trials)
 
 ---
 
 ## Executive Summary
 
-**Risk Register** is a functional Scala application for hierarchical Monte Carlo risk simulation. It enables users to model complex risk portfolios as trees, execute simulations, and analyze Loss Exceedance Curves (LECs).
+**Risquanter** is a functional Scala application for hierarchical Monte Carlo risk simulation. It lets users model risk portfolios as trees, simulate them, and analyse Loss Exceedance Curves (LECs).
 
-**Current State:**
-- ✅ Core simulation engine functional with parallel execution
-- ✅ Type-safe domain model using Iron refinement types
-- ✅ Clean separation of concerns (domain/service/HTTP layers)
-- ✅ Typed refusals: a `ValidationError` is a location and a `FieldProblem`, both closed sets; the sentence is rendered where it is shown, and `ValidationErrorCode` is derived from the problem
-- ✅ BuildInfo integration for version management
-- ✅ Sparse storage architecture validated and optimized
-- ✅ Configuration externalized via ZIO Config + application.conf with env-var overrides
-- ✅ Structured logging with ZIO + Logback (JSON encoder pending for production)
-- ✅ DTO/Domain separation complete (validation-during-parsing)
+- The simulation engine runs in parallel.
+- The domain model is typed with Iron refinement types.
+- Domain, service and HTTP layers are separate.
+- A refusal is typed: a `ValidationError` is a location and a `FieldProblem`, both closed sets. The sentence is rendered where it is shown, and `ValidationErrorCode` is derived from the problem.
+- The version comes from `build.sbt` through BuildInfo.
+- Trial outcomes are stored sparsely.
+- Configuration is read by ZIO Config from `application.conf`, with environment-variable overrides.
+- Logging goes through ZIO and Logback in plain text.
+- Request DTOs are decoded through the domain's smart constructors, so validation happens while parsing.
 
 ---
 
 ## Current Architecture State
 
-### ✅ **What Works Well**
+### Design properties
 
 #### 1. **Type Safety with Iron Refinement Types**
 ```scala
@@ -129,9 +127,7 @@ val appLayer = ZLayer.make[WorkspaceTreeController & Server](
 
 ## Architectural Considerations
 
-### **DTO/Domain Model Separation** (Implemented)
-
-**Status:** ✅ Complete
+### **DTO/Domain Model Separation**
 
 **Approach:** Validation-during-parsing with private intermediate DTOs
 
@@ -155,54 +151,35 @@ val appLayer = ZLayer.make[WorkspaceTreeController & Server](
 
 ---
 
-### **Structured Logging** (Implemented)
+### **Structured Logging**
 
-**Status:** ✅ Application-level logging complete
+ZIO logging (`ZIO.logInfo`, `logWarning`, `logDebug`, `logError`) used throughout all service layers per ADR-002. Routed via `zio-logging-slf4j2` bridge to Logback with env-configurable levels (`LOG_LEVEL`). OpenTelemetry tracing and metrics are a separate pipeline from logging, wired by `TelemetryLive.configured` as a single SDK serving both signals. Which exporter it builds comes from `register.telemetry.exporter`, which defaults to `otlp` and is overridden per environment with `REGISTER_TELEMETRY_EXPORTER`. Under `otlp` the data goes to the collector, which republishes it in Prometheus format on port 8889; under `console` it is printed on the server's own output, for running without a collector.
 
-**Current:** ZIO logging (`ZIO.logInfo`, `logWarning`, `logDebug`, `logError`) used throughout all service layers per ADR-002. Routed via `zio-logging-slf4j2` bridge to Logback with env-configurable levels (`LOG_LEVEL`). OpenTelemetry tracing and metrics are a separate pipeline from logging, wired by `TelemetryLive.configured` as a single SDK serving both signals. Which exporter it builds comes from `register.telemetry.exporter`, which defaults to `otlp` and is overridden per environment with `REGISTER_TELEMETRY_EXPORTER`. Under `otlp` the data goes to the collector, which republishes it in Prometheus format on port 8889; under `console` it is printed on the server's own output, for running without a collector.
-
-**Remaining (production deployment):** Swap Logback plain-text encoder to JSON encoder (e.g., `logstash-logback-encoder`) for structured log aggregation in containerised environments. Request-ID correlation and user context headers are Kubernetes deployment concerns, not application-level gaps.
+Logback writes plain text. Request-ID correlation and user context headers are concerns of the deployment, not of the application.
 
 ---
 
 ## Technology Stack
 
-### **Core Framework**
-- **Scala:** 3.6.4
-- **ZIO:** 2.1.24 (effect system, concurrency, dependency injection)
-- **ZIO Prelude:** 1.0.0-RC44 (Validation, type classes)
-- **ZIO Test:** 2.1.24 (property-based testing)
+Versions are pinned in `build.sbt` and `project/build.properties`, which are the
+only record of them.
 
-### **Type Safety**
-- **Iron:** 3.2.2 (refinement types, opaque types)
-- **Metalog Distribution:** Custom implementation
-
-### **HTTP Layer**
-- **Tapir:** 1.13.4 (endpoint definition)
-- **ZIO HTTP:** (server implementation)
-- **ZIO JSON:** 0.8.0 (serialization)
-
-### **Configuration**
-- **ZIO Config:** 4.0.2 (with zio-config-magnolia, zio-config-typesafe)
-- **Typesafe Config:** 1.4.3
-
-### **Logging**
-- **ZIO Logging:** 2.5.2
-- **Logback:** 1.5.23
-- **ZIO Logging SLF4J Bridge:** 2.5.2
-
-### **Observability**
-- **ZIO Telemetry:** 3.1.13 (OpenTelemetry bridge for tracing + metrics)
-- **OpenTelemetry SDK:** 1.57.0 (traces, metrics, OTLP + console exporters)
-
-### **Testing**
-- **ZIO Test:** Unit & property-based tests
-- **ScalaCheck:** Property generators (via Iron)
-- **Testcontainers:** (Planned - for integration tests)
-
-### **Build Tools**
-- **SBT:** 1.x
-- **ScalaJS:** Cross-compilation for frontend
+- **Language and build:** Scala 3, sbt, Scala.js for the frontend.
+- **Effects:** ZIO (effects, concurrency, dependency injection) and ZIO Prelude
+  (`Validation`, type classes).
+- **Types:** Iron (refinement types, opaque types).
+- **Distributions and randomness:** the first-party libraries
+  `metalog-distribution` and `hdr-rng`.
+- **Queries:** the first-party library `vql-engine`.
+- **HTTP:** Tapir (endpoint definitions), ZIO HTTP (server), ZIO JSON
+  (serialisation).
+- **Configuration:** ZIO Config over Typesafe Config.
+- **Logging:** ZIO Logging, its SLF4J bridge, and Logback.
+- **Observability:** ZIO Telemetry and the OpenTelemetry SDK, with OTLP and
+  console exporters.
+- **Testing:** ZIO Test with property tests, ScalaCheck generators through Iron,
+  and Docker Compose for the integration tests' Irmin.
+- **Frontend:** Laminar, built with Vite.
 
 ---
 
@@ -291,11 +268,11 @@ private[cache] final case class PortfolioLosses private (
 
 The current sparse storage approach using `Map[TrialId, Loss]` provides excellent scaling characteristics:
 
-- ✅ **Handles 10k trials efficiently today** - Sparse maps with 100-5000 entries (typical for low-probability events)
-- ✅ **Scales to 1M trials with more cores/memory** - Parallel collections leverage multi-core CPUs without architectural changes
-- ✅ **Scales to 100M trials with distributed workers** - Referential transparency enables trivial distribution across compute nodes
-- ✅ **Preserves exact aggregation semantics at any scale** - Trial-level merge maintains mathematical correctness for portfolio aggregation
-- ✅ **Maintains provenance/reproducibility guarantees** - Complete trial-by-trial reconstruction from stored metadata
+- **10 000 trials** - a sparse map holds 100 to 5 000 entries for a low-probability event
+- **More trials on one machine** - the trials of a leaf are split into batches that run on several cores
+- **Trials across machines** - every draw is a pure function of its inputs, so trial ranges can be computed apart and merged
+- **Exact aggregation** - losses are merged trial by trial, so a portfolio's total is exact at any trial count
+- **Reproducibility** - every trial can be recomputed from the stored parameters and seeds
 
 **Why sparse storage works well:**
 - **Memory efficiency for low-probability events:** A 0.01 probability risk with 10,000 trials stores ~100 map entries (~1.6KB), not 10,000 entries
@@ -349,8 +326,8 @@ See [Appendix A: HDR Histogram for Million-Scale Trials](#appendix-a-hdr-histogr
 ┌─────────────────────────────────────────────────┐
 │ Repository Layer (modules/server)               │
 │  - RiskTreeRepository: Persistence interface    │
-│  - InMemory: Development implementation         │
-│  - (Future: PostgreSQL, DynamoDB)               │
+│  - InMemory: no history, no scenarios           │
+│  - Irmin: commits, history and scenarios        │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -688,11 +665,11 @@ test("parallel vs sequential produce identical results") {
 - ❌ Raw trial data not returned (10K doubles = 80KB) - Metalog representation used instead
 - ❌ Tree node pagination not required - full tree loaded on demand
 
-### **Caching Strategy** ✅ (Implemented — content-addressed)
+### **Caching Strategy** (content-addressed)
 
 The domain terms used here — random stream, seed, seed entity id, fingerprint,
-cache entry — are defined in `docs/user/TERMINOLOGY.md` §1.6 and the end of
-Part 2. This section says how they map onto the code.
+cache entry — are defined in `docs/user/TERMINOLOGY.md` §1.6 and at the end of
+`docs/dev/CONCEPTS.md` Part 2. This section says how they map onto the code.
 
 **What a draw depends on.** Every random number comes from
 `HDR.generate(counter, entityId, varId, seed3, seed4)` in the `hdr-rng` library,
@@ -767,45 +744,33 @@ never a wrong result.
 
 ### **Component Responsibilities**
 
-| Component | Responsibility | Status |
+| Component | Responsibility | Where it runs |
 |-----------|---------------|--------|
 | **Ingress** | TLS, rate limiting, routing | Infrastructure |
-| **Service Mesh** | Auth, authz, mTLS, telemetry | Infrastructure |
+| **Service mesh** | Token validation, mTLS, telemetry | Infrastructure |
 | **Keycloak** | Identity provider (OAuth2/OIDC) | Infrastructure |
-| **OPA** | Policy decisions (RBAC) | Infrastructure |
-| **Risk Register** | Business logic, simulation | **This Application** |
-| **PostgreSQL** | Risk tree persistence | Future |
-| **Redis** | Caching, rate limiting | Future |
+| **OPA** | Coarse role checks in the mesh | Infrastructure |
+| **SpiceDB** | Relationships for fine-grained authorization | Infrastructure |
+| **register-server** | Business logic, simulation, authorization checks | This repository |
+| **Irmin** | Risk trees, their history and scenarios | This repository's compose stack |
+| **PostgreSQL** | Workspace records | This repository's compose stack |
 
-### **What Risk Register Does NOT Do**
-- ❌ JWT parsing/validation (service mesh does this)
-- ❌ Password management (Keycloak does this)
-- ❌ TLS termination (ingress does this)
-- ❌ Policy enforcement (OPA does this)
+### **What the application does not do**
+- Parse or validate sign-in tokens: the service mesh does.
+- Manage passwords: Keycloak does.
+- Terminate TLS: the ingress does.
+- Write authorization relationships: provisioning outside the application does (ADR-024).
 
-### **What Risk Register DOES Do**
-- ✅ Extract user context from headers (`X-User-Id`, `X-User-Roles`)
-- ✅ Propagate context through ZIO fiber refs
-- ✅ Audit logging (who did what, when)
-- ✅ Business logic (risk simulation)
-- ✅ Horizontal scaling (stateless design)
-
----
-
-## Implementation Status
-
-Key completed work:
-- ✅ Configuration management (ZIO Config with application.conf)
-- ✅ DTO/Domain separation (validation-during-parsing)
-- ✅ Error handling (typed error codes, field paths)
-- ✅ Structured logging (ZIO + Logback + OpenTelemetry; JSON encoder swap is a deployment task)
+### **What the application does**
+- Reads the user's identity and roles from the mesh-injected headers `x-user-id` and `x-user-roles`.
+- Checks each protected request against SpiceDB in `fine-grained` mode, failing closed (ADR-024, ADR-030).
+- Runs the business logic and the simulation.
 
 ---
 
 ## Appendix A: HDR Histogram for Million-Scale Trials
 
-**Decision:** High Dynamic Range (HDR) Histogram approach evaluated and determined to be **Not Applicable**  
-**Status:** ✅ Sparse storage validated as optimal for this use case
+**Decision:** High Dynamic Range (HDR) Histogram approach evaluated and determined to be **Not Applicable**
 
 > **Note:** This appendix discusses **HDR Histogram** (a data structure for recording value distributions), not to be confused with **HDR PRNG** (the deterministic pseudo-random number generator used elsewhere in this codebase for reproducible sampling).
 
@@ -913,70 +878,3 @@ record that is no longer in force is moved to `docs/archive/decision-records/`,
 where it stays readable and is not maintained against the code. No summary copy
 is maintained here — a duplicated index drifts from the files it summarizes.
 
----
-
-## Appendix B: ZIO Metrics Bridge for Runtime Observability
-
-**Status:** Available but not yet implemented  
-**Priority:** Low (nice-to-have)
-
-### Context
-
-The current telemetry implementation uses OpenTelemetry directly for:
-- **Tracing** - Distributed spans via `Tracing` service
-- **Metrics** - Business metrics via `Meter` service (counters, histograms)
-
-ZIO has built-in runtime metrics (fiber counts, execution times, etc.) that are separate from our OpenTelemetry instrumentation.
-
-### Technical Option
-
-zio-telemetry provides `OpenTelemetry.zioMetrics` layer that bridges ZIO's internal metrics to OpenTelemetry exporters. Combined with `DefaultJvmMetrics`, this provides comprehensive runtime observability with zero additional instrumentation code.
-
-### Implementation
-
-```scala
-// In Application.scala appLayer, add:
-import zio.metrics.jvm.DefaultJvmMetrics
-
-val appLayer: ZLayer[Any, Throwable, ...] =
-  ZLayer.make[...](
-    // ... existing layers ...
-    
-    // Optional: Bridge ZIO runtime metrics to OpenTelemetry
-    OpenTelemetry.zioMetrics,
-    
-    // Optional: JVM metrics (heap, GC, threads)
-    DefaultJvmMetrics.liveV2.unit
-  )
-```
-
-### Metrics Provided
-
-| Category | Metrics |
-|----------|---------|
-| **JVM Heap** | `jvm.memory.used`, `jvm.memory.committed`, `jvm.memory.max` |
-| **GC** | `jvm.gc.duration`, `jvm.gc.count` |
-| **Threads** | `jvm.threads.count`, `jvm.threads.daemon` |
-| **ZIO Runtime** | Fiber execution times, fiber counts (when enabled) |
-
-### Trade-offs
-
-| Pros | Cons |
-|------|------|
-| Zero instrumentation code | Additional telemetry volume |
-| Standard JVM metrics | May clutter dashboards |
-| Useful for capacity planning | Requires filtering in observability backend |
-| Free with existing OpenTelemetry setup | Minor runtime overhead |
-
-### Recommendation
-
-**Defer until production deployment.** JVM metrics are most valuable when:
-1. Running in containers with resource limits
-2. Debugging memory leaks or GC pressure
-3. Capacity planning for scaling decisions
-
-For development, the current business metrics (operations counter, simulation duration, trials counter) provide sufficient observability.
-
----
-
-**Document Status:** Architecture reference (stable)

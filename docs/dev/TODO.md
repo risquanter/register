@@ -48,10 +48,11 @@ scaladoc, the LEC axis/tooltip labels, the API tutorial, and the form hint
 real inputs, which is what makes the lognormal sub-unit mitigation case
 (`docs/dev/plans/PLAN-LOGNORMAL-BOUND-POSITIVITY.md`) rare rather than frequent.
 
-**Not yet scoped.** Decide the canonical convention (dollars verbatim vs a declared
-unit with real scaling), then reconcile scaladoc, `TERMINOLOGY.md`, LEC axis/tooltip
-labels, the API tutorial, and the form hints. Surfaced 2026-10-01 while reviewing
-the lognormal bound positivity plan.
+**Scoped.** The convention is ruled: a loss has no unit, and
+`docs/user/TERMINOLOGY.md` 1.3 says so. The charts, the form hint and the
+comments are brought to it in `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS.md`,
+section "A loss has no unit". Surfaced 2026-10-01 while reviewing the lognormal
+bound positivity plan.
 
 ---
 
@@ -1532,7 +1533,7 @@ tests (`sbt server/test`) and BATS suite C keep using the TrieMap backend.
    starts the `irmin` service with tmpfs-backed `/data` instead of the
    `irmin-data` named volume, with `REGISTER_REPOSITORY_TYPE=irmin`. No image
    or Scala changes.
-2. **Documentation** — new use case in `docs/user/DOCKER-DEVELOPMENT.md` and
+2. **Documentation** — new use case in `docs/dev/DOCKER-DEVELOPMENT.md` and
    the register-dev skill's compose section (when to use ephemeral vs.
    persistent vs. in-memory); note the DD-9 consequence (branch/history UI
    available without a permanent store).
@@ -1791,7 +1792,7 @@ mechanism; compiler-flag hardening; trigger granularity).
 maximum size — a workspace-key holder can request thousands of curves in one
 call. Add a max-size refinement at the type boundary, consistent with the other
 request bounds: the 10 000-node tree ceiling and the 8 MiB body cap. Candidate to share the
-bounded-input mechanism with the screening-query length cap (TODO 41) — one
+bounded-input mechanism with the query length cap (TODO 41) — one
 limiting mechanism, not per-endpoint re-implementations.
 
 **Status: DONE (2026-11-14).** `PLAN-RISKTRANSFORM` M4 slice 1 landed the bound:
@@ -1803,7 +1804,7 @@ security review.)
 
 ---
 
-## 41. Screening-query input bounds
+## 41. Query input bounds
 
 `QueryRequest.query` is an unbounded raw `String` (no Iron refinement) and
 the query language currently allows unrestricted quantifier nesting —
@@ -1814,8 +1815,8 @@ adoption sweep (PLAN-RISKTRANSFORM §8.2 M3), which touches these call sites
 anyway; (b) an evaluation-cost/quantifier-depth bound — placement RULED
 engine-side (PLAN-RISKTRANSFORM §8.4-3, 2026-08-10): a fragment-membership
 API beside the engine's `fol.typed` layer, one walker driven by two fragment
-specs (targeting: no quantifiers/functions; screening: quantifier depth ≤ k),
-so targeting predicates and screening queries share one implementation (the
+specs (targeting: no quantifiers/functions; query: quantifier depth ≤ k),
+so targeting predicates and queries share one implementation (the
 F5 single-mechanism requirement). Ships as engine 0.11.x after 0.11.0.
 
 **Status:** part (a) resolved — `QueryRequest.query` is `QueryText`, at most
@@ -2811,7 +2812,7 @@ too.
 
 **What to research before choosing a number.**
 
-- How long real screening queries are, from the ADR-028 appendix's examples and
+- How long real queries are, from the ADR-028 appendix's examples and
   from what the query pane lets a user type.
 - Where the text is echoed back. A refusal carries the variable names, and the
   engine's own messages in `QueryProblem`'s other cases quote parts of the
@@ -2945,7 +2946,7 @@ spread. One mitigation could then narrow every leaf it targets, each from its ow
 bounds.
 
 **What exists instead.** A `LeafAbsolute` statement replacing `Severity` narrows
-one leaf, the one it names. `docs/user/API-TUTORIAL.md`, "Narrowing a leaf's
+one leaf, the one it names. `docs/user/MODELLING-GUIDE.md`, "Narrowing a leaf's
 range", documents that route. Narrowing fifty leaves takes fifty statements.
 
 **Why it is not built.** The case it serves has a workaround, and the application
@@ -3015,10 +3016,10 @@ adds the question item 23 does not ask: what the leftover means.
 
 1. **Is "more than a correctness one" true?** Confirm that no read path can
    reach a tree without a workspace record, so a leftover tree changes no
-   figure and is served to nobody. The glossary's Part 9 says every request
+   figure and is served to nobody. `docs/dev/CONCEPTS.md` Part 7 says every request
    resolves a key to a workspace first.
 2. **Is "a retention concern" true?** A workspace expires after 72 hours or an
-   hour of no use, both this project's defaults (glossary 8.2). Establish what
+   hour of no use, both this project's defaults (CONCEPTS 6.2). Establish what
    that expiry promises a user about their data, where the promise is written,
    and whether a leftover tree breaks it.
 3. **Does deletion remove the data at all?** Irmin keeps history. Establish
@@ -3088,7 +3089,7 @@ and controls fail." It adds: "The exclusion is methodological, not arithmetic."
 **Where it surfaced.** A CycloneDX threat model states a control's effect as
 `effectiveness.percentage`, a number from 0 to 1 that says what share the
 control removes. The factor is one minus that number. The schema admits a
-percentage of exactly 1. Risquanter Register cannot read it, so `TmCheck.scala`
+percentage of exactly 1. Risquanter cannot read it, so `TmCheck.scala`
 is to refuse it in the document.
 
 **What to examine.** Whether the refusal is right for every figure the factor

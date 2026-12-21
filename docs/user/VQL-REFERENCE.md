@@ -1,17 +1,21 @@
-# Risquanter Register — VQL Query Examples
+# VQL reference
 
-The **Vague Query Language (VQL)** is Register's proportional first-order logic query dialect, inspired by Fermüller, Hofer & Ortiz, *"Vague Quantifiers in Query Languages"*, FQAS 2017. This document covers every operator, predicate, and quantifier form with annotated PASS/FAIL contrast pairs.
+The **Vague Query Language (VQL)** is Risquanter's query language: first-order
+logic with proportional quantifiers such as "at least half", following
+Fermüller, Hofer & Ortiz, *"Vague Quantifiers in Query Languages"*, FQAS 2017.
+This document covers every operator, predicate and quantifier form, with
+annotated pairs of queries that pass and fail.
 
-## Prerequisites & Assumptions
+## Before you start
 
 | Requirement | Detail |
 |---|---|
-| Running Register instance | The examples assume the **docker-compose stack** (`docker compose --profile frontend up -d`): `localhost:18080` serves the UI and proxies all API calls (the demo scripts default to it). In-memory mode is the default; no persistence backend needed. See [Getting Started (in-memory storage)](../../README.md#getting-started-in-memory-storage) in the README. |
-| Bootstrapped workspace & tree | You need a `workspaceKey` and `treeId`. Quickest path: `chmod +x examples/*.sh && ./examples/demo-simple-httpie.sh` — the script prints both values. Alternatively follow [API-TUTORIAL.md](API-TUTORIAL.md) step 1. |
+| A running stack | The examples assume the stack the [README](../../README.md#try-it) starts: `localhost:18080` serves the app and passes every API call on to the server. It keeps its data in memory, which is enough for every section but [Queries about mitigations](#queries-about-mitigations). |
+| A workspace and a tree | You need a workspace key and a tree id. `./examples/demo-simple-curl.sh` prints both. [API guide](API-GUIDE.md), step 1, creates them by hand. |
 | Exported variables | `export WS_KEY=<workspaceKey>` and `export TREE_ID=<treeId>`. |
-| Running queries via UI | Navigate to `http://localhost:18080/w/<workspaceKey>`, open the **Analyze** view, select the tree from the dropdown, and type queries in the query pane. |
-| Running queries via API | POST the query string to the tree's query endpoint. See [API-TUTORIAL.md](API-TUTORIAL.md) step 3 for the endpoint and response format. |
-| Reference trees | The examples use two trees: the **simple 4-leaf operational risk tree** (Cyber Breach, Ransomware, Supply Chain Disruption, Regulatory Fine) and the **21-leaf enterprise financial services tree** — both are bootstrapped by the scripts in [`examples/`](../../examples/) and documented fully in [API-TUTORIAL.md](API-TUTORIAL.md). The section [Queries about mitigations](#queries-about-mitigations) uses a third tree, which carries mitigations and needs the persistent stack. |
+| Running queries in the app | Open `http://localhost:18080/w/<workspaceKey>`, switch to the **Analyze** view, pick the tree on a card, and type queries in the query pane. |
+| Running queries through the API | POST the query to the tree's query endpoint, as [API guide](API-GUIDE.md#3-run-a-query), step 3, shows. |
+| Reference trees | The examples use two trees: the **simple 4-leaf operational risk tree** (Cyber Breach, Ransomware, Supply Chain Disruption, Regulatory Fine) and the **21-leaf enterprise financial services tree**. The scripts in [`examples/`](../../examples/README.md) build both, and the [API guide](API-GUIDE.md#a-larger-tree) shows the larger one. The section [Queries about mitigations](#queries-about-mitigations) uses a third tree, which carries mitigations and needs the persistent stack. |
 
 ---
 
@@ -33,13 +37,41 @@ Every quantifier also carries a tolerance, which is 0.1 unless the query states 
 
 Query syntax errors are reported at parse time with position information.
 
+Every term of the language:
+
+| Syntax element | Meaning |
+|---|---|
+| `Q[>=]^{2/3} x (range(x), pred(x))` | True when at least 2/3 of elements in `range` satisfy `pred` |
+| `Q[<=]^{1/2} x (range(x), pred(x))` | True when at most 1/2 of elements in `range` satisfy `pred` |
+| `Q[~]^{1/2} x (range(x), pred(x))` | True when approximately 1/2 of elements satisfy `pred` (fuzzy) |
+| `Q[>=]^{2/3}[0.05] x (…)` | The bracket states the tolerance. Each of the three forms allows that margin around its fraction, and the margin is 0.1 when no bracket is written, so `Q[>=]^{2/3}` is true from a proportion of 0.567 up. `[0]` makes the comparison exact |
+| `leaf(x)` | x is a leaf risk node |
+| `portfolio(x)` | x is a portfolio node |
+| `node_named("Name")` | the one node that has this name; stands wherever a node is expected |
+| `node_id("<node id>")` | the one node that has this identifier; stands wherever a node is expected |
+| `child_of(x, node_named("Parent Name"))` | x is a direct child of the named node |
+| `descendant_of(x, node_named("Name"))` | x is any descendant of the named node |
+| `leaf_descendant_of(x, node_named("Name"))` | x is a leaf anywhere under the named node |
+| `eq(x, node_named("Name"))` | x is the one node that has this name |
+| `eq(x, node_id("<node id>"))` | x is the one node that has this identifier |
+| `p95(x, "inherent")`, `p99(x, "inherent")` | P95 / P99 loss value for node x (returns Loss) |
+| `lec(x, 1000000, "inherent")` | Exceedance probability at \$1 M for node x (returns Probability) |
+| `gt_loss(p95(x, "inherent"), 5000000)` | P95 loss exceeds \$5 M (Loss comparison) |
+| `gt_prob(lec(x, 1000000, "inherent"), 0.05)` | Exceedance probability at \$1 M exceeds 5 % (Probability comparison) |
+| `"inherent"`, `"residual"` | As the last argument of `p95`, `p99` or `lec`: the figure with no mitigation applied, or with every mitigation applied |
+| `exists m . (…)` with `p95(x, m)` | `m` stands for one of the tree's mitigations, and the figure is the one with that mitigation alone |
+| `mitigation_named(m, "Name")` | m is the one mitigation that has this name |
+| `mitigation_id(m, "<mitigation id>")` | m is the one mitigation that has this identifier |
+| `mitigate(x, m)` | x is in the resolved scope of mitigation m |
+| `mitigated(x)`, `unmitigated(x)` | x is in the resolved scope of one mitigation or more, or of none |
+
 In the examples below, the simple 4-leaf tree and the 21-leaf enterprise tree produce different outcomes for the same query, illustrating how the quantifier fraction controls stringency.
 
 ---
 
 ## The mitigation argument
 
-Register can value the same node in more than one way: before any risk
+Risquanter can value the same node in more than one way: before any risk
 reduction has been applied, or after. The three value functions — `p95`, `p99`
 and `lec` — therefore take an extra argument saying which valuation to read.
 It is the last argument in every case:
@@ -75,11 +107,11 @@ on a tree that carries four.
 
 ## Running the examples
 
-The `examples/` directory contains ready-to-run scripts that bootstrap a tree and execute a selection of the queries below, printing a pass/fail summary of results. For working through the examples manually, you will only need the workspace key and tree ID they output. Register's first access layer is capability-based: the workspace key is a secret token embedded in the workspace URL. To view the tree in the application, navigate to `http://localhost:18080/w/<workspaceKey>` in a browser. After the app loads, switch to the Analyze view and select the tree from the dropdown. From there you can run VQL queries directly in the query pane.
+The `examples/` directory contains ready-to-run scripts that bootstrap a tree and execute a selection of the queries below, printing a pass/fail summary of results. For working through the examples manually, you will only need the workspace key and tree ID they output. Risquanter's first access layer is capability-based: the workspace key is a secret token embedded in the workspace URL. To view the tree in the application, navigate to `http://localhost:18080/w/<workspaceKey>` in a browser. After the app loads, switch to the Analyze view and select the tree from the dropdown. From there you can run VQL queries directly in the query pane.
 
 ---
 
-## Basic leaf screening
+## Basic leaf queries
 
 The simplest queries check each individual risk against a single condition — for example, whether its P95 loss exceeds a threshold. The P95 is the loss you'd expect to see exceeded only once in twenty occurrences. The operator and fraction then ask: how many pass that check, and is that enough?
 
@@ -155,7 +187,7 @@ A quantifier does not compare the proportion with its fraction exactly. It allow
 
 The tolerance is 0.1 unless the query states another, a default the query engine sets. A query states its own in brackets directly after the fraction, as a number between 0 and 1. `[0]` makes the comparison exact.
 
-The margin comes from the paper the language follows. There a proportion is estimated from a sample, and the tolerance is the precision of that estimate. Register evaluates every node of the range, so the proportion it reports is exact, and the tolerance is only the margin the query grants.
+The margin comes from the paper the language follows. There a proportion is estimated from a sample, and the tolerance is the precision of that estimate. Risquanter evaluates every node of the range, so the proportion it reports is exact, and the tolerance is only the margin the query grants.
 
 The pair below uses the simple tree, and the simple scripts run it as Q-T1 and Q-T2. Two of the three portfolios, Operations and IT Risk, carry a P95 above $2M. That is a proportion of 0.667, which lies below 3/4 and above 3/4 minus 0.1.
 
@@ -286,7 +318,7 @@ An identifier is accepted by `node_id` only, so `node_named("<node id>")` finds 
 
 The examples so far give every figure the argument `"inherent"`. This section uses the other two forms of [the mitigation argument](#the-mitigation-argument), and three predicates that ask where a mitigation applies.
 
-The tree is the Regional Bank Risk Register on its scenario `with-controls`. It has seven leaves and four mitigations. [MITIGATION-WALKTHROUGH.md](MITIGATION-WALKTHROUGH.md) builds it one request at a time, and the two mitigation scripts build it and run the queries below as Q-M1 to Q-M8. Send each query with the header `X-Branch: with-controls`, because the mitigations are stored on the scenario and `main` holds none.
+The tree is the Regional Bank Risk Register on its scenario `with-controls`. It has seven leaves and four mitigations. The [Guided tour](GUIDED-TOUR.md) builds it one request at a time, and the two mitigation scripts build it and run the queries below as Q-M1 to Q-M8. Send each query with the header `X-Branch: with-controls`, because the mitigations are stored on the scenario and `main` holds none.
 
 Two of the four mitigations are named in the queries:
 
@@ -341,7 +373,7 @@ Raising the fraction — *"…of at least two thirds of the leaves?"* — is **n
 Q[>=]^{2/3} x (leaf(x), exists m . (mitigation_named(m, "MFA and awareness training") /\ gt_loss(p95(x, "inherent"), p95(x, m))))
 ```
 
-The three leaves are Ransomware, Data Breach and Phishing, the mitigation's [resolved scope](TERMINOLOGY.md#39-resolved-scope). At every other leaf `p95(x, m)` equals the inherent figure.
+The three leaves are Ransomware, Data Breach and Phishing, the mitigation's [resolved scope](TERMINOLOGY.md#29-resolved-scope). At every other leaf `p95(x, m)` equals the inherent figure.
 
 A name no mitigation of the tree has is refused with `422` before the query runs. The refusal's `problem.kind` is `UnreadableLiteral`, and it carries the name.
 
@@ -383,7 +415,7 @@ All three read the scope itself, and not the nodes above it. Enterprise sits abo
 
 ## Targeting predicates
 
-A mitigation's `target` is written in this language too, as a [targeting predicate](TERMINOLOGY.md#38-targeting-predicate). It is a condition over one node, `x`, with no quantifier around it: the server finds every node it holds for, and that set is the mitigation's [resolved scope](TERMINOLOGY.md#39-resolved-scope). [API-TUTORIAL.md](API-TUTORIAL.md) section 4 shows where the target goes in a request.
+A mitigation's `target` is written in this language too, as a [targeting predicate](TERMINOLOGY.md#28-targeting-predicate). It is a condition over one node, `x`, with no quantifier around it: the server finds every node it holds for, and that set is the mitigation's [resolved scope](TERMINOLOGY.md#29-resolved-scope). [API-TUTORIAL.md](API-TUTORIAL.md) section 4 shows where the target goes in a request.
 
 The examples below use the simple 4-leaf tree. Each was saved as a mitigation's target, and the scope shown is the one the structure read returned. `<IT Risk id>` and the like stand for the node identifiers the structure read gives.
 
@@ -433,10 +465,10 @@ A target holds at most 2 048 characters, a limit chosen by this project.
 
 ## Ready-to-run scripts
 
-Ready-to-run scripts for both the simple and enterprise trees — including coloured output, all FAIL / PASS contrast pairs, and `jq`-extracted results — are in the [`examples/`](../../examples/) directory:
+Ready-to-run scripts for both the simple and enterprise trees — including coloured output, all FAIL / PASS contrast pairs, and `jq`-extracted results — are in the [`examples/`](../../examples/README.md) directory:
 
 | Script | Scenario |
 |---|---|
 | [`examples/demo-simple-httpie.sh`](../../examples/demo-simple-httpie.sh) / [`demo-simple-curl.sh`](../../examples/demo-simple-curl.sh) | Simple operational risk (4 leaves) |
 | [`examples/demo-enterprise-httpie.sh`](../../examples/demo-enterprise-httpie.sh) / [`demo-enterprise-curl.sh`](../../examples/demo-enterprise-curl.sh) | Financial services enterprise risk (21 leaves, 11 portfolios) |
-| [`examples/demo-mitigations-httpie.sh`](../../examples/demo-mitigations-httpie.sh) / [`demo-mitigations-curl.sh`](../../examples/demo-mitigations-curl.sh) | Regional bank risk register with four mitigations (7 leaves, 4 portfolios). Needs the persistent stack, as [MITIGATION-WALKTHROUGH.md](MITIGATION-WALKTHROUGH.md) describes. |
+| [`examples/demo-mitigations-httpie.sh`](../../examples/demo-mitigations-httpie.sh) / [`demo-mitigations-curl.sh`](../../examples/demo-mitigations-curl.sh) | Regional bank risk register with four mitigations (7 leaves, 4 portfolios). Needs the persistent stack, as the [Guided tour](GUIDED-TOUR.md) describes. |

@@ -1,18 +1,18 @@
-# Risquanter Register — Development Setup
+# Development setup
 
-This guide covers the local development workflow for contributors modifying Register source code. The primary loop pairs the backend running in Docker with Scala.js watch compilation and Vite HMR for the frontend.
+This guide covers the local development workflow for contributors changing Risquanter's source code. The primary loop pairs the backend running in Docker with Scala.js watch compilation and Vite HMR for the frontend.
 
 ## Prerequisites
 
 | Requirement | Detail |
 |---|---|
-| Repository cloned | `register/` only — first-party libraries (`metalog-distribution`, `vql-engine`, `hdr-rng`) resolve from Maven Central. See [Getting Started](../README.md#getting-started-in-memory-storage). |
+| Repository cloned | `register/` only — first-party libraries (`metalog-distribution`, `vql-engine`, `hdr-rng`) resolve from Maven Central. See [Try it](../../README.md#try-it). |
 | JDK 21.0.5 | Required by `sbt`. |
 | sbt | Scala Build Tool — handles backend compilation, Scala.js, and native-image builds. The sbt launcher starts the version `project/build.properties` pins. |
 | Node.js 26.13.1 and npm 11.20.0 | Required for the Scala.js / Vite frontend. `modules/app/package.json` pins both exactly in its `engines` field, and `engine-strict=true` in `modules/app/.npmrc` makes `npm install` and `npm ci` refuse to run on any other version (ADR-020 §9). See [Installing Node.js on the host](#installing-nodejs-on-the-host). |
 | Docker 29.2.1 and Docker Compose 5.0.2 | Backend and persistence services run in containers during development. The compose files use `depends_on`'s `required` attribute, which Compose supports from 2.20.0. |
 
-For containerized production-equivalent deployment (nginx, full stack, Kubernetes) see [DOCKER-DEVELOPMENT.md](DOCKER-DEVELOPMENT.md).
+For the compose stacks (nginx, persistence, observability) see [DOCKER-DEVELOPMENT.md](DOCKER-DEVELOPMENT.md).
 
 ### Installing Node.js on the host
 
@@ -136,7 +136,7 @@ To use either backend with the Vite dev server, add `REGISTER_CORS_ORIGINS=http:
 
 ---
 
-## Backend (JVM, watch mode)
+## Backend in Docker, frontend in watch mode
 
 The fastest local development loop runs the backend container from a pre-built production image while recompiling the frontend with Vite HMR:
 
@@ -163,7 +163,7 @@ REGISTER_CORS_ORIGINS=http://<your-machine>:5173 docker compose up -d register-s
 
 ## With Irmin persistence
 
-To use the persistent backends during development, first build the Irmin images (see [PERSISTENT-SETUP.md](PERSISTENT-SETUP.md)), then start with the `.env.irmin` file — it enables both the Irmin risk-tree store and the PostgreSQL workspace store together:
+To use the persistent backends during development, first build the Irmin images (see [Persistent setup](../operate/PERSISTENT-SETUP.md)), then start with the `.env.irmin` file — it enables both the Irmin risk-tree store and the PostgreSQL workspace store together:
 
 ```bash
 docker compose --env-file .env.irmin --profile persistence up -d register-server irmin postgres
@@ -177,10 +177,10 @@ docker compose --env-file .env.irmin --profile persistence up -d register-server
 
 ```bash
 # All tests — unit + integration (requires Docker, local/irmin-prod:3.11-p2 image)
-sbt 'commonJVM/test; server/test; app/test; serverIt/test'
+sbt 'commonJVM/test; server/test; tmCheck/test; app/test; serverIt/test'
 
 # Unit tests only (no Docker required)
-sbt 'commonJVM/test; server/test; app/test'
+sbt 'commonJVM/test; server/test; tmCheck/test; app/test'
 
 # Integration tests only
 sbt serverIt/test
@@ -188,7 +188,8 @@ sbt serverIt/test
 
 Integration tests (`serverIt`) spin up isolated Irmin containers using
 `docker-compose.server-it.yml` with dynamic host ports — multiple specs run
-concurrently without port conflicts with the dev stack.
+concurrently without port conflicts with the dev stack. [Testing](TESTING.md)
+covers every tier, including the BATS suites.
 
 ---
 
@@ -198,6 +199,7 @@ concurrently without port conflicts with the dev stack.
 docker compose \
   --profile persistence \
   --profile frontend \
+  --env-file .env.irmin \
   up -d
 
 # Nginx serves the SPA and proxies API — no CORS, no Vite

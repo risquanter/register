@@ -148,7 +148,7 @@ period is shared by the whole tree and recorded nowhere:
 - every other likelihood must be converted, with
   `monthly = 1 − (1 − yearly)^(1/12)`;
 - every figure that is yearly by nature must be restated, and some cannot be. An
-  [insurance policy's](../user/TERMINOLOGY.md#35-deductible-limit-and-the-three-bands)
+  [insurance policy's](../user/TERMINOLOGY.md#25-deductible-limit-and-the-three-bands)
   yearly deductible and limit have no monthly form;
 - every result then describes a month, while the questions asked of a tree are
   yearly.
@@ -158,9 +158,9 @@ as a year's total.
 
 ## 4. Pitfall: scaling the likelihood of a frequent event
 
-A [parameter-stage](../user/TERMINOLOGY.md#32-the-two-stages) mitigation changes
+A [parameter-stage](../user/TERMINOLOGY.md#22-the-two-stages) mitigation changes
 a leaf's likelihood in one of two ways
-([relative and absolute statements](../user/TERMINOLOGY.md#36-relative-and-absolute-statements)):
+([relative and absolute statements](../user/TERMINOLOGY.md#26-relative-and-absolute-statements)):
 
 - a **relative** statement multiplies the likelihood by a factor greater than 0
   and at most 1: `{"op": "Scale", "factor": f}`;
@@ -260,7 +260,7 @@ too. The control then changes both parts of the risk, and it needs a second
 statement for the severity. A relative likelihood paired with an absolute
 severity is written as two mitigations, and so is any pair where one half is
 relative and the other absolute
-([how mitigations compose](../user/TERMINOLOGY.md#part-5--how-mitigations-compose)).
+([how mitigations compose](../dev/CONCEPTS.md#part-4--how-mitigations-compose)).
 
 ## 5. Summary
 

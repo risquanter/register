@@ -386,7 +386,7 @@ field: `"engines": { "npm": "11.20.0", "node": "26.13.1" }`. `.npmrc` sets
 any other npm or Node version. An exact pin admits one version, so every place
 npm runs uses the same Node: the frontend image's builder base and the host.
 The host's Node and its bundled npm are installed from the nodejs.org tarball,
-as `docs/user/DEVELOPMENT-SETUP.md` records.
+as `docs/dev/DEVELOPMENT-SETUP.md` records.
 
 **Adopted into §8's workflow** as the final step after the post-install
 `npm audit` (not yet gating — no CI pipeline runs this yet, so "adopted"
