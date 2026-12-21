@@ -196,7 +196,7 @@ state a predicate once for members that share it is not ruled.
 
 **To research.** `MitigationSelection.Selected` is keyed by `MitigationId`, and
 `Mitigation.requireDistinctNames` exists so that a user naming one in a selection
-cannot mean two. A screening query references a mitigation by that name or by its identifier.
+cannot mean two. A query references a mitigation by that name or by its identifier.
 If a control is what an author toggles, the selection map keys on control
 identifiers and the uniqueness rule moves with it — which changes the vocabulary
 users type, not only an internal name.
@@ -237,7 +237,7 @@ write, and none is a ruled decision.
 
 **A control's status, and what residual then means.** Residual risk is today
 "the selection holding every mitigation at its full target set"
-([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §4.5). That definition assumes
+([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §3.2). That definition assumes
 every mitigation on the tree is in place and works. The assumption is sound
 while the tree has no object that could say otherwise. A control is that
 object. When this plan gives a control a status, such as planned or

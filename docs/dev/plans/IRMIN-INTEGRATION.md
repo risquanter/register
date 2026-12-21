@@ -8,7 +8,7 @@ This document provides an overview of Irmin and how we integrate it with our Sca
 
 1. [What is Irmin?](#what-is-irmin)
 2. [Core Features](#core-features)
-3. [Why Irmin for Risquanter Register](#why-irmin-for-risquanter-register)
+3. [Why Irmin for Risquanter](#why-irmin-for-risquanter)
 4. [Current & Planned Usage](#current--planned-usage)
 5. [Scala Integration Architecture](#scala-integration-architecture)
 6. [Key Scala Classes](#key-scala-classes)
@@ -99,7 +99,7 @@ Subscriber receives → Can invalidate cache, update UI
 
 ---
 
-## Why Irmin for Risquanter Register
+## Why Irmin for Risquanter
 
 Our risk register application has specific requirements that Irmin addresses:
 

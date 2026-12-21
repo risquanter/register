@@ -16,7 +16,7 @@ protection as it is until a strategy exists (VEA-D-7).
 
 ## 0. Goal
 
-Risquanter Register gets a reliable defence against supply-chain attacks. A
+Risquanter gets a reliable defence against supply-chain attacks. A
 supply-chain attack reaches the system through something it is built from or
 built with, instead of through the running service. The routes in scope:
 
@@ -94,11 +94,11 @@ These findings were made in VEA §11, and the strategy builds on them:
   metalog-distribution and vague-quantifier-logic run `cosign sign-blob` in
   `ci-build.yml` on each push to `main`. So their Sigstore identity proves "built
   by CI from `main`", not "released through the hardware-key gate".
-- **Risquanter Register verifies no signature today.**
+- **Risquanter verifies no signature today.**
   `PLAN-SIGSTORE-VERIFICATION.md` designs the consumer side and is a draft.
   hdr-rng's `release.yml` describes its identity check as "the
   binary-authenticity control that register also enforces". That sentence is
-  not true of Risquanter Register at version 0.28.15.
+  not true of Risquanter at version 0.28.15.
 - **Tools exist for each job.** Renovate's `minimumReleaseAge` and npm's
   `before` setting apply a cooldown mechanically. OSV-Scanner with the OpenSSF
   Malicious Packages data detects known-bad versions, and reads no sbt build
@@ -217,9 +217,9 @@ plan gate on its own.
 
 ## 6. Terminology impact
 
-None. `docs/user/TERMINOLOGY.md` holds the domain's concepts, and this plan
-touches none of them. The threat model uses TERMINOLOGY.md §8's classes for its
-assets.
+None. `docs/user/TERMINOLOGY.md` and `docs/dev/CONCEPTS.md` hold the domain's
+concepts, and this plan touches none of them. The threat model uses CONCEPTS.md
+Part 7's classes for its assets.
 
 ---
 

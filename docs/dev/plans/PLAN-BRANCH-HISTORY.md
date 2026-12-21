@@ -313,8 +313,9 @@ None. The glossary has no entries for branches, scenarios, commits or history
    `ScenarioServiceLive`, the merge's final write, the `allow_empty` field on the
    write path, and the view filter in `TreeHistoryServiceLive`. Each needs the
    family search from `.claude/rules/scala-algebraic-design.md`.
-2. **File inventory.** The user creates `PLAN-BRANCH-HISTORY-INVENTORY.md` beside
-   this document. The files the design reaches are `CommitMessage.scala`,
+2. **File inventory.** `.claude/bin/approve-inventory` creates
+   `PLAN-BRANCH-HISTORY-INVENTORY.md` beside this document from the agent's
+   block in `.claude/protocol/pending`. The files the design reaches are `CommitMessage.scala`,
    `TreeHistoryService.scala`, `ScenarioServiceLive.scala`,
    `ScenarioMergeService.scala`, `IrminClient.scala`, `IrminClientLive.scala`,
    `IrminQueries.scala`, which writes the `info` input, `TreeHistoryResponse.scala`

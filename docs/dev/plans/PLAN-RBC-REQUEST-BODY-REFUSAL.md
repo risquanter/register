@@ -564,8 +564,9 @@ refusals into the first one, unlocated."
 
 ## 9. File inventory
 
-`docs/dev/plans/PLAN-RBC-REQUEST-BODY-REFUSAL-INVENTORY.md`, which the user
-writes through `.claude/bin/approve-inventory`. It names the files of §3.1,
+`docs/dev/plans/PLAN-RBC-REQUEST-BODY-REFUSAL-INVENTORY.md`, which
+`.claude/bin/approve-inventory` writes from the agent's block in
+`.claude/protocol/pending`. It names the files of §3.1,
 §3.2, §3.3, §3.5 and §7. Four of them are also on the inventory of
 `PLAN-MITIGATION-TREE-ROWS.md`: `MitigationSelection.scala`,
 `AnalysisRequests.scala` and their two specs (§5). Its Part C added two more,

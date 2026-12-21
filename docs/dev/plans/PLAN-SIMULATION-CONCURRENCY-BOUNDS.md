@@ -363,7 +363,8 @@ environment type gains `& LeafSimulationLimiter`.
 ## File inventory
 
 The file inventory lives in its own document, `PLAN-SIMULATION-CONCURRENCY-BOUNDS-INVENTORY.md`,
-which the approval hook reads and only the user writes.
+which the approval hook reads. `.claude/bin/approve-inventory` writes it from
+the agent's block in `.claude/protocol/pending`.
 
 ---
 
@@ -502,7 +503,7 @@ grep -rn 'PLAN-REF(SIMULATION-CONCURRENCY-BOUNDS)' . \
 |---|---|---|
 | `modules/common/src/main/scala/com/risquanter/register/configs/SimulationConfig.scala` | `maxConcurrentSimulations` is read by nothing | Marker deleted; the scaladoc describes the two fields that are now read |
 | `docker-compose.yml` | `REGISTER_MAX_CONCURRENT_SIMULATIONS` controls nothing | Marker deleted; the variable is renamed and a second one added |
-| `docs/user/DOCKER-DEVELOPMENT.md` | the operator table row controls nothing | Marker deleted; the row documents the two live variables and the tuning rule |
+| `docs/operate/CONFIGURATION.md` | the operator table row controls nothing | Marker deleted; the row documents the two live variables and the tuning rule |
 | `docs/dev/TODO.md` items 47 and 48 | the fan-out is unbounded, fix designed | Item 48 closed; item 47's cross-reference keeps the plan path without the marker |
 | `docs/dev/plans/IMPLEMENTATION-PLAN.md` | the fan-out note | Marker deleted; the note states the bound as implemented |
 

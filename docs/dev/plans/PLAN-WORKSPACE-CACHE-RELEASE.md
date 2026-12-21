@@ -242,7 +242,8 @@ oversight.
 ## File inventory
 
 The file inventory lives in its own document, `PLAN-WORKSPACE-CACHE-RELEASE-INVENTORY.md`,
-which the approval hook reads and only the user writes.
+which the approval hook reads. `.claude/bin/approve-inventory` writes it from
+the agent's block in `.claude/protocol/pending`.
 
 ---
 

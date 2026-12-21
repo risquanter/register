@@ -9,7 +9,8 @@ closed, because the two inventories share files (§5.1), and after
 the vql-engine 0.24.0 members that plan adopts. The continuation (§12) follows
 the main phases.
 **Plan code:** MDV. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-DESIGN-VIEW-INVENTORY.md`,
-which does not exist yet and which the user writes.
+which does not exist yet. `.claude/bin/approve-inventory` writes it from the
+agent's block in `.claude/protocol/pending`.
 
 The plan adds a third section to the app, "Mitigation design", where a tree's
 mitigations are listed, written, changed and deleted. The section beside it,
@@ -1413,7 +1414,7 @@ The three additions below are written into the records.
 **ADR-028 §1.** After its last sentence, which ends "too large to transfer per
 query.":
 
-> A mitigation's targeting predicate is not a screening query. It reads only the
+> A mitigation's targeting predicate is not a query. It reads only the
 > tree's structure, so `StructuralKnowledgeBase` in `common` evaluates it on
 > both sides: the server resolves stored scopes with it, and the browser shows
 > the scope of a predicate being written.
@@ -1583,10 +1584,11 @@ to that wording. No other decision changes a term.
 
 Each is corrected in the same pass as the code that makes it stale.
 
-- `README.md`, "Design view" and the Analyze paragraph on the stale badge's link.
-- `docs/user/MITIGATION-WALKTHROUGH.md`, the popup steps (around line 893).
-- `docs/user/DOCKER-DEVELOPMENT.md`, the `REGISTER_DEBUG_UI` row, which names
-  the Design view.
+- `docs/user/UI-GUIDE.md`, "The Design view" and the Analyze paragraph on the
+  stale badge's link.
+- `docs/user/GUIDED-TOUR.md`, the popup steps of step 11.
+- `docs/operate/CONFIGURATION.md`, the `REGISTER_DEBUG_UI` row, which names the
+  Design view.
 - `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS.md` line 36, "A click on it does
   nothing.", an implemented plan.
 
@@ -1594,9 +1596,10 @@ Each is corrected in the same pass as the code that makes it stale.
 
 ## 11. Inventory
 
-The user writes `docs/dev/plans/PLAN-MITIGATION-DESIGN-VIEW-INVENTORY.md`. The
-proposed paths go to `.claude/protocol/pending` with the plan's presentation
-for approval. The continuation's files are proposed as their own amendment
+`.claude/bin/approve-inventory` writes
+`docs/dev/plans/PLAN-MITIGATION-DESIGN-VIEW-INVENTORY.md` from the proposed
+paths, which go to `.claude/protocol/pending` with the plan's presentation for
+approval. The continuation's files are proposed as their own amendment
 when the engine release exists.
 
 ---

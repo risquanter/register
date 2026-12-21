@@ -1,4 +1,4 @@
-# PLAN — Reading a CycloneDX threat model into Risquanter Register
+# PLAN — Reading a CycloneDX threat model into Risquanter
 
 **Plan code `TMI`.** Decisions in this document are labelled `TMI-D-1` upward.
 `TMI-D-1` is ruled in §7, `TMI-D-2` and `TMI-D-3` in §9, and `TMI-D-6` to
@@ -31,7 +31,7 @@ controls and risks. This repository holds one such document,
 written against the schema at
 [`cyclonedx-2.0-bundled.schema.json`](../threat-models/schema/cyclonedx-2.0-bundled.schema.json).
 
-This plan would let Risquanter Register read such a document and build one
+This plan would let Risquanter read such a document and build one
 subtree of a risk tree from it. §9 says where that subtree sits.
 
 ## 2. The goal
@@ -50,7 +50,7 @@ format that allows several layouts gives a document no single meaning. The
 meaning comes from a second set of rules that says where each fact is written.
 §4 shows three such sets, and each is valid CycloneDX.
 
-**What follows.** Risquanter Register should not read CycloneDX fields directly.
+**What follows.** Risquanter should not read CycloneDX fields directly.
 It should read a fixed set of facts with one meaning each, and a mapping per
 convention should produce them.
 
@@ -163,7 +163,7 @@ because ingestion would then count it twice: once in the structure of the tree
 and once as a mitigation.
 
 **Refinement 3 — a concern noted, not a rule of the layout.** One scenario per
-element becomes one leaf per element, and Risquanter Register simulates leaves
+element becomes one leaf per element, and Risquanter simulates leaves
 independently. The user's position is that this is correct where the elements
 run different software: each is attacked separately, so the chances add up.
 Three facts are not expressed by independent leaves and are to be represented
@@ -239,7 +239,7 @@ becomes which node. The tree is not in question.
 trial, and a sum is the same in every grouping. The grouping decides which
 subtotals exist and where a mitigation can be placed, because a targeting
 predicate may use only the tree's structure
-([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §3.8).
+([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §2.8).
 
 **A node has one parent.** A leaf under its threat cannot also sit under its
 element or its loss. One grouping is built into the tree, and every other
@@ -320,9 +320,9 @@ The entries to propose, as far as they are known on 2026-12-13:
 ## 11. How a response becomes a mitigation
 
 Recorded on 2026-12-13. A **response** is the format's object on a risk that
-names the controls acting on it. A **mitigation** in Risquanter Register is a
+names the controls acting on it. A **mitigation** in Risquanter is a
 target together with an effect
-([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §3.1). This section says which
+([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §2.1). This section says which
 effect a response states.
 
 ### 11.1 The effects a mitigation can have
@@ -384,7 +384,7 @@ spelling, and that clause goes with the rename.
 **`TMI-D-8` — a threat model of this repository writes no `residualRisk`.
 Ruled on 2026-12-14.** The format describes the field as "The assessed risk
 remaining after responses are applied." It is one rating per risk, for every
-response together. Risquanter Register stores the figures with no control and
+response together. Risquanter stores the figures with no control and
 the effect of each mitigation, and it computes the mitigated figures for every
 combination of mitigations (ADR-034 §5). A risk with two controls has four such
 combinations, and the field can hold one. The field is therefore a result and
@@ -401,7 +401,7 @@ never an input.
 
 **`TMI-D-9` — a threat model states relative effects only. Ruled on
 2026-12-14.** An absolute effect is the likelihood or the loss with one control
-in place, written as a figure and not as a share. Risquanter Register holds it
+in place, written as a figure and not as a share. Risquanter holds it
 as an `AbsoluteReplacement`. No property is defined for it, and the format has
 no field for it: a response and a control carry `effectiveness` only, which
 holds a `percentage` and a qualitative `rating`.
@@ -414,6 +414,6 @@ is `1 − (1 − 0.43)^0.5 = 0.25`. A written 0.63 followed by B gives 0.31. A s
 is multiplied in, and a product is the same for every order and every subset,
 so one share per control fixes every combination.
 
-A person who needs an absolute effect enters it in Risquanter Register, which
+A person who needs an absolute effect enters it in Risquanter, which
 reports the statement as stale when the leaf is re-estimated
-([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §3.6).
+([`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §2.6).

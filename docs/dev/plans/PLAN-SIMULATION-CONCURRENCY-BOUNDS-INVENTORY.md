@@ -35,3 +35,4 @@ Configuration and documentation:
 - `docs/dev/TODO.md`
 - `docs/dev/plans/IMPLEMENTATION-PLAN.md`
 - `build.sbt`, `.env`, `.env.irmin` (version bump on landing)
+- docs/operate/CONFIGURATION.md

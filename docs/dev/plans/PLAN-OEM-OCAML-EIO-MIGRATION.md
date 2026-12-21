@@ -89,4 +89,4 @@ If the migration lands: the `infra/helm/irmin/` chart and its Application are re
 
 ## 9. Terminology impact
 
-None while the plan is unscheduled. If it lands, `docs/user/TERMINOLOGY.md` section 8.1 names "the store" as one of three peers this service calls. The store would then be inside the service, and that entry becomes stale.
+None while the plan is unscheduled. If it lands, `docs/dev/CONCEPTS.md` section 6.1 names "the store" as one of three peers this service calls. The store would then be inside the service, and that entry becomes stale.

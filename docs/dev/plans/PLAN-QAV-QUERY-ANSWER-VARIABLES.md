@@ -20,7 +20,7 @@ that returns the answer set. This document does not repeat it.
 
 ## 1. What this plan is for
 
-Risquanter Register's query pane evaluates Boolean queries over one tree: a
+Risquanter's query pane evaluates Boolean queries over one tree: a
 sentence that is satisfied or not. The query language also has answer
 variables, which ask which values make the sentence true. ADR-028's appendix
 promises that use:

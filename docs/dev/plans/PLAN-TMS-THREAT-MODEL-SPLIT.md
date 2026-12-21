@@ -15,7 +15,7 @@ The inventory is `docs/dev/plans/PLAN-TMS-THREAT-MODEL-SPLIT-INVENTORY.md`
 ## 1. What this plan is for
 
 A threat model here is a document set that describes one system as built and
-lists what can go wrong with it. Risquanter Register has two today, and they
+lists what can go wrong with it. Risquanter has two today, and they
 overlap.
 
 This plan replaces them with two models that do not overlap:
@@ -509,7 +509,7 @@ This is a new assessment and not a move of text. The old model draws
   routes to the services, the query engine and the repositories. The SPA. The
   SQL migrations.
 - **Zones.** The trust zones of
-  [`TERMINOLOGY.md`](../../user/TERMINOLOGY.md) §8.1.
+  [`CONCEPTS.md`](../CONCEPTS.md) §6.1.
 - **Flows.** One per ingress point that ADR-039 names, each followed from the
   point where a value enters to the point where it is refined. ADR is short for
   architecture decision record.
@@ -801,7 +801,8 @@ the first edit. The alignment as far as it is known:
 
 ## 14. Terminology impact
 
-No term of `docs/user/TERMINOLOGY.md` is made stale. Its §8.1 gives the threat
+No term of `docs/user/TERMINOLOGY.md` or `docs/dev/CONCEPTS.md` is made stale.
+CONCEPTS §6.1 gives the threat
 models' meaning of "trust boundary", which holds. The entries for threat,
 threat scenario, damage scenario and control are proposed by the closing step
 of `PLAN-TMI-THREAT-MODEL-INGESTION.md`.

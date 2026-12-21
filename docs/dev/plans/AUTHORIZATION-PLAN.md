@@ -4,7 +4,7 @@
 **Status:** Register app implementation complete through Wave 6 (2026-07-09). Phase K infra (k3s, Keycloak, Istio) and BATS smoke tests remain in register-infra. Open app-side gap: `evictExpired` missing `AdminSystem` check (Wave 5 partial). L1.3/L1.4 frontend login flow blocked on Keycloak infra.
 **Related:** [IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md) (Tier 1.5 = Layer 0)
 **Implementation amendments:** [DONE-AUTHORIZATION-IMPLEMENTATION-PLAN.md](../../archive/plans/DONE-AUTHORIZATION-IMPLEMENTATION-PLAN.md) — type corrections, `Checked[P]` proof token, `BootstrapProvisioner`, K8s CI hardening
-**ADR References:** [ADR-012](./ADR-012.md) (Service Mesh), [ADR-021](./ADR-021-capability-urls.md) (Capability URLs), [ADR-023](./ADR-023-local-dev-tls-and-trust-material-policy.md) (Local Dev TLS & Trust Policy), [ADR-024](./ADR-024-externalized-authorization-pep-pattern.md) (Externalized Authorization / PEP Pattern)
+**ADR References:** [ADR-012](../decision-records/ADR-012.md) (Service Mesh), [ADR-021](../decision-records/ADR-021-capability-urls.md) (Capability URLs), [ADR-023](../decision-records/ADR-023-local-dev-tls-and-trust-material-policy.md) (Local Dev TLS & Trust Policy), [ADR-024](../decision-records/ADR-024-externalized-authorization-pep-pattern.md) (Externalized Authorization / PEP Pattern)
 
 ---
 
@@ -169,7 +169,7 @@ This section defines the dedicated infrastructure bootstrap needed before Layer 
 - Configure waypoint(s), `RequestAuthentication`, and `AuthorizationPolicy`
 - Verify JWT validation and claim header injection (`outputClaimToHeaders` in `RequestAuthentication`)
 - Confirm app reads only mesh-injected `x-user-id` header — zero JWT code in application
-- Verify waypoint strips external `x-user-*` headers before claim injection (see [ADR-012: Claim Header Injection](./ADR-012.md#6-claim-header-injection))
+- Verify waypoint strips external `x-user-*` headers before claim injection (see [ADR-012: Claim Header Injection](../decision-records/ADR-012.md#6-claim-header-injection))
 
 #### Phase K.6 — CI/CD Pipeline (GitHub Actions, minimal)
 
@@ -265,17 +265,17 @@ object Role:
 final case class UserContext(
   userId: UserId,       // from `x-user-id` header (mesh-injected JWT `sub`) — the ONLY field passed to SpiceDB check()
   email: Option[Email], // from `x-user-email` header (mesh-injected JWT `email`) — display only, never used for authorization
-  roles: Set[Role]      // from `x-user-roles` header (mesh-injected JWT `realm_access.roles`) — OPA coarse gate only (see [ADR-012: OPA for Authorization](./ADR-012.md#3-opa-for-authorization), [ADR-024: SpiceDB Receives userId Only](./ADR-024-externalized-authorization-pep-pattern.md#4-spicedb-receives-userid-only))
+  roles: Set[Role]      // from `x-user-roles` header (mesh-injected JWT `realm_access.roles`) — OPA coarse gate only (see [ADR-012: OPA for Authorization](../decision-records/ADR-012.md#3-opa-for-authorization), [ADR-024: SpiceDB Receives userId Only](../decision-records/ADR-024-externalized-authorization-pep-pattern.md#3-spicedb-receives-userid-only))
                         // SpiceDB does NOT receive roles; the relationship graph is authoritative
 )
 ```
 
-**Extraction pattern (from [ADR-012: Minimal Service Code for Auth](./ADR-012.md#5-minimal-service-code-for-auth)):**
+**Extraction pattern (from [ADR-012: Minimal Service Code for Auth](../decision-records/ADR-012.md#5-minimal-service-code-for-auth)):**
 - Mesh validates JWT signature, expiry, issuer (via `RequestAuthentication` + JWKS endpoint)
 - Istio injects validated claims as plain HTTP headers via `outputClaimToHeaders` — app never sees the raw JWT
 - App reads `x-user-id` header (mesh-injected UUID string from JWT `sub`) → UUID format validation → `UserId`
 - App contains zero JWT code — no base64 decode, no claim extraction, no JWT library dependency
-- Security: waypoint strips external `x-user-*` headers before injection (see [ADR-012: Claim Header Injection](./ADR-012.md#6-claim-header-injection)); header presence is an infrastructure assertion, not a client claim
+- Security: waypoint strips external `x-user-*` headers before injection (see [ADR-012: Claim Header Injection](../decision-records/ADR-012.md#6-claim-header-injection)); header presence is an infrastructure assertion, not a client claim
 
 **Dev mode (no mesh):**
 - Config: `register.auth.dev-mode.enabled = true`
@@ -538,12 +538,12 @@ SpiceDB is the selected Layer 2 backend. This phase establishes the implementati
 
 ### L2.0 Exit Criteria
 
-- Deploy SpiceDB on k3s (Helm) with persistent storage — see [ADR-INFRA-010](../register-infra/docs/adr/ADR-INFRA-010.md)
+- Deploy SpiceDB on k3s (Helm) with persistent storage — see [ADR-INFRA-010](../../../../register-infra/docs/adr/ADR-INFRA-010.md)
 - Apply initial `.zed` schema (`workspace`, `risk_tree`, inherited permissions)
 - Implement `AuthorizationServiceSpiceDB` with `check` only — pure PEP, no tuple writes
 - Implement `BootstrapProvisionerSpiceDB` for workspace ownership lifecycle writes — see DONE-AUTHORIZATION-IMPLEMENTATION-PLAN.md §D
 - `AuthorizationService` contains zero write operations; `BootstrapProvisioner` is scoped to bootstrap handler only (see ADR-024)
-- Implement `AuthzProvisioning` job in CI/CD (idempotent reconcile, drift detection, audit logs) — delivery via in-cluster CI runner, see [ADR-INFRA-011](../register-infra/docs/adr/ADR-INFRA-011.md)
+- Implement `AuthzProvisioning` job in CI/CD (idempotent reconcile, drift detection, audit logs) — delivery via in-cluster CI runner, see [ADR-INFRA-011](../../../../register-infra/docs/adr/ADR-INFRA-011.md)
 - Ensure app runtime never writes authorization data — no `grant`/`revoke`/tuple writes in application code (see ADR-024)
 - Verify latency budget for `check` on representative workspace/tree paths
 - Record operational runbook (backup, upgrade, health checks)
@@ -557,7 +557,7 @@ The schema lives in the application repository at `infra/spicedb/schema.zed`, ve
 - A schema rename (e.g. `design_write` → `write`) that breaks `check("design_write", ...)` call sites fails CI immediately, not silently at runtime
 - Commit signing (ADR-020) covers schema changes automatically
 - No additional credentials or fetch infrastructure for schema apply
-- The in-cluster CI runner applies schema via `zed schema write` over cluster-internal gRPC — no kubeconfig leaves the cluster (see [ADR-INFRA-011](../register-infra/docs/adr/ADR-INFRA-011.md))
+- The in-cluster CI runner applies schema via `zed schema write` over cluster-internal gRPC — no kubeconfig leaves the cluster (see [ADR-INFRA-011](../../../../register-infra/docs/adr/ADR-INFRA-011.md))
 
 The CI provisioning job accepts a configurable schema source for enterprise deployers with a dedicated policy team:
 
@@ -783,7 +783,7 @@ trait AuthorizationService:
   // Protected service methods require Checked[P] via `using` parameter; missing proof is a compile error.
   // PERMISSIONSHIP_NO_PERMISSION  → AuthForbidden
   // Connectivity failure          → AuthServiceUnavailable (answered as a dependency outage)
-  // No grant() / revoke() — pure PEP; tuple writes are ops-path only ([ADR-024: App is PEP Only](./ADR-024-externalized-authorization-pep-pattern.md#1-app-is-pep-only)).
+  // No grant() / revoke() — pure PEP; tuple writes are ops-path only ([ADR-024: App is PEP Only](../decision-records/ADR-024-externalized-authorization-pep-pattern.md#1-app-is-a-pure-pep--read-only-fail-closed)).
 ```
 
 **"Show my workspaces" needs a decision the lookup cannot supply.**
@@ -865,7 +865,7 @@ Start with `minimize-latency`. Add `fully-consistent` as a config option for env
 
 #### Observability
 
-Every `check()` emits a structured log event at INFO level. `UserId.toString` is redacted — audit log calls must use `user.value` explicitly (same pattern as `WorkspaceKeySecret.reveal`). `email` is never logged (display only, per [ADR-024: SpiceDB Receives userId Only](./ADR-024-externalized-authorization-pep-pattern.md#4-spicedb-receives-userid-only)).
+Every `check()` emits a structured log event at INFO level. `UserId.toString` is redacted — audit log calls must use `user.value` explicitly (same pattern as `WorkspaceKeySecret.reveal`). `email` is never logged (display only, per [ADR-024: SpiceDB Receives userId Only](../decision-records/ADR-024-externalized-authorization-pep-pattern.md#3-spicedb-receives-userid-only)).
 
 ```scala
 // In AuthorizationServiceSpiceDB — correct pattern:
@@ -1545,7 +1545,7 @@ When upgrading a free-tier deployment to enterprise:
 
 ## Open Questions
 
-~~1. **OPA as intermediate:** Should OPA (already in mesh) be Layer 1.5 before Zanzibar-style backend?~~ **Closed:** OPA is a permanent AND-logic co-gate at the mesh layer — not a sequential stepping stone. Both OPA and SpiceDB are always active in fine-grained mode; neither replaces the other. See Task L2.4 and [ADR-012: OPA for Authorization](./ADR-012.md#3-opa-for-authorization).
+~~1. **OPA as intermediate:** Should OPA (already in mesh) be Layer 1.5 before Zanzibar-style backend?~~ **Closed:** OPA is a permanent AND-logic co-gate at the mesh layer — not a sequential stepping stone. Both OPA and SpiceDB are always active in fine-grained mode; neither replaces the other. See Task L2.4 and [ADR-012: OPA for Authorization](../decision-records/ADR-012.md#3-opa-for-authorization).
 2. **Anonymous workspace claiming:** When a free-tier user upgrades, how do they prove they "own" a capability-only workspace? Options: (a) login while URL has workspace key, (b) email verification, (c) just create new.
 3. **Feature gating UI:** How does the frontend know which features are available? `/config` endpoint? HTML-embedded config?
 4. **Terraform adoption trigger:** At what point do we need provider-level IaC (managed cluster/network/DNS/secrets), beyond Helm + manifests?
@@ -1556,11 +1556,11 @@ When upgrading a free-tier deployment to enterprise:
 
 ## References
 
-- [ADR-012: Service Mesh Strategy](./ADR-012.md) — Istio + Keycloak + OPA architecture
-- [ADR-021: Capability URLs](./ADR-021-capability-urls.md) — Layer 0 capability model
-- [ADR-022: Secret & Credential Handling](./ADR-022-secret-handling.md) — WorkspaceKeySecret credential hardening
-- [ADR-023: Local Development TLS and Trust Material Policy](./ADR-023-local-dev-tls-and-trust-material-policy.md) — TLS-by-default local posture, trust material handling
-- [ADR-024: Externalized Authorization — Application as Pure PEP](./ADR-024-externalized-authorization-pep-pattern.md) — no grant/revoke in app; PAP is ops tooling
+- [ADR-012: Service Mesh Strategy](../decision-records/ADR-012.md) — Istio + Keycloak + OPA architecture
+- [ADR-021: Capability URLs](../decision-records/ADR-021-capability-urls.md) — Layer 0 capability model
+- [ADR-022: Secret & Credential Handling](../decision-records/ADR-022-secret-handling.md) — WorkspaceKeySecret credential hardening
+- [ADR-023: Local Development TLS and Trust Material Policy](../decision-records/ADR-023-local-dev-tls-and-trust-material-policy.md) — TLS-by-default local posture, trust material handling
+- [ADR-024: Externalized Authorization — Application as Pure PEP](../decision-records/ADR-024-externalized-authorization-pep-pattern.md) — no grant/revoke in app; PAP is ops tooling
 - [IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md) — Tier 1.5 (Layer 0 implementation)
 - Cheleb reference architecture — ZIO + PostgreSQL layer patterns (review before Tier 1.5 Phase W.2, **not** relevant for Keycloak/OAuth2)
 - SpiceDB: https://authzed.com/spicedb

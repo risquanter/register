@@ -92,7 +92,7 @@ status are kept as the record of what was planned. Do not start work from them.
 
 ## Overview
 
-This document is the single source of truth for all implementation work on the Risquanter Register project. It consolidates frontend GUI plans, backend infrastructure plans, Irmin persistence plans, and future feature plans into one document with clear tier-based prioritization.
+This document is the single source of truth for all implementation work on the Risquanter project. It consolidates frontend GUI plans, backend infrastructure plans, Irmin persistence plans, and future feature plans into one document with clear tier-based prioritization.
 
 ### Goals
 

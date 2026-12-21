@@ -17,15 +17,15 @@ does not repeat it.
 
 ## 1. What this plan is for
 
-A screening query that asks "at least half" is answered "satisfied" when four
+A query that asks "at least half" is answered "satisfied" when four
 members in ten match. A reader who counts four in ten expects "not satisfied".
-This plan decides what Risquanter Register does about that: which default it
+This plan decides what Risquanter does about that: which default it
 wants, what its answer says, and how its documentation and its query pane word
 the question.
 
 ## 2. The behaviour
 
-A screening query has the form `Q[op]^{k/n} x (R(x), φ(x))`. `R` is the range,
+A query has the form `Q[op]^{k/n} x (R(x), φ(x))`. `R` is the range,
 the formula that picks the members to count over. `φ` is the scope, the
 condition counted. The quantifier `Q[op]^{k/n}` compares the proportion of
 members that satisfy `φ` with the fraction `k/n`.
@@ -53,7 +53,7 @@ the second job is left here.
 
 ## 3. How the register words it today
 
-`docs/user/VQL-QUERY-EXAMPLES.md` states the behaviour and words the operator
+`docs/user/VQL-REFERENCE.md` states the behaviour and words the operator
 without it. It glosses the operator as "`>=` (at least)", and every narrative
 reads "Do at least half of …". It says in its syntax section:
 
@@ -94,9 +94,9 @@ proportion with the bare fraction itself, because the parsed quantifier holds
 
 ## 5. What the investigation has to establish
 
-1. Which examples of `docs/user/VQL-QUERY-EXAMPLES.md`, which tests and which
+1. Which examples of `docs/user/VQL-REFERENCE.md`, which tests and which
    saved queries change outcome if the default for `>=` and `<=` becomes 0.
-2. Whether a targeting predicate is affected. The glossary (3.8) restricts it
+2. Whether a targeting predicate is affected. The glossary (2.8) restricts it
    to the tree's structure, and a quantifier is refused there, so the expected
    answer is no.
 3. How a free-text translator would map the words "at least", "about" and
@@ -144,7 +144,7 @@ None is ruled. `QTOL-D-4` can be combined with any option of the other three.
 
 Read when the plan is elevated. The records known to bear on it: ADR-028
 (query evaluation), ADR-038 (the response shape, if `QTOL-D-3` chooses B),
-ADR-040 (the analysis read contract, which covers a screening query), ADR-035
+ADR-040 (the analysis read contract, which covers a query), ADR-035
 (what a refusal may repeat, if `QTOL-D-2` chooses B) and ADR-020 (the pin bump,
 if `QTOL-D-1` chooses B).
 

@@ -1001,7 +1001,9 @@ change is presented with it (§11).
 
 ## 4. File inventory
 
-The inventory is the user's document `PLAN-TREE-WRITE-CONCURRENCY-INVENTORY.md`.
+The inventory is `PLAN-TREE-WRITE-CONCURRENCY-INVENTORY.md`, which
+`.claude/bin/approve-inventory` writes from the agent's block in
+`.claude/protocol/pending`.
 Until it exists, nothing here is authorized. The path list depends on the open
 decisions, so it is derived by search after they are ruled and handed to the
 user as the two-part block, one block per step of §9. The files §3 names are its

@@ -192,7 +192,8 @@ returns exactly the set the current list-then-fetch pair produces.
 ## File inventory
 
 The file inventory lives in its own document, `PLAN-IRMIN-RECURSIVE-READ-INVENTORY.md`,
-which the approval hook reads and only the user writes.
+which the approval hook reads. `.claude/bin/approve-inventory` writes it from
+the agent's block in `.claude/protocol/pending`.
 
 ---
 

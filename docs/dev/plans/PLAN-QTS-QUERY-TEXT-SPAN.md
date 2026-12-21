@@ -36,7 +36,7 @@ The plan does three things:
 - adds a test proving that an answered query's span has no `query.text`.
 
 Tree and node identifiers stay in spans. They are resource names
-(`docs/user/TERMINOLOGY.md` §8.4), which a server log may hold (§8.7).
+(`docs/dev/CONCEPTS.md` §6.4), which a server log may hold (§6.7).
 
 ## 2. Decisions
 
