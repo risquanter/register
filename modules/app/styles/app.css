@@ -2127,6 +2127,16 @@ button.summary-list-entry:hover {
   display: block;
 }
 
+/* The add button sits in the grid's header row, at the top edge of the
+   scrolling box, which cuts off a box drawn above it. Its reason opens
+   below the button, aligned to its right edge. */
+.tree-grid-add .blockable-reason {
+  top: calc(100% + var(--sp-1));
+  bottom: auto;
+  left: auto;
+  right: 0;
+}
+
 /* A region locked as a whole (FormInputs.lockable). Its disabled controls
    take no pointer, so hovering over them reaches the region, which shows the
    reason. */

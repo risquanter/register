@@ -79,7 +79,7 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
         rows.map(_.selectDynamic(VegaSpecShared.SeriesIdField).asInstanceOf[String]).toSet ==
           curves.map((c, column, _) => LECSpecBuilder.seriesIdOf(CurveKey(c.id, column))).toSet,
         rows.forall(_.loss.asInstanceOf[Double] == 100.0),
-        rows.map(_.selectDynamic(LECSpecBuilder.NameField).asInstanceOf[String]).toSet == Set("Node", "Node (Residual)")
+        rows.map(_.selectDynamic(LECSpecBuilder.NameField).asInstanceOf[String]).toSet == Set("Node (Inherent)", "Node (Residual)")
       )
     },
 

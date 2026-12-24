@@ -941,8 +941,8 @@ object GridColumn:
 `seriesIdOf(node: NodeId, column: GridColumn): String` gives the bare node id
 for Inherent and the node id followed by `~` and the column's label otherwise.
 `labelOf(curve: LECNodeCurve, column: GridColumn): String` gives the node's
-name for Inherent and the name followed by the label in brackets otherwise, as
-in `Cyber (A)` and `Cyber (Residual)`. The shape scale lists the columns of the
+name followed by the column's label in brackets, as in `Cyber (Inherent)`,
+`Cyber (A)` and `Cyber (Residual)`. The shape scale lists the columns of the
 series drawn, in `GridColumn.all` order, under the legend title `Selection`.
 `ColorAssigner.pairWithColors` and `CompareColorAssigner.OverlaySide.curves`
 carry each curve's `GridColumn`.

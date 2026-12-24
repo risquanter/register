@@ -1204,6 +1204,7 @@
     },
     "name": "org.flywaydb.core.internal.proprietaryStubs.LicensingConfigurationExtensionStub",
     "allDeclaredFields": true,
+    "allDeclaredConstructors": true,
     "queryAllDeclaredMethods": true,
     "queryAllDeclaredConstructors": true,
     "queryAllPublicMethods": true
@@ -1240,6 +1241,30 @@
       "typeReachable": "org.flywaydb.core.api.configuration.ClassicConfiguration"
     },
     "name": "org.flywaydb.core.internal.proprietaryStubs.OfflinePermitConfigurationExtensionStub",
+    "allDeclaredFields": true,
+    "allDeclaredConstructors": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "condition": {
+      "typeReachable": "org.flywaydb.core.api.configuration.ClassicConfiguration"
+    },
+    "name": "org.flywaydb.core.internal.proprietaryStubs.DryRunConfigurationExtensionStub",
+    "allDeclaredFields": true,
+    "allDeclaredConstructors": true,
+    "queryAllDeclaredMethods": true,
+    "queryAllDeclaredConstructors": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "condition": {
+      "typeReachable": "org.flywaydb.core.api.configuration.ClassicConfiguration"
+    },
+    "name": "org.flywaydb.core.internal.proprietaryStubs.CherryPickConfigurationExtensionStub",
+    "allDeclaredFields": true,
+    "allDeclaredConstructors": true,
     "queryAllDeclaredMethods": true,
     "queryAllDeclaredConstructors": true,
     "queryAllPublicMethods": true
@@ -1268,6 +1293,7 @@
     },
     "name": "org.flywaydb.core.internal.proprietaryStubs.PATTokenConfigurationExtensionStub",
     "allDeclaredFields": true,
+    "allDeclaredConstructors": true,
     "queryAllDeclaredMethods": true,
     "queryAllDeclaredConstructors": true,
     "queryAllPublicMethods": true

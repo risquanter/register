@@ -219,18 +219,17 @@ object LECSpecBuilder:
       column <- GridColumn.all.find(column => seriesIdOf(CurveKey(node, column)) == seriesId)
     yield CurveKey(node, column)
 
-  /** The legend text of `curve` under `column`: the node's name, followed by
-    * the column's label in brackets for every column but Inherent, so a node's
-    * legend entries can be told apart.
+  /** The legend text of `curve` under `column`: the node's name followed by
+    * the column's label in brackets, so a node's legend entries and the names
+    * drawn over its curves can be told apart.
     *
     * {{{
-    * labelOf(cyber, GridColumn.Inherent)             // Cyber
+    * labelOf(cyber, GridColumn.Inherent)             // Cyber (Inherent)
     * labelOf(cyber, GridColumn.User(UserColumn.A))   // Cyber (A)
     * }}}
     */
-  def labelOf(curve: LECNodeCurve, column: GridColumn): String = column match
-    case GridColumn.Inherent                      => curve.name.value
-    case GridColumn.Residual | GridColumn.User(_) => s"${curve.name.value} (${GridColumn.label(column)})"
+  def labelOf(curve: LECNodeCurve, column: GridColumn): String =
+    s"${curve.name.value} (${GridColumn.label(column)})"
 
   /** Build a Vega-Lite spec from paired curve data and colours.
     *

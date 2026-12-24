@@ -125,3 +125,4 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/state/FormState.scala
 - modules/common/src/main/scala/com/risquanter/register/domain/data/iron/ValidationUtil.scala
 - modules/server/src/main/scala/com/risquanter/register/simulation/LognormalHelper.scala
+- modules/server/src/main/resources/META-INF/native-image/reflect-config.json

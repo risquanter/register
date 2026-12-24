@@ -148,13 +148,13 @@ object CompareColorAssignerSpec extends ZIOSpecDefault:
       assertTrue(run().head.colour == run().head.colour)
     },
 
-    test("the legend shows the node name over the side's display label (two lines)") {
+    test("the legend shows the node name and column over the side's display label (two lines)") {
       val paired = CompareColorAssigner.pairForOverlay(Vector(
         side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.OrangeAqua, "active", displayLabel = "main · Tree A (active)"),
         side(Map(leaf1 -> curve(leaf1)), Set(leaf1), CardPalette.PurplePink, "s1", displayLabel = "alpha · Tree A")
       ))
       assertTrue(
-        paired.forall(_.label == s"Leaf ${leaf1.value}"),
+        paired.forall(_.label == s"Leaf ${leaf1.value} (Inherent)"),
         paired.map(_.origin).toSet == Set(Some("main · Tree A (active)"), Some("alpha · Tree A")),
         paired.flatMap(_.origin).count(_.contains("(active)")) == 1
       )
