@@ -8,20 +8,24 @@ import scala.scalajs.js
 
 import app.chart.{ChartParams, CurveKey}
 import app.components.{FailureNotice, Icons}
-import app.facades.{vegaEmbed, EmbedResult}
-import app.state.{LoadState, ChartHoverBridge, ChartParamStore}
+import app.facades.EmbedResult
+import app.state.{LoadState, ChartFrames, ChartHoverBridge, ChartParamStore}
 
 /** Reactive LEC chart panel backed by Vega-Lite via VegaEmbed.
   *
   * Pure derived view — owns no state (ADR-019 Pattern 4).
-  * Receives the chart spec lifecycle as a `Signal[LoadState[js.Dynamic]]`
-  * and a `ChartHoverBridge` for bidirectional hover.
+  * Receives the chart spec lifecycle as a `Signal[LoadState[js.Dynamic]]`,
+  * the chart's `ChartFrames`, and a `ChartHoverBridge` for bidirectional
+  * hover.
   *
   * Lifecycle:
-  *   - On `Loaded(spec)`: call `vegaEmbed` with the dynamic spec, store `EmbedResult`,
-  *     attach hover bridge signal listener
-  *   - On any transition away from `Loaded` or on unmount: detach listener,
-  *     call `finalize()` to release canvas/timer resources
+  *   - Each spec state goes to `frames.receive`. A loaded spec is drawn in a
+  *     hidden frame over the chart on screen, and replaces it once drawn
+  *   - The drawn frame's view takes the control state and the hover bridge;
+  *     a view is detached from the bridge when the next one is drawn or its
+  *     frame unmounts
+  *   - With no frame, the area shows the spec state's message: the hint, the
+  *     loading text or the failure
   */
 object LECChartView:
 
@@ -32,28 +36,43 @@ object LECChartView:
   private val LoadingChart: String    = "Loading chart…"
   private val IdleIcon: String        = "📊"
 
-  /** The failure shown when Vega cannot draw the spec. */
-  private def renderFailed(reason: String): String = s"Vega render failed: $reason"
+  /** The class of a frame's container, and the class that hides the frames
+    * while Vega's failure is shown. */
+  private val ContainerCls: String    = "lec-chart-container"
+  private val FramesFailedCls: String = "chart-frames--failed"
 
-  /** @param paramStore Holds the user's interpolation/annotation choices as
-    *                    app-side state (the source of truth). This view applies
-    *                    them to its Vega view whenever they change and on each
-    *                    embed. Pass one shared store to every chart surface whose
-    *                    settings should feel like one chart (Analyze's single
-    *                    chart and both side-by-side panels), so the one
-    *                    `LecChartControls` panel drives them all. The default
-    *                    private store keeps this view at the defaults.
+  /** The options of one embed. Canvas text uses grayscale-only anti-aliasing
+    * (no subpixel smoothing), which reads as blurrier than the app's
+    * native-rendered text, so the svg renderer uses the browser's own text
+    * engine, as `DistributionChartView` does. Vega's hover interaction works
+    * the same under both renderers. */
+  private def embedOptions(): js.Dynamic =
+    js.Dynamic.literal(
+      "actions"  -> false,
+      "renderer" -> "svg",
+      "hover"    -> true
+    )
+
+  /** @param frames     The chart's frames, owned by the caller, so a remount
+    *                   of this view shows the frame drawn before it
+    * @param paramStore Holds the user's interpolation/annotation choices as
+    *                   app-side state (the source of truth). This view applies
+    *                   them to its drawn view whenever they change and on each
+    *                   draw. Pass one shared store to every chart surface whose
+    *                   settings should feel like one chart (Analyze's single
+    *                   chart and both side-by-side panels), so the one
+    *                   `LecChartControls` panel drives them all.
     */
   def apply(
-      specSignal: Signal[LoadState[js.Dynamic]],
+      specSignal:  Signal[LoadState[js.Dynamic]],
+      frames:      ChartFrames,
       hoverBridge: ChartHoverBridge,
-      paramStore: ChartParamStore = new ChartParamStore
+      paramStore:  ChartParamStore
   ): HtmlElement =
-    // Mutable ref for the current EmbedResult — needed for cleanup.
-    // This is local to the component lifecycle, not shared state.
+    // The drawn frame's view, which the controls and the hover bridge act on.
+    // Local to the component lifecycle, not shared state.
     var currentResult: js.UndefOr[EmbedResult] = js.undefined
-    // Mutable ref for the last error — used to show render errors without
-    // re-triggering the signal (which would dispose the container).
+    // The failure Vega reports while drawing, shown in place of the chart.
     val renderError$ : Var[Option[String]] = Var(None)
 
     // The root element, captured on mount, is the fullscreen target; the button
@@ -61,20 +80,30 @@ object LECChartView:
     var rootRef: dom.Element = null
     val isFullscreen: Var[Boolean] = Var(false)
 
-    // Latest control state, kept off the store's signal so a freshly embedded
+    // Latest control state, kept off the store's signal so a freshly drawn
     // view can be initialised to it (the subscription only re-fires on change).
     // Same component-local edge pattern as `currentResult`.
     var latestParams: ChartParams = ChartParams.default
-    // The hovered curves, kept the same way, so a freshly embedded view is
-    // told what the pointer already rests on.
+    // The hovered curves, kept the same way, so a freshly drawn view is told
+    // what the pointer already rests on.
     var latestHover: Set[CurveKey] = Set.empty
 
-    def disposeChart(): Unit =
-      currentResult.foreach { result =>
-        hoverBridge.detachFromView(result.view)
-        result.finalize()
-        currentResult = js.undefined
-      }
+    // A newly drawn view replaces the current one: the bridge holds one view's
+    // listener, so the current view is detached before the new one attaches.
+    def showView(result: EmbedResult): Unit =
+      currentResult.foreach(previous => hoverBridge.detachFromView(previous.view))
+      currentResult = result
+      latestParams.applyTo(result.view)
+      hoverBridge.attachToView(result.view)
+      hoverBridge.pushToView(result.view, latestHover)
+
+    // A released view is detached only while it is the current one.
+    def releaseView(result: EmbedResult): Unit =
+      currentResult.exists(_ eq result) match
+        case true =>
+          hoverBridge.detachFromView(result.view)
+          currentResult = js.undefined
+        case false => ()
 
     div(
       cls := "lec-chart-view",
@@ -100,51 +129,46 @@ object LECChartView:
       ),
       div(
         cls := "lec-chart-content",
-        // Control panel → Vega: push the shared control state onto the current
+        specSignal --> frames.receive,
+        // Control panel → Vega: push the shared control state onto the drawn
         // view whenever it changes (and once on mount — a Signal emits its
-        // current value on subscribe). A newly embedded view is initialised
-        // from `latestParams` in `onResult`, since this only re-fires on change.
+        // current value on subscribe). A newly drawn view is initialised from
+        // `latestParams` in `showView`, since this only re-fires on change.
         paramStore.signal --> { params =>
           latestParams = params
           currentResult.foreach(result => params.applyTo(result.view))
         },
-        // Card → chart: the hovered curves go to the current view whenever
-        // they change. A newly embedded view takes `latestHover` in `onResult`.
+        // Card → chart: the hovered curves go to the drawn view whenever they
+        // change. A newly drawn view takes `latestHover` in `showView`.
         hoverBridge.hoveredCurves.signal --> { curves =>
           latestHover = curves
           currentResult.foreach(result => hoverBridge.pushToView(result.view, curves))
         },
-        // renderError$ is deduplicated: the clearing subscription below writes
-        // None on every spec emission, and an Airstream Var.set emits even
-        // when the value is unchanged — without .distinct every spec change
-        // rendered twice, embedding two Vega views of which one leaked
-        // un-finalized (its embed resolved after its container was replaced).
-        child <-- specSignal.combineWith(renderError$.signal.distinct).map { (state, renderErr) =>
-          disposeChart()
-          (renderErr, state) match
-            case (Some(msg), _)              => renderError(FailureNotice.lines(List(msg), None))
-            case (None, LoadState.Idle)      => renderIdle
-            case (None, LoadState.Loading)   => renderLoading
-            case (None, LoadState.Failed(f)) => renderError(FailureNotice(f, None))
-            case (None, LoadState.Loaded(spec)) =>
-              renderChart(
-                spec,
-                onResult = result => {
-                  currentResult = result
-                  latestParams.applyTo(result.view)
-                  hoverBridge.attachToView(result.view)
-                  hoverBridge.pushToView(result.view, latestHover)
-                },
-                onError = msg => renderError$.set(Some(msg))
-              )
-        },
-        // Clear render error when spec changes (new fetch attempt)
+        // Clear the render error when the spec changes (new fetch attempt).
+        // Deduplicated where it is read: Var.set emits even when the value is
+        // unchanged.
         specSignal.changes --> { _ => renderError$.set(None) },
-        onUnmountCallback(_ => disposeChart())
+        child.maybe <-- specSignal
+          .combineWith(renderError$.signal.distinct, frames.frames.map(_.isEmpty).distinct)
+          .map(message),
+        ChartFramesView(frames, ContainerCls, () => embedOptions(), showView, releaseView,
+          msg => renderError$.set(Some(msg)))
+          .amend(cls(FramesFailedCls) <-- renderError$.signal.map(_.nonEmpty))
       )
     )
 
   // ── State renderers ───────────────────────────────────────────
+
+  /** What the chart area shows besides its frames: Vega's failure, or, with
+    * no frame, the spec state's message. */
+  private def message(state: LoadState[js.Dynamic], renderErr: Option[String], noFrame: Boolean): Option[HtmlElement] =
+    (renderErr, noFrame, state) match
+      case (Some(msg), _, _)                 => Some(renderError(FailureNotice.lines(List(msg), None)))
+      case (None, false, _)                  => None
+      case (None, true, LoadState.Idle)      => Some(renderIdle)
+      case (None, true, LoadState.Loading)   => Some(renderLoading)
+      case (None, true, LoadState.Failed(f)) => Some(renderError(FailureNotice(f, None)))
+      case (None, true, LoadState.Loaded(_)) => None
 
   private def renderIdle: HtmlElement =
     div(
@@ -162,45 +186,3 @@ object LECChartView:
   /** A failure, in the app's failure box, inside the chart area's frame. */
   private def renderError(notice: HtmlElement): HtmlElement =
     div(cls := "lec-chart-message", notice)
-
-  /** Mount a chart into a fresh container element via VegaEmbed. */
-  private def renderChart(
-      spec: js.Dynamic,
-      onResult: EmbedResult => Unit,
-      onError: String => Unit
-  ): HtmlElement =
-    val container = div(cls := "lec-chart-container")
-    container.amend(
-      onMountCallback { ctx =>
-        val options = js.Dynamic.literal(
-          "actions"    -> false,
-          // Canvas text uses grayscale-only anti-aliasing (no subpixel
-          // smoothing), which reads as blurrier/lower-contrast than the rest
-          // of the app's native-rendered text — svg uses the browser's own
-          // text engine instead, matching DistributionChartView (which
-          // already renders via svg). Vega's hover/nearest-point interaction
-          // works identically under both renderers.
-          "renderer"   -> "svg",
-          "hover"      -> true
-        )
-        vegaEmbed(ctx.thisNode.ref, spec, options)
-          .`then`[Unit] { (result: EmbedResult) =>
-            // The embed resolves asynchronously: if a newer spec emission has
-            // already replaced this container, storing the result would leak
-            // the previous one and attach hover to a detached view — release
-            // this late arrival instead.
-            if ctx.thisNode.ref.isConnected then onResult(result)
-            else result.finalize()
-            ()
-          }
-          .`catch`[Unit] { (err: Any) =>
-            val dyn = err.asInstanceOf[js.Dynamic]
-            val msg = dyn.selectDynamic("message")
-            val errorStr = if js.isUndefined(msg) then s"$err" else msg.toString
-            onError(renderFailed(errorStr))
-            ()
-          }
-        ()
-      }
-    )
-    container

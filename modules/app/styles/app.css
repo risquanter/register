@@ -1566,6 +1566,30 @@ body {
   width: 100%;
 }
 
+/* The frames of one chart (ChartFramesView) stack in one grid cell. A frame
+   being drawn keeps its size, so Vega lays it out at the right width, and
+   stays hidden until it replaces the drawn frame. While Vega's failure is
+   shown the frames are hidden. */
+.chart-frames {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.chart-frames > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.chart-frame--pending {
+  visibility: hidden;
+}
+
+.chart-frames--failed {
+  display: none;
+}
+
 .lec-chart-message {
   flex: 1;
   display: flex;
@@ -2110,6 +2134,8 @@ button.summary-list-entry:hover {
   z-index: 10;
   width: max-content;
   max-width: 20rem;
+  /* A box inside a grid header cell would otherwise inherit its nowrap. */
+  white-space: normal;
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
@@ -2127,10 +2153,11 @@ button.summary-list-entry:hover {
   display: block;
 }
 
-/* The add button sits in the grid's header row, at the top edge of the
-   scrolling box, which cuts off a box drawn above it. Its reason opens
-   below the button, aligned to its right edge. */
-.tree-grid-add .blockable-reason {
+/* The grid's header row sits at the top edge of the scrolling box, which
+   cuts off a box drawn above it. A reason of a button in that row, as the
+   add button and a column's remove button, opens below the button, aligned
+   to its right edge. */
+.tree-grid thead .blockable-reason {
   top: calc(100% + var(--sp-1));
   bottom: auto;
   left: auto;
@@ -2949,12 +2976,16 @@ button.summary-list-entry:hover {
   align-items: center;
   min-width: 0;
 }
+/* The row keeps the height of its stops while it holds none, as during a
+   reload of the history, so the card's header does not shrink and grow. */
 .history-slider {
   display: flex;
   align-items: center;
   gap: var(--sp-1, 4px);
   flex: 1;
   min-width: 0;
+  min-height: 16px;
+  box-sizing: border-box;
   overflow-x: auto;
   padding: 2px 0;
 }

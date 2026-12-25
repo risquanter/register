@@ -5,8 +5,12 @@
 them. The user reported every test tier green on 2026-12-19. The browser checks
 are the user's. The plan closes when every check in the section "Browser
 checks" passes, the two demo specs run the scripts' queries, as the section
-"The demo specs follow the scripts" states, and no code reads a loss as
-millions, as the section "A loss has no unit" states.
+"The demo specs follow the scripts" states, no code reads a loss as millions,
+as the section "A loss has no unit" states, and MTR-D-42 to MTR-D-46 in the
+section "What the browser checks found" are implemented. The three fixes that
+section lists first are landed. MTR-D-42 to MTR-D-46 are implemented, with
+every test tier but BATS green on 2026-12-25, and their browser checks are
+outstanding.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`.
@@ -4002,6 +4006,390 @@ In the browser, on the enterprise workspace: the loss axis of the curve chart
 reads `1M`, `10M` and so on, never a figure followed by `M` with six more
 digits. An annotation label agrees with the axis. The leaf form's quantile field
 is labelled "Quantiles (loss)".
+
+---
+
+## What the browser checks found
+
+The user reported these findings on 2026-12-24 and 2026-12-25, while carrying
+out checks 10 to 13, and ruled on them on 2026-12-25. Each is in the `app`
+module.
+
+### Landed before this section was written
+
+The user approved three fixes in chat on 2026-12-25, and they are in the
+working tree with `app/test` green.
+
+- A card's header kept its height. `.history-slider` in
+  `modules/app/styles/app.css` has `min-height: 16px`. The stops are 12px tall
+  and the row has 2px of padding above and below, so an empty row keeps the
+  height of a full one while the history reloads.
+- The reason box wraps its text. `.blockable-reason` sets `white-space:
+  normal`, because a box inside a grid header cell inherited `nowrap`.
+- A user column's `×` shows why it is disabled. It is wrapped in
+  `FormInputs.blockable` with `NoticeMessages.SelectionMirrored` while the card
+  mirrors the baseline. Every reason box in the grid's header opens below its
+  button, through the rule `.tree-grid thead .blockable-reason`.
+
+### MTR-D-42 — the curve legend carries the column's marker
+
+The chart has a second legend, titled "Selection", that lists the marker shape
+of each column drawn. The user ruled that it goes, and that each entry of the
+curve legend shows the marker of its column, in the curve's colour, in front
+of the curve's name.
+
+In `LECSpecBuilder.build`, the marker layer's `shape` encoding takes the colour
+encoding's field, title and legend, so that Vega-Lite draws the two channels as
+one legend:
+
+```scala
+        "shape" -> js.Dynamic.literal(
+          "field"  -> VegaSpecShared.SeriesIdField,
+          "type"   -> "nominal",
+          "title"  -> ColourLegendTitle,
+          "scale"  -> js.Dynamic.literal("domain" -> seriesDomain, "range" -> seriesShapes),
+          "legend" -> colourLegend
+        ),
+```
+
+`seriesDomain` is the series ids in display order, the domain the colour
+encoding already builds. `seriesShapes` is `GridColumn.markerShape(s.column)`
+for each series in the same order. `colourLegend` is the colour encoding's
+`legend` object, built once and used by both channels. `ShapeLegendTitle` and
+the column domain built from `drawnColumns` are deleted.
+
+**Premise not verified.** Vega-Lite merges the legends of two channels that
+encode the same field with the same title and legend properties. That is
+stated here from memory of its documentation, which was not re-read. The
+browser check below settles it. If the chart still draws two legends, the work
+stops and the finding is reported.
+
+Family search. No action (keep): the shape scale stays on the marker layer.
+The nearest member is the colour encoding, which maps a series id to a colour,
+and no member maps a series id to a shape.
+
+`LECSpecBuilderSpec` gains a test that the marker layer's shape encoding has
+the colour encoding's field, title and legend label expression, and that no
+encoding of the spec carries the title "Selection".
+
+### MTR-D-43 — a click on a node's name expands it
+
+A click on a node's icon or name in a card's grid calls `selectNode`, which
+only moves the row's highlight. No key combination is bound to it. The user
+ruled that the click on a node with children also expands or collapses it, as
+the chevron does. A leaf's click is unchanged.
+
+In `TreeDetailView.nodeRows`:
+
+```scala
+      // A click selects the node and, on a node with children, expands or
+      // collapses it as the chevron does.
+      onNodeClick   = Some(_ =>
+        state.selectNode(nodeId)
+        hasChildren match
+          case true  => state.toggleExpanded(nodeId)
+          case false => ()
+      ),
+```
+
+The app's tests run without a DOM, so a rendered row cannot be clicked in a
+test. The click's effect is therefore a named function, approved by the user
+in a signature echo on 2026-12-25, and `onNodeClick` calls it:
+
+```scala
+  /** What a click on a node's icon or name does: it selects the node and, on a
+    * node with children, expands or collapses it as the chevron does. */
+  private[views] def clickNode(state: TreeViewState, nodeId: NodeId, hasChildren: Boolean): Unit =
+    state.selectNode(nodeId)
+    hasChildren match
+      case true  => state.toggleExpanded(nodeId)
+      case false => ()
+```
+
+`TreeDetailViewSpec` gains a test that two calls on a portfolio expand it and
+then collapse it, and that a call on a leaf expands no row. Both select the
+node.
+
+### MTR-D-44 — a comparison card shows the nodes it receives
+
+A comparison card that is filled, copied or set to Mirror receives checked
+boxes, and its tree stays collapsed. A checked node inside a collapsed row
+cannot be seen. The user ruled that a comparison card expands the rows above
+every node that becomes checked on it, as a query run already does on the
+baseline through `TreeViewState.expandToRevealNodes`.
+
+In `AnalyzeView`, one subscription for each comparison card:
+
+```scala
+      // Per slot: the rows above every node that becomes checked on the card
+      // are expanded, so a box the card receives can be seen.
+      compareSlots.map { slot =>
+        slot.treeViewState.chartState.grid.map(_.checkedNodes).distinct
+          .changes.scanLeft(NodesChecked.none)(NodesChecked.next)
+          .changes
+          .withCurrentValueOf(slot.treeViewState.selectedTree) --> {
+            case (step, LoadState.Loaded(tree)) => slot.treeViewState.expandToRevealNodes(tree, step.added)
+            case _                              => ()
+          }
+      },
+```
+
+A node is revealed when it becomes checked, and never again until it is
+unchecked and checked anew. A row the user collapses afterwards stays
+collapsed.
+
+The step from one set of checked nodes to the next is a private value in
+`AnalyzeView`'s companion:
+
+```scala
+  /** The nodes checked on a card, and those among them that the last change
+    * added. */
+  private[views] final case class NodesChecked(held: Set[NodeId], added: Set[NodeId])
+
+  private[views] object NodesChecked:
+    val none: NodesChecked = NodesChecked(Set.empty, Set.empty)
+
+    /** The step to `now` from `before`.
+      * {{{
+      * next(NodesChecked(Set(a), Set(a)), Set(a, b))   // NodesChecked(Set(a, b), Set(b))
+      * }}}
+      */
+    def next(before: NodesChecked, now: Set[NodeId]): NodesChecked =
+      NodesChecked(now, now -- before.held)
+```
+
+Structure: none. `next` is a transition of view state and combines nothing.
+Family search. No action (keep): `NodesChecked` stays a new type. The nearest
+member is `CurveGrid.checkedNodes`, which gives the set at one moment and not
+the difference between two. `grep -rn "scanLeft" modules/app/src/main/scala`
+returns two folds. `AnalyzeQueryState` folds query requests, and
+`LECChartState` folds the nodes a tree holds across tree loads. Neither folds
+successive sets of checked nodes.
+
+`AnalyzeViewSeedSpec` gains tests for `next`: a node added is in `added`, a
+node removed is in neither set, and the same set twice gives an empty `added`.
+
+### MTR-D-45 — a chart stays on screen until the next one is drawn
+
+Every new specification removes the chart and puts an empty container in its
+place. `vegaEmbed` draws into the container only when its asynchronous call
+resolves, so the area is white until then. `LECChartView` and
+`DistributionChartView` both do this, each with its own copy of the embed and
+release code. The user ruled that a chart stays on screen until the next one
+has finished drawing, that the design follows good practice, and that the
+change is reviewed.
+
+The frames of one chart are held by a new state class,
+`modules/app/src/main/scala/app/state/ChartFrames.scala`:
+
+```scala
+/** One specification of a chart, numbered in the order it arrived, and
+  * whether Vega has finished drawing it. */
+final case class ChartFrame(seq: Long, spec: js.Dynamic, drawn: Boolean)
+
+/** The frames of one chart: at most one drawn frame, which is on screen, and
+  * at most one frame being drawn over it. The state that owns the chart's
+  * specification creates it, the chart view passes each specification in and
+  * reports each frame Vega has drawn. */
+final class ChartFrames:
+  private val framesVar: Var[List[ChartFrame]] = Var(Nil)
+
+  /** The frames, the drawn one first. */
+  val frames: Signal[List[ChartFrame]] = framesVar.signal
+
+  /** Take the chart's next specification state. */
+  def receive(spec: LoadState[js.Dynamic]): Unit = framesVar.update(ChartFrames.receive(_, spec))
+
+  /** Vega has drawn the frame numbered `seq`. */
+  def drawn(seq: Long): Unit = framesVar.update(ChartFrames.settle(_, seq))
+
+object ChartFrames:
+  /** The frames after `spec`: a loaded specification becomes a frame being
+    * drawn over the drawn one, and a frame still being drawn is dropped. A
+    * load in flight keeps the frames. Idle and a failure clear them.
+    * {{{
+    * receive(List(ChartFrame(0, a, true)), Loaded(b))   // List(ChartFrame(0, a, true), ChartFrame(1, b, false))
+    * receive(List(ChartFrame(0, a, true)), Loading)     // List(ChartFrame(0, a, true))
+    * receive(List(ChartFrame(0, a, true)), Idle)        // Nil
+    * }}}
+    */
+  def receive(frames: List[ChartFrame], spec: LoadState[js.Dynamic]): List[ChartFrame] =
+    spec match
+      case LoadState.Loaded(next)                 => frames.filter(_.drawn) :+ ChartFrame(nextSeq(frames), next, drawn = false)
+      case LoadState.Loading                      => frames
+      case LoadState.Idle | LoadState.Failed(_)   => Nil
+
+  /** The frames once `seq` is drawn: that frame alone, marked drawn. A number
+    * no frame holds, from a frame already dropped, changes nothing.
+    * {{{
+    * settle(List(ChartFrame(0, a, true), ChartFrame(1, b, false)), 1)   // List(ChartFrame(1, b, true))
+    * settle(List(ChartFrame(0, a, true)), 1)                            // List(ChartFrame(0, a, true))
+    * }}}
+    */
+  def settle(frames: List[ChartFrame], seq: Long): List[ChartFrame] =
+    frames.find(_.seq == seq) match
+      case Some(frame) => List(frame.copy(drawn = true))
+      case None        => frames
+
+  /** One more than the highest number held, or 0. */
+  private def nextSeq(frames: List[ChartFrame]): Long =
+    frames.map(_.seq).maxOption.fold(0L)(_ + 1)
+```
+
+A number can be given again after Idle has cleared the frames. That is safe,
+because a frame dropped from the list unmounts its container, and an embed
+that resolves into an unmounted container releases its view without calling
+`drawn`, as both views already do.
+
+The views render the frames with `children <-- frames.split(_.seq)`, so a
+drawn frame keeps its element while the next frame mounts. The frames stack in
+one grid cell. A frame being drawn has the class `--pending`, which sets
+`visibility: hidden`. It keeps its size, so Vega lays the chart out at the
+right width. When the list is empty, the view shows its message for the
+specification state, as it does now: the hint, the loading text or the
+failure. A failure Vega reports while drawing goes through the existing
+`renderError$` path.
+
+`LECChartView.apply` takes the frames, and its default parameter goes:
+
+```scala
+  def apply(
+      specSignal:  Signal[LoadState[js.Dynamic]],
+      frames:      ChartFrames,
+      hoverBridge: ChartHoverBridge,
+      paramStore:  ChartParamStore
+  ): HtmlElement
+```
+
+The view binds `specSignal --> frames.receive`. The view's hover bridge and
+control panel act on the view of the drawn frame. Each call site passes its
+own `ChartFrames` and its own `ChartParamStore`. `AnalyzeView` creates one for
+the overlay chart and one for each side-by-side panel. `DistributionChartState`
+holds one for the preview, and `DistributionChartView` takes it the same way.
+
+The frame renderer is a new view, approved by the user in a signature echo on
+2026-12-25, in `modules/app/src/main/scala/app/views/ChartFramesView.scala`:
+
+```scala
+object ChartFramesView:
+  def apply(
+    frames:     ChartFrames,
+    frameCls:   String,
+    options:    () => js.Dynamic,
+    onDrawn:    EmbedResult => Unit,
+    onReleased: EmbedResult => Unit,
+    onError:    String => Unit
+  ): HtmlElement
+```
+
+A frame's container embeds its specification when it mounts. When the embed
+resolves into a mounted container, `onDrawn` receives the view and then
+`frames.drawn` is called. A frame that unmounts passes its view to
+`onReleased` and finalizes it. An embed that resolves into an unmounted
+container is finalized at once. A rejected embed calls `onError` with the
+"Vega render failed" sentence. In `LECChartView`, `onDrawn` detaches the view
+that was current before it attaches the new one, because `ChartHoverBridge`
+holds one view's listener. `onReleased` detaches a view only while it is
+current. `DistributionChartState` holds `val frames: ChartFrames`, and
+`DistributionChartView.apply(chartState)` reads it from the state it already
+takes, so its signature is unchanged.
+
+Structure: none. `receive` and `settle` are transitions of view state and
+combine nothing, and `ChartFramesView` is a view. Family search. Action
+(replace): the embed, release and render-on-each-specification code that
+`LECChartView.renderChart` and `DistributionChartView.renderChart` each write
+moves to `ChartFramesView`, which both views call. No action (keep):
+`ChartFrame` and `ChartFrames` stay new types. The nearest member is
+`LoadState[js.Dynamic]`, which holds one specification, and no member holds a
+drawn frame together with the one being drawn.
+
+`ChartFramesSpec` tests `receive` for each case of `LoadState`, `settle` for a
+held and an unheld number, and that a frame still being drawn is dropped when
+the next specification arrives.
+
+A `/code-review-routine` of this change is due when it lands. The user asked
+for it on 2026-12-25.
+
+### MTR-D-46 — a reason a grid control is disabled shows in the blue box
+
+The cells and the mitigation controls of a mirrored card give their reason in
+the browser's native hover text, which is grey and cannot be styled. The `+`,
+the `×` and Pin curves give theirs in the reason box, `.blockable-reason`, in
+the information colour `--info`. The user ruled that every reason a grid
+control is disabled shows in the reason box. A hover text that describes what
+a control does stays native.
+
+In `TreeDetailView`, `curveControl` and `mitigationControl` wrap their
+`CurveSampleToggle` in `FormInputs.blockable`, with
+`NoticeMessages.SelectionMirrored` while `view.selectionLocked` is true.
+`FormInputs.blockable` sets the control's `disabled`, so the toggle's own
+`disabled` argument is `Val(false)`. The native hover text is the cell's note
+while the card is not locked and is empty while it is, so the two never show
+together. `boxTooltip` becomes:
+
+```scala
+  /** A control's native hover text: the cell's note, or nothing while the
+    * card is locked, when the reason box gives the reason. */
+  private def boxTooltip(note: String, locked: Boolean): String =
+    locked match
+      case true  => NoTooltip
+      case false => note
+```
+
+A disabled control takes no pointer, so a hover over it reaches the cell. A
+node cell's own `title` therefore passes through `boxTooltip` as well.
+`NoTooltip` is a named empty string in `TreeDetailView`'s constants. The reason
+box of a cell opens above the cell, which is inside the scrolling box, so it
+needs no rule of its own.
+
+### MTR-D-47 — the next plan sets the app's sizes and its hover texts
+
+Two findings concern every screen of the app, and the user ruled that they are
+the next plan after this one closes.
+
+- **One size scale.** The user chose one base size, with every text and icon
+  sized in proportion to it, and icons in `em` of the text beside them. The
+  user asked whether the base can be a parameter of the frontend container.
+  The container takes parameters through `docker-compose.yml`. Its entrypoint
+  writes them into `/config.json`, and `AppConfigState` reads that file once at
+  start-up, as it does for `REGISTER_DEBUG_UI`. Whether the base is such a
+  parameter, or follows the browser's own font size setting, is that plan's
+  first decision.
+- **One hover component.** Every native hover text in the app becomes the
+  app's own box, in the information colour, with keyboard and screen-reader
+  support.
+
+### Files
+
+Every file below is on the inventory.
+
+- `modules/app/src/main/scala/app/chart/LECSpecBuilder.scala` and its spec
+- `modules/app/src/main/scala/app/views/TreeDetailView.scala` and its spec
+- `modules/app/src/main/scala/app/views/AnalyzeView.scala` and
+  `modules/app/src/test/scala/app/views/AnalyzeViewSeedSpec.scala`
+- `modules/app/src/main/scala/app/views/LECChartView.scala`
+- `modules/app/src/main/scala/app/views/DistributionChartView.scala`
+- `modules/app/src/main/scala/app/state/DistributionChartState.scala`
+- `modules/app/src/main/scala/app/state/ChartFrames.scala` and its spec
+- `modules/app/src/main/scala/app/views/ChartFramesView.scala`
+- `modules/app/styles/app.css`
+
+### Verification
+
+`sbt app/test` is green. The browser checks below this section are carried
+out again from check 10, with these added:
+
+- The chart has one legend. Each entry shows its column's marker, in the
+  curve's colour, before the curve's name. No legend is titled "Selection".
+- A click on `Cyber`'s name shows its three leaves, and a second click hides
+  them. A click on `Ransomware`'s name changes no row.
+- A comparison card set to Mirror, with `Cyber` checked on the baseline, shows
+  `Cyber` without a click: `Enterprise` is expanded on the card.
+- Choosing another tree or scenario on a card leaves the chart on screen until
+  the new one appears. No white area shows. The same holds for the leaf form's
+  preview in the Design view.
+- On a mirrored card, a cell, a mitigation control, `+` and `×` each show the
+  mirror sentence in the blue box, and no grey box.
 
 ---
 

@@ -8,7 +8,7 @@ import scala.scalajs.js
 
 import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel, Switch}
 import app.chart.{CardPalette, LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, PinnedAxes}
-import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CardSeed, CompareLayout, CompareState, CompareSlot, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
+import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartFrames, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CardSeed, CompareLayout, CompareState, CompareSlot, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
@@ -169,6 +169,13 @@ object AnalyzeView:
     // display-mode switches, which replace the chart component instances.
     val chartParams = new ChartParamStore
 
+    // The frames of each chart surface: the single or overlay chart, the
+    // baseline's side-by-side panel, and each slot's panel. Held here, so a
+    // surface rebuilt by a layout change shows the chart it drew before.
+    val overlayFrames       = new ChartFrames
+    val baselinePanelFrames = new ChartFrames
+    val slotPanelFrames     = compareSlots.map(_ => new ChartFrames)
+
     // ── Compare slots ──────────────────────────────────────────────
     // The baseline's nodes with a curve: its checked nodes, as `chartState`
     // derives them.
@@ -221,7 +228,7 @@ object AnalyzeView:
       * checked nodes with no curve at all show Loading. */
     val combinedSpecSignal: Signal[LoadState[js.Dynamic]] =
       // Every input is deduplicated: each map run below builds a NEW
-      // js.Dynamic in overlay, and LECChartView re-embeds per emission.
+      // js.Dynamic in overlay, and LECChartView draws a new frame per emission.
       // specSignal, the drawn curves and the visible sets are distinct at
       // their producers; layout/rows/hidden/targets/activeBranch only change
       // on genuine user action.
@@ -677,6 +684,17 @@ object AnalyzeView:
             mirrorSource(baselineGrid, slotGrid.checkedByRun, slotTree)
           } --> { source => slot.treeViewState.chartState.follow(source) }
       },
+      // Per slot: the rows above every node that becomes checked on the card
+      // are expanded, so a box the card receives can be seen.
+      compareSlots.map { slot =>
+        slot.treeViewState.chartState.grid.map(_.checkedNodes).distinct
+          .changes.scanLeft(NodesChecked.none)(NodesChecked.next)
+          .changes
+          .withCurrentValueOf(slot.treeViewState.selectedTree) --> {
+            case (step, LoadState.Loaded(tree)) => slot.treeViewState.expandToRevealNodes(tree, step.added)
+            case _                              => ()
+          }
+      },
       // ── Load Trees band: one card per tree ──────────────────────
       savedTreePanel,
       // ── Query input panel ───────────────────────────────────────
@@ -786,6 +804,7 @@ object AnalyzeView:
                         scenarioState.activeBranch.signal.map(BranchBar.branchDisplayName),
                         activePalette.map(CardPalette.swatch),
                         sideBySideSpecs.map(_._1),
+                        baselinePanelFrames,
                         hoverBridge,
                         chartParams
                       )
@@ -795,6 +814,7 @@ object AnalyzeView:
                       compareSlots(pi).state.branchSignal.map(BranchBar.branchDisplayName),
                       compareSlots(pi).state.palette.signal.map(CardPalette.swatch),
                       sideBySideSpecs.map(_._2(pi)),
+                      slotPanelFrames(pi),
                       slotHoverBridges(pi),
                       chartParams
                     )
@@ -815,7 +835,7 @@ object AnalyzeView:
                     Option.when(absent.nonEmpty)(div(cls := "dropped-selections-notice",
                       NoticeMessages.absentMitigations(absent.size)))
                   },
-                  LECChartView(combinedSpecSignal, hoverBridge, chartParams)
+                  LECChartView(combinedSpecSignal, overlayFrames, hoverBridge, chartParams)
                 )
             }
         )
@@ -897,6 +917,7 @@ object AnalyzeView:
     branchName: Signal[String],
     swatchColor: Signal[HexColor],
     spec: Signal[LoadState[js.Dynamic]],
+    frames: ChartFrames,
     bridge: ChartHoverBridge,
     paramStore: ChartParamStore
   ): HtmlElement =
@@ -907,7 +928,7 @@ object AnalyzeView:
         span(cls := "color-swatch", styleAttr <-- swatchColor.map(c => s"background-color: ${c.value};")),
         span(cls := "lec-panel-name", child.text <-- branchName)
       ),
-      LECChartView(spec, bridge, paramStore)
+      LECChartView(spec, frames, bridge, paramStore)
     )
 
   /** Header for the baseline slot card: a picker row (scenario + tree, the
@@ -1163,6 +1184,21 @@ object AnalyzeView:
         val held = tree.index.nodes.keySet
         baseline.handOnly.restrictedTo(held).withRunBoxes(runBoxes.intersect(held))
       case _ => baseline.withNoneChecked
+
+  /** The nodes checked on a card, and those among them that the last change
+    * added. */
+  private[views] final case class NodesChecked(held: Set[NodeId], added: Set[NodeId])
+
+  private[views] object NodesChecked:
+    val none: NodesChecked = NodesChecked(Set.empty, Set.empty)
+
+    /** The step to `now` from `before`.
+      * {{{
+      * next(NodesChecked(Set(a), Set(a)), Set(a, b))   // NodesChecked(Set(a, b), Set(b))
+      * }}}
+      */
+    def next(before: NodesChecked, now: Set[NodeId]): NodesChecked =
+      NodesChecked(now, now -- before.held)
 
   /** What seeding one comparand card reads, sampled with the event that seeds
     * it: the slot's target, what its card is owed, its Mirror flag and its

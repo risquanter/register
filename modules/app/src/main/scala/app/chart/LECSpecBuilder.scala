@@ -153,8 +153,11 @@ object PinnedAxes:
   *   - Dark theme config ([[VegaSpecShared.darkConfig]] — transparent
   *     background, light-on-dark text, app's own font stack, text sizes from
   *     `VegaSpecShared`)
-  *   - Legend with `labelExpr` mapping curveId → the series' legend label
-  *     (node name by default; "node — branch · tree" in Overlay compare)
+  *   - One legend, with `labelExpr` mapping curveId → the series' legend
+  *     label (node name by default; "node — branch · tree" in Overlay
+  *     compare). Each entry's symbol is its column's marker shape in the
+  *     series' colour, because the marker layer's shape channel encodes the
+  *     colour channel's field with its title and legend
   *   - Interpolation toggle param (monotone/basis/linear/step-after)
   *   - Y-axis adaptive ceiling (capped at 1.0)
   */
@@ -169,8 +172,7 @@ object LECSpecBuilder:
     * project: the character is in no node id. */
   private val SeriesSeparator: Char = '~'
 
-  /** The title of the marker legend, and of the colour legend. */
-  private val ShapeLegendTitle  = "Selection"
+  /** The title of the curve legend. */
   private val ColourLegendTitle = "Risk modelled"
 
   /** The name of the scale-bound interval selection that pans and zooms the
@@ -395,6 +397,25 @@ object LECSpecBuilder:
       }
       arr
 
+    // The legend of the series ids, used by the colour channel of every layer
+    // and by the marker layer's shape channel, so Vega-Lite draws the two
+    // channels as one legend.
+    val colourLegend = js.Dynamic.literal(
+      "labelExpr"  -> legendLabelExpr,
+      // "…" cap for extreme names — the untruncated names stay readable
+      // on the slot cards.
+      "labelLimit" -> LegendLabelLimit
+    )
+
+    // The series ids in display order, the domain of the colour scale and of
+    // the shape scale, and each series' marker shape in the same order.
+    val seriesDomain = js.Array[js.Any]()
+    val seriesShapes = js.Array[js.Any]()
+    ordered.foreach { s =>
+      seriesDomain.push(s.seriesId)
+      seriesShapes.push(GridColumn.markerShape(s.column))
+    }
+
     // Fresh colour encoding — called per layer to avoid shared mutable state
     def makeColorEncoding(): js.Dynamic =
       val domain = js.Array[js.Any]()
@@ -411,38 +432,24 @@ object LECSpecBuilder:
           "domain" -> domain,
           "range"  -> range
         ),
-        "legend" -> js.Dynamic.literal(
-          "labelExpr"  -> legendLabelExpr,
-          // "…" cap for extreme names — the untruncated names stay readable
-          // on the slot cards.
-          "labelLimit" -> LegendLabelLimit
-        )
+        "legend" -> colourLegend
       )
 
     // Marker layer: every `MarkerStride`-th tick of each series drawn as a
     // point whose shape names the series' column, in the series' own colour.
-    // The shape scale lists the columns drawn, in display order.
+    // The shape scale maps each series id to its column's marker shape.
     def makeMarkerValues(): js.Array[js.Any] =
       val arr = js.Array[js.Any]()
       ordered.foreach { s =>
         s.curve.curve.zipWithIndex.collect { case (pt, i) if i % MarkerStride == 0 => pt }.foreach { pt =>
           arr.push(js.Dynamic.literal(
             VegaSpecShared.SeriesIdField -> s.seriesId,
-            "column"     -> GridColumn.label(s.column),
             "loss"       -> pt.loss.toDouble,
             "exceedance" -> (pt.exceedanceProbability: Double)
           ))
         }
       }
       arr
-
-    val drawnColumns = ordered.map(_.column).toSet
-    val shapeDomain  = js.Array[js.Any]()
-    val shapeRange   = js.Array[js.Any]()
-    GridColumn.all.filter(drawnColumns.contains).foreach { column =>
-      shapeDomain.push(GridColumn.label(column))
-      shapeRange.push(GridColumn.markerShape(column))
-    }
 
     val markerLayer = js.Dynamic.literal(
       "data" -> js.Dynamic.literal("values" -> makeMarkerValues()),
@@ -452,10 +459,11 @@ object LECSpecBuilder:
         "y"     -> js.Dynamic.literal("field" -> "exceedance", "type" -> "quantitative"),
         "color" -> makeColorEncoding(),
         "shape" -> js.Dynamic.literal(
-          "field" -> "column",
-          "type"  -> "nominal",
-          "title" -> ShapeLegendTitle,
-          "scale" -> js.Dynamic.literal("domain" -> shapeDomain, "range" -> shapeRange)
+          "field"  -> VegaSpecShared.SeriesIdField,
+          "type"   -> "nominal",
+          "title"  -> ColourLegendTitle,
+          "scale"  -> js.Dynamic.literal("domain" -> seriesDomain, "range" -> seriesShapes),
+          "legend" -> colourLegend
         ),
         "opacity" -> VegaSpecShared.hoverOpacityConditions("false", HoverParamName)
       )

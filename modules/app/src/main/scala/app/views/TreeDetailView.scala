@@ -48,7 +48,8 @@ import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureRe
   *                          (renders the ✎ marker).
   * @param selectionLocked   When true (the card mirrors the baseline), every
   *                          box, the add button and the remove buttons are
-  *                          disabled, and a header hint marks the mirrored
+  *                          disabled, each gives the mirror sentence in its
+  *                          reason box, and a header hint marks the mirrored
   *                          state. The column titles stay enabled.
   * @param structure         The structure read the tree is rendered from, with
   *                          each mitigation's resolved scope and the stale ids.
@@ -74,6 +75,10 @@ object TreeDetailView:
   private val RemoveColumnTooltip: String = "Remove this column"
   private val HideColumnTooltip: String   = "Hide this column's curves"
   private val ShowColumnTooltip: String   = "Show this column's curves"
+
+  /** A native hover text that shows nothing. On a control it also hides the
+    * hover text of the cell around it. */
+  private val NoTooltip: String = ""
 
   /** The grid's columns that are not selections: the name column and the
     * column holding the add button. */
@@ -183,9 +188,9 @@ object TreeDetailView:
       },
       // Close picker when clicking outside (attached to the container).
       // Guarded: this fires on EVERY click in the tree, and Var.set emits
-      // even when the value is unchanged — an unguarded None-over-None write
-      // here rippled through clearPreview into the chart-spec chain and
-      // re-embedded the Vega chart (resetting its toggles) on every click.
+      // even when the value is unchanged. An unguarded None-over-None write
+      // here would ripple through clearPreview into the chart-spec chain and
+      // draw the Vega chart again on every click.
       // The picker is read as it is at the click.
       onClick --> { _ => pickerOpenFor.now().foreach(_ => pickerOpenFor.set(None)) },
       // The Escape key closes the picker, read as it is at the key press.
@@ -324,13 +329,15 @@ object TreeDetailView:
     val isHidden = chart.grid.map(_.isHidden(column)).distinct
     val removeButton: Option[HtmlElement] = column match
       case GridColumn.User(user) =>
-        Some(button(
-          cls := "tree-grid-col-remove",
-          tpe := "button",
-          title := RemoveColumnTooltip,
-          disabled <-- view.selectionLocked,
-          RemoveColumnGlyph,
-          onClick --> (_ => chart.removeColumn(user))
+        Some(FormInputs.blockable(
+          button(
+            cls := "tree-grid-col-remove",
+            tpe := "button",
+            title := RemoveColumnTooltip,
+            RemoveColumnGlyph,
+            onClick --> (_ => chart.removeColumn(user))
+          ),
+          lockReasons(view)
         ))
       case GridColumn.Inherent | GridColumn.Residual => None
     th(
@@ -429,8 +436,7 @@ object TreeDetailView:
       depth         = depth,
       tooltip       = Some(nodeTooltip(node)),
       onRemove      = None,
-      // A click selects the node for its detail.
-      onNodeClick   = Some(_ => state.selectNode(nodeId)),
+      onNodeClick   = Some(_ => clickNode(state, nodeId, hasChildren)),
       isSelected    = isSelected,
       prefixContent = List(toggleSpan),
       suffixContent = List(
@@ -450,6 +456,14 @@ object TreeDetailView:
     nodeRow
       :: MitigationReadout.scopingAt(response, nodeId).map(mitigationRow(node, _, view, depth + 1, shown))
       ::: childNodes.toList.flatMap(nodeRows(_, childrenOf, view, depth + 1, nodeId :: ancestors, sectionOpen))
+
+  /** What a click on a node's icon or name does: it selects the node and, on a
+    * node with children, expands or collapses it as the chevron does. */
+  private[views] def clickNode(state: TreeViewState, nodeId: NodeId, hasChildren: Boolean): Unit =
+    state.selectNode(nodeId)
+    hasChildren match
+      case true  => state.toggleExpanded(nodeId)
+      case false => ()
 
   /** One mitigation scoped at `node`, as a row under it. Its controls apply
     * the mitigation at this node in a user column. The stale badge marks an
@@ -483,9 +497,17 @@ object TreeDetailView:
   private def gridCell(column: GridColumn, view: NodeView, content: Modifier[HtmlElement]*): HtmlElement =
     td(cls := "tree-grid-cell", columnHover(column, view), content)
 
-  /** A control's tooltip: why it cannot be changed, or the cell's own note. */
+  /** A control's native hover text: the cell's note, or nothing while the
+    * card is locked, when the reason box gives the reason. */
   private def boxTooltip(note: String, locked: Boolean): String =
-    if locked then NoticeMessages.SelectionMirrored else note
+    locked match
+      case true  => NoTooltip
+      case false => note
+
+  /** Why a grid control is disabled: the mirror sentence while the card is
+    * locked, and nothing otherwise. */
+  private def lockReasons(view: NodeView): Signal[List[String]] =
+    view.selectionLocked.map(locked => Option.when(locked)(NoticeMessages.SelectionMirrored).toList)
 
   /** A node cell's hover text: what a click on its control draws. The
     * Inherent cell of a matched node says so instead, and the Residual cell
@@ -516,19 +538,23 @@ object TreeDetailView:
   /** A mitigation row's control under a user column, which edits that
     * column's selection. It is drawn from the selection, so a click the edit
     * refuses leaves it as it was. Its colour is the column's in the card's
-    * palette. */
+    * palette. While the card is locked it is disabled and the reason box
+    * gives the reason. */
   private def mitigationControl(
     column: GridColumn, toggle: Signal[MitigationToggle], tooltip: Signal[String],
     onToggle: () => Unit, view: NodeView
   ): HtmlElement =
-    CurveSampleToggle(
-      column   = column,
-      on       = toggle.map(isOn),
-      partial  = toggle.map(isPartial),
-      colour   = view.state.userPalette.map(palette => Some(CardPalette.columnAccent(palette, column))),
-      disabled = view.selectionLocked,
-      tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
-      onSet    = _ => onToggle()
+    FormInputs.blockable(
+      CurveSampleToggle(
+        column   = column,
+        on       = toggle.map(isOn),
+        partial  = toggle.map(isPartial),
+        colour   = view.state.userPalette.map(palette => Some(CardPalette.columnAccent(palette, column))),
+        disabled = Val(false),
+        tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
+        onSet    = _ => onToggle()
+      ),
+      lockReasons(view)
     )
 
   /** The place a node cell's swatch takes, held empty in a mitigation row's
@@ -537,7 +563,8 @@ object TreeDetailView:
     span(cls := "node-swatch-trigger node-swatch-trigger--empty")
 
   /** The control of a node row's cell: it shows whether `curve` is drawn and
-    * in which colour, and a click draws or removes it. */
+    * in which colour, and a click draws or removes it. While the card is
+    * locked it is disabled and the reason box gives the reason. */
   private def curveControl(
     curve:   CurveKey,
     on:      Signal[Boolean],
@@ -545,14 +572,17 @@ object TreeDetailView:
     tooltip: Signal[String],
     view:    NodeView
   ): HtmlElement =
-    CurveSampleToggle(
-      column   = curve.column,
-      on       = on,
-      partial  = Val(false),
-      colour   = colour,
-      disabled = view.selectionLocked,
-      tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
-      onSet    = view.state.chartState.setChecked(curve.column, curve.node, _)
+    FormInputs.blockable(
+      CurveSampleToggle(
+        column   = curve.column,
+        on       = on,
+        partial  = Val(false),
+        colour   = colour,
+        disabled = Val(false),
+        tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
+        onSet    = view.state.chartState.setChecked(curve.column, curve.node, _)
+      ),
+      lockReasons(view)
     )
 
   /** A node row's cell: the control that draws `node`'s curve under `column`,
@@ -576,7 +606,9 @@ object TreeDetailView:
     gridCell(column, view,
       cls("tree-grid-cell--matched") <-- matched,
       cls("tree-grid-cell--hovered") <-- hovered,
-      title <-- note,
+      // A disabled control takes no pointer, so the cell's own hover text
+      // would show beside the reason box. It is empty while the card is locked.
+      title <-- note.combineWith(view.selectionLocked).map(boxTooltip),
       onMouseEnter --> { _ => view.hoverBridge.hoveredCurves.set(Set(curve)) },
       onMouseLeave --> { _ => view.hoverBridge.hoveredCurves.set(Set.empty) },
       curveControl(curve, boxChecked, colour, note, view),

@@ -126,3 +126,7 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/common/src/main/scala/com/risquanter/register/domain/data/iron/ValidationUtil.scala
 - modules/server/src/main/scala/com/risquanter/register/simulation/LognormalHelper.scala
 - modules/server/src/main/resources/META-INF/native-image/reflect-config.json
+- modules/app/src/main/scala/app/views/DistributionChartView.scala
+- modules/app/src/main/scala/app/state/ChartFrames.scala
+- modules/app/src/test/scala/app/state/ChartFramesSpec.scala
+- modules/app/src/main/scala/app/views/ChartFramesView.scala

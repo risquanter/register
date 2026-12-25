@@ -18,7 +18,8 @@ enum DistributionViewMode:
 
 /** Reactive state for the distribution preview chart panel in Design view.
   *
-  * Owns the async data cache, view mode toggle, and derived Vega-Lite spec signal.
+  * Owns the async data cache, view mode toggle, derived Vega-Lite spec signal,
+  * and the chart's frames.
   * Extends [[DistributionPreviewEndpoints]] to access the Tapir endpoint definition
   * for ZJS bridge calls (same pattern as [[LECChartState]]).
   *
@@ -57,6 +58,9 @@ final class DistributionChartState(
       .map { (loadState, viewMode, draft) =>
         loadState.map(resp => DistributionSpecBuilder.build(resp, viewMode, draft))
       }
+
+  /** The preview chart's frames: the drawn chart, and the one drawn over it. */
+  val frames: ChartFrames = new ChartFrames
 
   /** Trigger a preview fetch for the given request.
     *

@@ -7,8 +7,9 @@ import app.state.{CompareTarget, CurveGrid, LECChartState, SlotCoordinate}
 import com.risquanter.register.domain.data.iron.{BranchChoice, NodeId, ScenarioName, TreeId}
 
 /** Pure tests for `AnalyzeView`'s comparison rules: `computeSeed` (which
-  * nodes a compare card gets checked when its branch enters the comparison)
-  * and `engagedSlots` (which slots take part).
+  * nodes a compare card gets checked when its branch enters the comparison),
+  * `engagedSlots` (which slots take part) and `NodesChecked.next` (which
+  * nodes a card's last change checked).
   */
 object AnalyzeViewSeedSpec extends ZIOSpecDefault:
 
@@ -31,6 +32,25 @@ object AnalyzeViewSeedSpec extends ZIOSpecDefault:
     SlotCoordinate(branch, treeOverride, None)
 
   def spec = suite("AnalyzeView pure helpers")(
+
+    test("NodesChecked.next: a node added is in added and held") {
+      val step = AnalyzeView.NodesChecked.next(AnalyzeView.NodesChecked(Set(leaf1), Set(leaf1)), Set(leaf1, leaf2))
+      assertTrue(step == AnalyzeView.NodesChecked(Set(leaf1, leaf2), Set(leaf2)))
+    },
+
+    test("NodesChecked.next: a node removed is in neither set") {
+      val step = AnalyzeView.NodesChecked.next(AnalyzeView.NodesChecked(Set(leaf1, leaf2), Set(leaf2)), Set(leaf1))
+      assertTrue(step == AnalyzeView.NodesChecked(Set(leaf1), Set.empty))
+    },
+
+    test("NodesChecked.next: the same set twice adds nothing") {
+      val first  = AnalyzeView.NodesChecked.next(AnalyzeView.NodesChecked.none, Set(leaf1, leaf2))
+      val second = AnalyzeView.NodesChecked.next(first, Set(leaf1, leaf2))
+      assertTrue(
+        first.added == Set(leaf1, leaf2),
+        second == AnalyzeView.NodesChecked(Set(leaf1, leaf2), Set.empty)
+      )
+    },
 
     test("nonempty baseline seeds only its counterparts on the compare branch, no root involved") {
       val (rootToSelect, seeds) = AnalyzeView.computeSeed(

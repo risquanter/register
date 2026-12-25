@@ -9,7 +9,8 @@ import com.risquanter.register.domain.data.{LECNodeCurve, LECPoint}
 import com.risquanter.register.domain.data.iron.{NodeId, ProbabilityConstraint, SafeName}
 
 /** Tests for what a built LEC spec declares: the matches highlight, the
-  * switch signals, the hovered curve's name and the probability axis. */
+  * switch signals, the hovered curve's name, the legend's markers and the
+  * probability axis. */
 object LECSpecBuilderSpec extends ZIOSpecDefault:
 
   private val fraud  = NodeId.fromString("01HX9ABCDE0000000000000001").toOption.get
@@ -142,6 +143,24 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
       )
     },
 
+    test("the marker layer's shape encodes the colour's field, title and legend, and no legend is titled Selection") {
+      val built  = build(Set.empty)
+      val marker = markerLayer(built)
+      val shape  = marker.encoding.shape
+      val colour = marker.encoding.color
+      val shapes = shape.scale.range.asInstanceOf[js.Array[String]].toList
+      val domain = shape.scale.domain.asInstanceOf[js.Array[String]].toList
+      assertTrue(
+        shape.field.asInstanceOf[String] == colour.field.asInstanceOf[String],
+        shape.title.asInstanceOf[String] == colour.title.asInstanceOf[String],
+        shape.legend.labelExpr.asInstanceOf[String] == colour.legend.labelExpr.asInstanceOf[String],
+        domain == colour.scale.domain.asInstanceOf[js.Array[String]].toList,
+        domain.zip(shapes).toMap == curves.map((c, column, _) =>
+          LECSpecBuilder.seriesIdOf(CurveKey(c.id, column)) -> GridColumn.markerShape(column)).toMap,
+        !js.JSON.stringify(built).contains("\"title\":\"Selection\"")
+      )
+    },
+
     test("the unpinned spec and the pinned extents take the same axis top") {
       val nodeCurves = curves.map(_._1)
       assertTrue(
@@ -168,6 +187,11 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
     spec.layer.asInstanceOf[js.Array[js.Dynamic]].toList
       .find(layer => js.JSON.stringify(layer.mark).contains("\"line\""))
       .get.encoding.y.scale.domain.asInstanceOf[js.Array[Double]](1)
+
+  /** The layer of `spec` that encodes a shape: the marker layer. */
+  private def markerLayer(spec: js.Dynamic): js.Dynamic =
+    spec.layer.asInstanceOf[js.Array[js.Dynamic]].toList
+      .find(layer => !js.isUndefined(layer.encoding) && !js.isUndefined(layer.encoding.shape)).get
 
   /** The layer of `spec` whose rows carry a series' name. */
   private def nameLayer(spec: js.Dynamic): js.Dynamic =

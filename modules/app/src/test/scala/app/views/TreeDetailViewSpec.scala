@@ -1,9 +1,11 @@
 package app.views
 
 import zio.test.*
+import com.raquo.laminar.api.L.{EventStream, Val}
 
-import app.chart.{GridColumn, UserColumn}
-import app.state.MitigationReadout
+import app.chart.{CardPalette, GridColumn, UserColumn}
+import app.state.{LoadState, MitigationReadout, TreeListState, TreeViewState}
+import com.risquanter.register.domain.data.iron.BranchChoice
 import com.risquanter.register.domain.data.{
   Mitigation, MitigationPrecedence, MitigationSpec, MitigationTarget, RelativeLikelihood,
   RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeOutcome, TargetingPredicate
@@ -13,7 +15,8 @@ import com.risquanter.register.domain.errors.ErrorSubject
 import com.risquanter.register.http.responses.{MitigationScopeEntry, TreeStructureResponse}
 import com.risquanter.register.testutil.TestHelpers.{lognormalShape, mitigationId, retentionFactor, unsafeGet}
 
-/** Pure tests for the sentences a tree card's cells show. */
+/** Tests for the sentences a tree card's cells show, and for what a click on
+  * a node's name does. */
 object TreeDetailViewSpec extends ZIOSpecDefault:
 
   private val rootUlid  = "01HX9ABCDE0000000000000001"
@@ -87,10 +90,45 @@ object TreeDetailViewSpec extends ZIOSpecDefault:
         NoticeMessages.applyEverywhere(name("MFA")) == "Apply MFA wherever it is scoped, in this column",
         NoticeMessages.applyAt(name("MFA"), cyber) == "Apply MFA at Cyber, in this column"
       )
+    },
+
+    test("a click on a portfolio's name selects it and shows its children, and a second click hides them") {
+      val state = treeViewState()
+      TreeDetailView.clickNode(state, rootId, hasChildren = true)
+      val afterFirst = state.expandedNodes.now()
+      TreeDetailView.clickNode(state, rootId, hasChildren = true)
+      assertTrue(
+        afterFirst == Set(rootId),
+        state.expandedNodes.now().isEmpty,
+        state.selectedNodeId.now().contains(rootId)
+      )
+    },
+
+    test("a click on a leaf's name selects it and expands no row") {
+      val state = treeViewState()
+      TreeDetailView.clickNode(state, leafId, hasChildren = false)
+      assertTrue(
+        state.expandedNodes.now().isEmpty,
+        state.selectedNodeId.now().contains(leafId)
+      )
     }
   )
 
   private val cyber = name("Cyber")
+
+  /** A tree view with no workspace, which sends no request. */
+  private def treeViewState(): TreeViewState =
+    new TreeViewState(
+      keySignal          = Val(None),
+      treeListState      = new TreeListState(Val(None), Val(LoadState.Idle), () => None),
+      activeBranchSignal = Val(BranchChoice.Main),
+      atSignal           = Val(None),
+      treeChoices        = EventStream.empty,
+      userPalette        = Val(CardPalette.OrangeAqua),
+      branchDisplay      = None,
+      sendStructure      = (_, _, _, _) => EventStream.empty,
+      sendCurves         = (_, _, _, _, _) => EventStream.empty
+    )
 
   /** The Residual cell's note of `node` in `response`, with `reached` read
     * from the response as the view reads it. */
