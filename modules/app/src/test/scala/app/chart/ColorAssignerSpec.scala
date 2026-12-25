@@ -89,11 +89,8 @@ object ColorAssignerSpec extends ZIOSpecDefault:
       assertTrue(firstFour.distinct.size == firstFour.size)
     },
 
-    test("a card's swatch is its Inherent family's, and a column's accent that column's family's") {
-      assertTrue(
-        CardPalette.swatch(palette) == PaletteData.familySwatch(PaletteData.Orange),
-        CardPalette.columnAccent(palette, GridColumn.User(UserColumn.A)) == PaletteData.familySwatch(PaletteData.Lime)
-      )
+    test("a card's swatch is its Inherent family's") {
+      assertTrue(CardPalette.swatch(palette) == PaletteData.familySwatch(PaletteData.Orange))
     },
 
     test("a picked colour wins, and a picked colour of a curve with no checked box colours nothing") {

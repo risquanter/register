@@ -26,8 +26,8 @@ import com.risquanter.register.http.endpoints.WorkspaceTreeEndpoints
   *   │   │   side (scrolling sideways past each card's minimum width), each
   *   │   │   with its (scenario, tree) picker and palette control in the
   *   │   │   header and its own TreeDetailView in the body: baseline first
-  *   │   │   (copy + Pin curves + eye), then one comparand card per row
-  *   │   │   (copy + Pin curves + mirror + eye + remove; ✎ markers + mirror
+  *   │   │   (Pin curves + copy + eye), then one comparand card per row
+  *   │   │   (Pin curves + copy + mirror + eye + remove; ✎ markers + mirror
   *   │   │   lock in the body)
   *   │   └── footer: add-tree button + sliding Overlay ⇄ Side-by-side toggle
   *   ├── Query textarea (monospace) + Run button + parse error
@@ -934,7 +934,7 @@ object AnalyzeView:
   /** Header for the baseline slot card: a picker row (scenario + tree, the
     * bare `TreeListView`, which keeps the tree-list loading logic, then the
     * palette control at the row's end), the history slider, and an action row
-    * (copy, Pin curves, eye). */
+    * (Pin curves, copy, eye). */
   private def renderBaselineHead(
     treeViewState: TreeViewState,
     scenarioState: ScenarioState,
@@ -988,11 +988,12 @@ object AnalyzeView:
           }
         )
       ),
-      // Actions row — copy-for-compare, Pin curves and the eye, right-aligned,
+      // Actions row — Pin curves, copy-for-compare and the eye, right-aligned,
       // the eye lining up with the comparand rows' rightmost button. The copy
       // carries the baseline's grid as it is, with the boxes its run checked.
       div(
         cls := "slot-card-actions",
+        renderPinCurves(treeViewState.chartState, disabledWhile = Val(false)),
         renderCopyButton(compareState, () =>
           // The baseline as it is at the user's copy click.
           Some(SideSnapshot(
@@ -1000,13 +1001,12 @@ object AnalyzeView:
             treeViewState.chartState.grid.now()
           ))
         ),
-        renderPinCurves(treeViewState.chartState, disabledWhile = Val(false)),
         renderEyeToggle(compareState.baselineHidden.signal, () => compareState.baselineHidden.update(!_))
       )
     )
 
   /** Header for a comparand slot card: picker row (scenario + tree, then the
-    * palette control at the row's end) over an action row (copy, Pin curves,
+    * palette control at the row's end) over an action row (Pin curves, copy,
     * mirror, eye, remove) so the buttons never crowd the selects in a narrow
     * card. Mirror makes this slot's grid follow the baseline's; eye hides only
     * its chart contribution; remove tears it down. */
@@ -1045,16 +1045,16 @@ object AnalyzeView:
       ),
       div(
         cls := "slot-card-actions",
-        renderCopyButton(compareState, () =>
-          // The slot as it is at the user's copy click.
-          slot.state.target.now().toCoordinate.map(c =>
-            SideSnapshot(c, slot.treeViewState.chartState.grid.now()))
-        ),
         // Pin curves is blocked while Mirror is on, so the card's boxes have
         // one owner.
         FormInputs.blockable(
           renderPinCurves(slot.treeViewState.chartState, disabledWhile = slot.state.mirror.signal),
           slot.state.mirror.signal.map(Option.when(_)(BlockedMessages.PinWhileMirrored).toList)
+        ),
+        renderCopyButton(compareState, () =>
+          // The slot as it is at the user's copy click.
+          slot.state.target.now().toCoordinate.map(c =>
+            SideSnapshot(c, slot.treeViewState.chartState.grid.now()))
         ),
         renderMirrorToggle(slot.state.mirror.signal, () => slot.state.mirror.update(!_)),
         renderEyeToggle(slot.state.hidden.signal, () => slot.state.hidden.update(!_)),

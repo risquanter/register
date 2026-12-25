@@ -2164,6 +2164,14 @@ button.summary-list-entry:hover {
   right: 0;
 }
 
+/* A header cell is a stacking context of its own, because it is sticky with
+   a z-index, so a reason box's z-index ranks it only inside that cell. While
+   a button in the cell is hovered, the cell rises above the corner cell, so
+   the box is drawn over every header cell it reaches. */
+.tree-grid thead th:has(.blockable:hover) {
+  z-index: 4;
+}
+
 /* A region locked as a whole (FormInputs.lockable). Its disabled controls
    take no pointer, so hovering over them reaches the region, which shows the
    reason. */
@@ -2605,12 +2613,11 @@ button.summary-list-entry:hover {
 }
 
 /* ── Curve sample toggle ──
-   A cell control of a card's table: a framed box holding a short line with
-   the column's marker, in its colour (--curve-colour) while it is checked, and
-   with the marker faint otherwise. A control standing for a mitigation
-   applied at some of its nodes only is drawn at half strength in a dashed
-   frame. The box is 28 pixels high, a size chosen by this project to sit
-   below the header controls' 32. */
+   A node cell's control in a card's table, which draws or hides one curve: a
+   framed box holding a short line with the column's marker, in its colour
+   (--curve-colour) while it is checked, and with the marker faint otherwise.
+   The box is 28 pixels high, a size chosen by this project to sit below the
+   header controls' 32. */
 .curve-sample {
   position: relative;
   display: inline-flex;
@@ -2656,13 +2663,6 @@ button.summary-list-entry:hover {
   color: var(--curve-colour, var(--accent));
   opacity: 1;
 }
-.curve-sample--partial {
-  border-style: dashed;
-}
-.curve-sample--partial .curve-sample-line,
-.curve-sample--partial .curve-sample-marker {
-  opacity: 0.5;
-}
 .curve-sample:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -2672,6 +2672,25 @@ button.summary-list-entry:hover {
   opacity: 0.5;
 }
 /* end of curve sample toggle */
+
+/* ── Mitigation checkbox ──
+   A mitigation row's control in a card's table, which adds the mitigation to
+   the column's selection or takes it out. It draws no curve, so it keeps the
+   browser's own checkbox colour. It is 16 pixels square, the size of the
+   other checkboxes in the app, and stands in the middle of the cell's
+   control place. */
+.mitigation-check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.mitigation-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+/* end of mitigation checkbox */
 
 /* ── Switch ──
    An on/off setting that takes effect at once: a native checkbox with the

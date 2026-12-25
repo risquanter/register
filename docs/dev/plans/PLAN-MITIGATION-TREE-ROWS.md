@@ -3300,7 +3300,8 @@ module alone. It changes no endpoint and no wire shape.
   node row's cell holds. A mitigation row's cells under Inherent and Residual
   are empty. The grid holds no checkbox. This replaces the last sentence of
   MTR-D-32, and Part B's "Residual applies everything, and its boxes are
-  checked and fixed".
+  checked and fixed". MTR-D-48 replaces this ruling for mitigation rows,
+  which hold a checkbox.
 - **MTR-D-37 — a node cell's swatch is shown at all times.** While the
   cell's curve is not drawn the swatch is an empty square with an unchecked
   control's frame, and a click on it does nothing. While the curve is drawn
@@ -3337,7 +3338,9 @@ module alone. It changes no endpoint and no wire shape.
    family while the mitigation applies. A Mitigations line whose mitigation
    applies at only some of its nodes shows the control at half strength with
    a dashed frame, and a click applies the mitigation everywhere, as
-   `SelectionEdit.toggleWhole` does today.
+   `SelectionEdit.toggleWhole` does today. MTR-D-48 replaces this rule: the
+   control is a checkbox with no colour from the palette, and the
+   Mitigations line shows the checkbox's mixed state.
 5. **A mitigation row holds the swatch's place and shows nothing in it.** No
    curve is drawn for a mitigation row, so no colour appears there. The
    place is held so that its control stands under the node rows' controls.
@@ -4359,10 +4362,110 @@ the next plan after this one closes.
   app's own box, in the information colour, with keyboard and screen-reader
   support.
 
+### MTR-D-48 — a mitigation row's control is a checkbox with no palette colour
+
+A node row's control draws or hides one curve. A mitigation row's control
+adds the mitigation to the column's selection or takes it out, and draws
+nothing. Under MTR-D-36 both were the line-sample control, so a mitigation
+row looked as if it drew a curve. Under rule 4 of Part H every mitigation
+control of a column took the mid shade of the column's family, which is the
+colour of no curve. The user ruled that a mitigation row's control looks
+different from a curve control, and that it takes no single colour for the
+column.
+
+- A mitigation row's control, on the Mitigations line and in the rows under
+  each risk, is a native checkbox. It is checked while the mitigation is On.
+  The Mitigations line alone can be Partial, which the checkbox shows as its
+  mixed state through its `indeterminate` property. A row under a risk has
+  two states, because `atNodeCell` maps `SelectionEdit.appliesAt` to On or
+  Off.
+- The checkbox sets no `accent-color`, so it keeps the browser's checkbox
+  colour. A mitigation row draws no curve, so it has no curve colour.
+- `mitigationControl` keeps its wrapping in `FormInputs.blockable`
+  (MTR-D-46). A click calls `onToggle()`. The empty swatch place stays, so
+  the checkbox stands under the node rows' controls. The checkbox reads no
+  column, so the function loses its `column` parameter:
+
+```scala
+  private def mitigationControl(
+    toggle: Signal[MitigationToggle], tooltip: Signal[String], onToggle: () => Unit, view: NodeView
+  ): HtmlElement
+```
+- `CurveSampleToggle.apply` loses its `partial` parameter, together with
+  `aria-pressed="mixed"`, the class `curve-sample--partial` and its rules.
+  Its only caller is `curveControl`, which passed `Val(false)`:
+
+```scala
+  def apply(
+    column:   GridColumn,
+    on:       Signal[Boolean],
+    colour:   Signal[Option[HexColor]],
+    disabled: Signal[Boolean],
+    tooltip:  Signal[String],
+    onSet:    Boolean => Unit
+  ): HtmlElement
+```
+
+- `CardPalette.columnAccent` goes, because it has no caller. The test of
+  `ColorAssignerSpec` that pinned it keeps its assertion on
+  `CardPalette.swatch` only.
+- `app.css` gets the block "Mitigation checkbox": a 16 pixel box, the size
+  of the app's other checkboxes.
+
+This replaces MTR-D-36 for mitigation rows, rule 4 of Part H, the
+`columnAccent` and `partial` signatures of Part H, and browser checks 50 and
+51 as first written.
+
+Family search. No action (keep): the checkbox is written in
+`mitigationControl` and nowhere else. The nearest existing member is
+`Switch`, which has two states, a text label and the switch role, and a
+mitigation's control needs a third state. No action (keep):
+`CurveSampleToggle` stays, now with two states, for node rows.
+
+Structure check: none. Both functions render and hold no operation.
+
+### MTR-D-49 — a curve's colour stays the column's
+
+The user asked whether a curve that a mitigation changes should show it
+through the Residual family, and compared four ways on a page: colour by
+column (MTR-D-33, unchanged), colour by whether the curve is mitigated, a
+thinner line for a curve equal to its Inherent curve, and palettes recut so
+that every column but Inherent is cool. The user ruled that a curve's colour
+stays as MTR-D-33 and rule 1 of Part H state: the column picks the family and
+the node's hash picks the shade. The Residual family colours the Residual
+column's curves and the picker's second swatch, and nothing else.
+
+### MTR-D-50 — Pin curves leads a card's action row
+
+The user ruled that the switch comes first in a card's action row. The
+baseline card's row is Pin curves, copy, eye. A comparison card's row is Pin
+curves, copy, Mirror, eye, remove. `renderBaselineHead` and
+`renderComparandHead` in `AnalyzeView` place `renderPinCurves` before
+`renderCopyButton`, and the layout sketch at the top of the file and the
+three comments that list the row follow the same order.
+
+### MTR-D-51 — a reason box in the grid's header is drawn over the header
+
+The reason box of the `×` beside a column's title opens below the button.
+Its top border was hidden where it crossed the header cell to its left. A
+header cell is sticky with a z-index, so it is a stacking context of its own,
+and the box's z-index ranks it only inside that cell. The corner cell, with
+z-index 3, was drawn over it. While a button in a header cell is hovered,
+the cell takes z-index 4:
+
+```css
+.tree-grid thead th:has(.blockable:hover) {
+  z-index: 4;
+}
+```
+
 ### Files
 
 Every file below is on the inventory.
 
+- `modules/app/src/main/scala/app/components/CurveSampleToggle.scala`
+- `modules/app/src/main/scala/app/chart/PaletteData.scala` and
+  `modules/app/src/test/scala/app/chart/ColorAssignerSpec.scala`
 - `modules/app/src/main/scala/app/chart/LECSpecBuilder.scala` and its spec
 - `modules/app/src/main/scala/app/views/TreeDetailView.scala` and its spec
 - `modules/app/src/main/scala/app/views/AnalyzeView.scala` and
@@ -4391,6 +4494,12 @@ check 10 sets up the mirrored card, and check 12 follows it. These are added:
   preview in the Design view.
 - On a mirrored card, a cell, a mitigation control, `+` and `×` each show the
   mirror sentence in the blue box, and no grey box.
+- Checks 50 and 51 as now worded: a mitigation row holds a checkbox, and a
+  Mitigations line applied at some nodes shows the checkbox's mixed state.
+- Every card's action row starts with Pin curves, followed by the copy
+  button.
+- On a mirrored comparison card, the reason box of the `×` beside column A
+  shows its whole border, and no header cell is drawn over it.
 
 ---
 
@@ -4669,12 +4778,14 @@ control.
     its title. Check one. The square fills with the curve's colour. Click
     it. The colour picker opens.
 50. **Mitigation rows.** Their Inherent and Residual cells are empty. Add
-    column A. Each mitigation row holds a control under A, lined up with the
-    node rows' controls. The table holds no checkbox.
-51. **A mitigation applied at some nodes.** Under A, click `MFA`'s control
-    in the row under `Ransomware` only. The `MFA` line in the Mitigations
-    section shows its control at half strength with a dashed frame. Click
-    it. `MFA` applies at every node of its scope.
+    column A. Each mitigation row holds a checkbox under A, lined up with the
+    node rows' controls, in the browser's checkbox colour. Node rows hold the
+    line-sample control.
+51. **A mitigation applied at some nodes.** Under A, check
+    `MFA and awareness training` on the Mitigations line, then uncheck its row
+    under `Ransomware`. The Mitigations line shows the checkbox's mixed state,
+    a dash. Click it. The mitigation applies at every node of its scope, and
+    each of its checkboxes under A is checked.
 52. **Hover texts.** Each control's hover text is the sentence
     `NoticeMessages` gives it.
 53. **Scenario, then tree.** The baseline card shows the scenario control

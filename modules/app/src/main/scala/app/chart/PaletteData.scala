@@ -44,10 +44,6 @@ object CardPalette:
   /** The colour that stands for the card where one colour is needed. */
   def swatch(palette: CardPalette): HexColor = PaletteData.familySwatch(palette.inherent)
 
-  /** The colour of a mitigation row's control under `column`. */
-  def columnAccent(palette: CardPalette, column: GridColumn): HexColor =
-    PaletteData.familySwatch(familyOf(palette, column))
-
 /** Twelve non-neutral palette families for LEC chart curve colouring.
   *
   * Each family provides 8 hex shades in light-to-dark order. A `CardPalette`

@@ -2,7 +2,7 @@ package app.views
 
 import com.raquo.laminar.api.L.*
 
-import app.chart.{CardPalette, CurveKey, GridColumn}
+import app.chart.{CurveKey, GridColumn}
 import app.state.{TreeViewState, LoadState, ChartHoverBridge, CoverageBadge, LECChartState, MitigationReadout, MitigationToggle, SelectionEdit}
 import app.components.{Icons, ColorSwatchPicker, CurveSampleToggle, FailureNotice, FormInputs, MitigationPanel, TreeNodeRow}
 import com.risquanter.register.domain.data.{Mitigation, MitigationSpec, RiskTree, RiskNode, RiskLeaf, RiskPortfolio}
@@ -536,23 +536,25 @@ object TreeDetailView:
     case MitigationToggle.Off | MitigationToggle.On => false
 
   /** A mitigation row's control under a user column, which edits that
-    * column's selection. It is drawn from the selection, so a click the edit
-    * refuses leaves it as it was. Its colour is the column's in the card's
-    * palette. While the card is locked it is disabled and the reason box
-    * gives the reason. */
+    * column's selection: a native checkbox, checked while the mitigation is
+    * On and showing the browser's mixed state while it is Partial. It draws
+    * no curve, so it takes no colour from the card's palette. It is drawn
+    * from the selection, so a click the edit refuses leaves it as it was.
+    * While the card is locked it is disabled and the reason box gives the
+    * reason. */
   private def mitigationControl(
-    column: GridColumn, toggle: Signal[MitigationToggle], tooltip: Signal[String],
-    onToggle: () => Unit, view: NodeView
+    toggle: Signal[MitigationToggle], tooltip: Signal[String], onToggle: () => Unit, view: NodeView
   ): HtmlElement =
     FormInputs.blockable(
-      CurveSampleToggle(
-        column   = column,
-        on       = toggle.map(isOn),
-        partial  = toggle.map(isPartial),
-        colour   = view.state.userPalette.map(palette => Some(CardPalette.columnAccent(palette, column))),
-        disabled = Val(false),
-        tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
-        onSet    = _ => onToggle()
+      input(
+        typ := "checkbox",
+        cls := "mitigation-check",
+        indeterminate <-- toggle.map(isPartial),
+        title <-- tooltip.combineWith(view.selectionLocked).map(boxTooltip),
+        controlled(
+          checked <-- toggle.map(isOn),
+          onInput --> (_ => onToggle())
+        )
       ),
       lockReasons(view)
     )
@@ -576,7 +578,6 @@ object TreeDetailView:
       CurveSampleToggle(
         column   = curve.column,
         on       = on,
-        partial  = Val(false),
         colour   = colour,
         disabled = Val(false),
         tooltip  = tooltip.combineWith(view.selectionLocked).map(boxTooltip),
@@ -638,7 +639,7 @@ object TreeDetailView:
           case MitigationToggle.On | MitigationToggle.Off => NoticeMessages.applyEverywhere(mitigation.name)
         }
         gridCell(column, view,
-          mitigationControl(column, toggle, tooltip, () => chart.editSelection(user, SelectionEdit.toggleWhole(_, id)), view),
+          mitigationControl(toggle, tooltip, () => chart.editSelection(user, SelectionEdit.toggleWhole(_, id)), view),
           swatchPlace())
 
   /** A mitigation row's cell: empty under Inherent and Residual, and a
@@ -657,7 +658,7 @@ object TreeDetailView:
             case false => MitigationToggle.Off
         }.distinct
         gridCell(column, view,
-          mitigationControl(column, toggle, Val(NoticeMessages.applyAt(mitigation.name, node.name)),
+          mitigationControl(toggle, Val(NoticeMessages.applyAt(mitigation.name, node.name)),
             () => chart.editSelection(user, SelectionEdit.toggleAt(_, id, node.id, scope)), view),
           swatchPlace())
 
