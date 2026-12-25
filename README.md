@@ -4,10 +4,27 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE.md)
 
 Risquanter is a quantitative risk register. It models an organisation's risks as
-a hierarchy: single risk events, and the portfolios that aggregate them. It
-turns experts' estimates of single risks into the chance of losing a given
-amount across the whole organisation, and it shows how much each control
-changes that chance.
+a hierarchy: single risk events, and the portfolios that aggregate them. An
+expert states a risk as a likelihood and a loss range, or a few percentiles.
+Risquanter fits the distribution and simulates the hierarchy into the chance of
+losing a given amount, at every level.
+
+Mitigations are specified declaratively. One can be as plain as scaling a risk's
+likelihood, or it can capture how an insurance policy works: a deductible, a
+limit, and the loss that returns above the limit. The same risk hierarchy can be
+valued before controls are applied, after all of them, or under any set you
+choose, which shows what one control is worth.
+
+Risquanter's query language admits only expressions that are sound over a
+simulation. The loss that two risks exceed together once in 20 years is not the
+sum of their once-in-20-years losses. So a query that adds them is refused,
+where a spreadsheet or a database adds them without complaint. The language
+also asks about losses under controls you have modelled but not bought. No
+table holds those rows.
+
+Every version of a risk hierarchy is kept. Any historical state can be read
+again and compared with today's, or with a scenario that is still under
+consideration.
 
 Risquanter is work in progress. Today its risks come from experts' estimates,
 which model risk top down. The next step is to derive risks bottom up from the
@@ -17,46 +34,48 @@ quantitative model. The [roadmap](docs/ROADMAP.md) describes these features.
 
 ## What it does
 
-A risk hierarchy is a tree. A leaf is one risk: the likelihood that its event
-happens in a year, and a range for the loss when it does. A portfolio groups
-risks, such as a business unit, a region or a category of threat. Its loss is
-the sum of the losses below it.
-
-Risquanter simulates the tree ten thousand times, and each trial is one possible
-year. From the trials it draws a loss exceedance curve at every node. The curve
-answers one question: how likely is a loss of at least this amount in a year?
-
-Mitigations model the effect of controls. A mitigation lowers a risk's
-likelihood or its loss. It can also act on a portfolio's simulated losses, as a
-cap, a deductible or an insurance policy does. Mitigations are stored beside the
-risks and leave the risks' own figures unchanged. A node's curve can therefore
-be drawn with no mitigation applied (inherent risk), with every mitigation
-applied (residual risk), or with a set of mitigations you choose. The curves can
-be compared on one chart, which shows what one control is worth.
-
-Available today:
-
-- Risk hierarchies of any depth, with portfolios for business units, regions or
-  threat categories, and risks as leaves.
-- Risks stated in the expert's terms: a 90% range for the loss, or several
-  percentiles. Risquanter fits the distribution.
-- A loss exceedance curve and summary figures at every node: the average annual
-  loss, and the 1-in-20 and 1-in-100 losses.
-- Mitigations that choose the risks they cover by a rule, such as "every risk
-  under Cyber". A risk added under Cyber later is covered without editing the
-  mitigation.
-- Queries that analyse the hierarchy for business decisions, written in
-  Risquanter's query language, VQL. The risks that match are drawn on the chart.
-  For example:
-  - "Do at least half of IT Risk's risks carry a 1-in-20 loss above $2M?"
-  - "Does MFA and awareness training alone lower the 1-in-20 loss of at least a
-    third of the risks?"
-  - "Are at most a third of the risks covered by no mitigation?"
+- Risk hierarchies of any depth. A leaf is one risk. A portfolio groups risks,
+  such as a business unit, a region or a category of threat, and its loss is
+  the sum of the losses below it.
+- Risks stated from expert judgement. A risk is a likelihood for the year and a
+  loss distribution. The expert states the loss as a 90% range, or as quantiles
+  drawn from experience: "one time in ten the loss is under $1M, half the time
+  under $5M, one time in ten above $25M". Risquanter fits a metalog
+  distribution through the stated points.
+- Monte Carlo simulation that returns a loss distribution at every node, not
+  only a point estimate. Each trial is one possible year. The number of trials
+  is configurable, and the default is ten thousand.
+- A loss exceedance curve at every node: the chance of a loss of at least a
+  given amount in a year. Each node also shows its average annual loss and its
+  1-in-20 years and 1-in-100 years losses.
+- Mitigations.
+  - A mitigation acts on one risk's likelihood or loss, or on a portfolio's
+    total as a cap, a deductible, a scale or an insurance policy.
+  - A mitigation specifies the risks it covers by a user-defined rule, such as
+    "every risk under Cyber". A risk added there later is covered.
+  - A portfolio's mitigated loss is computed from its children's mitigated
+    losses, so a control low in the hierarchy shows in every total above it.
+- Inherent risk, residual risk, and any selection between. Mitigations are
+  stored beside the risks. A curve can show the inherent risk, the effect of
+  every mitigation at once, or the effect of a set you choose. These views can
+  be compared on one chart.
+- Queries, written in Risquanter's query language, VQL. A query answers whether
+  a stated share of nodes meets a condition, and returns the nodes that do. The
+  chart marks them. For example:
+  - "Which business units hold a risk whose 1-in-20 years loss is above $8M?
+    Are they about half of all units?"
+  - "Which risks outside Technology and Cyber carry a 1-in-20 years loss above
+    $1M?"
+  - "Which risks does MFA and awareness training alone improve? Are they at
+    least a third of all risks?"
+  - "Is every risk under Cyber covered by MFA and awareness training?"
+  - "Which risks are covered by no mitigation? Are they at most a third?"
 - An audit trail on the persistent store. Every save, revert and delete of a
-  tree is a new, immutable version, and nothing is overwritten. A revert writes
-  the old version forward as a new one.
-- Time travel. Read a tree and its figures at any earlier version, and list the
-  risks that changed between two versions.
+  tree is a new, immutable version, and nothing is overwritten. Even a revert
+  is implemented as writing the old version forward as the newest state in the
+  immutable history.
+- Time travel. Read a tree and its figures at any earlier version, and compare
+  two versions, for example to list the risks that changed between them.
 - Scenarios. A scenario is a named copy of the workspace's trees, where a change
   can be tried apart from the main line and merged back when accepted.
 - Comparison across scenarios and history. Up to three trees are shown side by
