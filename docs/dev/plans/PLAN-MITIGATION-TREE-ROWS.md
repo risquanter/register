@@ -4377,7 +4377,8 @@ Every file below is on the inventory.
 ### Verification
 
 `sbt app/test` is green. The browser checks below this section are carried
-out again from check 10, with these added:
+out again from check 10. Check 11 passed in the earlier run and is skipped:
+check 10 sets up the mirrored card, and check 12 follows it. These are added:
 
 - The chart has one legend. Each entry shows its column's marker, in the
   curve's colour, before the curve's name. No legend is titled "Selection".
