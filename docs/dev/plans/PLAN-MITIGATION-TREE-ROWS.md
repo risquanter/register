@@ -4634,14 +4634,25 @@ leaves, and bound through `Popover.fixedAt` of MTR-D-56.
 
 In `TreeDetailView` the add button and the `×` of a user column call
 `blockableInViewport`. In `app.css` the rule `.tree-grid thead
-.blockable-reason` goes, and this rule comes in:
+.blockable-reason` goes, and these rules come in. `Popover.fixedAt` binds the
+coordinates on the wrapper, because the reason box is created and removed as
+its reasons change. The wrapper is not positioned, so the coordinates move
+nothing but the box, which takes them over:
 
 ```css
-/* A reason box drawn in the viewport (FormInputs.blockableInViewport). Its
-   left and top are set while the button is hovered, at the line the box's
-   lower edge stands on, so the box is lifted by its own height. */
+/* A reason box drawn in the viewport (FormInputs.blockableInViewport). The
+   wrapper is not positioned, so the left and top bound on it while the
+   button is hovered move nothing but the box, which takes them over. They
+   name the line the box's lower edge stands on, so the box is lifted by its
+   own height. */
+.blockable--viewport {
+  position: static;
+}
+
 .blockable--viewport > .blockable-reason {
   position: fixed;
+  left: inherit;
+  top: inherit;
   bottom: auto;
   transform: translateY(-100%);
 }
@@ -4948,6 +4959,8 @@ key their picks by `CurveColorKey(_, Own)`, with every assertion as it is. New t
 - a mitigated curve takes a shade of the palette's mitigated family, among its
   four lightest;
 - columns A and B give one mitigated node two colours;
+- every user column gives a mitigated curve a shade of the palette's mitigated
+  family;
 - a mitigated curve takes its mitigated pick and not its own pick, and an
   unmitigated curve the reverse;
 - a palette's mitigated family is none of its eight column families.
@@ -5002,8 +5015,11 @@ gives the empty set. No action (holds, totality): `assign` maps each curve to
 one colour, and `mitigated` holds user columns only, so every arm of its match
 has an answer; tested with a curve holding picks of both kinds, which shows
 the pick of the kind its state gives. No action (holds, totality):
-`mitigatedShade` reduces before it adds; tested with a node whose hash is near
-`Int.MaxValue`, which gives a shade of the family.
+`mitigatedShade` reduces before it adds; tested by "every user column gives a
+mitigated curve a shade of the palette's mitigated family", which runs columns
+A to F and gives a shade of the family for each. A test cannot choose a node
+identifier's hash, so the order of the two operations is what keeps the sum
+below the family's size.
 
 ### MTR-D-56 — three duplicates the signature review found are removed
 
@@ -5420,8 +5436,8 @@ control.
     it. The colour picker opens.
 50. **Mitigation rows.** Their Inherent and Residual cells are empty. Add
     column A. Each mitigation row holds a checkbox under A, lined up with the
-    node rows' controls, in the browser's checkbox colour. Node rows hold the
-    line-sample control.
+    node rows' controls, with the frame and the width of the line-sample
+    control above it. Node rows hold the line-sample control.
 51. **A mitigation applied at some nodes.** Under A, check
     `MFA and awareness training` on the Mitigations line, then uncheck its row
     under `Ransomware`. The Mitigations line shows the checkbox's mixed state,
