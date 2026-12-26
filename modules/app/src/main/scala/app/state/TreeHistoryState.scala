@@ -57,6 +57,5 @@ final class TreeHistoryState(
 object TreeHistoryState:
   /** Pure derivation extracted from `commits` so it's testable without a
     * Laminar `Var`/`Signal` harness. */
-  def deriveCommits(result: LoadState[TreeHistoryResponse]): List[TreeHistoryEntry] = result match
-    case LoadState.Loaded(resp) => resp.entries
-    case _                      => Nil
+  def deriveCommits(result: LoadState[TreeHistoryResponse]): List[TreeHistoryEntry] =
+    result.toOption.fold(Nil)(_.entries)

@@ -7,7 +7,8 @@ import com.risquanter.register.domain.data.iron.{BranchChoice, TelemetryPlacehol
 import com.risquanter.register.http.errors.{NotFoundKind, WireError}
 
 /** Which failures read as a tree absent at the revision the view named, which
-  * the views show as nothing to show rather than as an error.
+  * the views show as nothing to show rather than as an error; and the loaded
+  * value as an `Option`.
   */
 object LoadStateSpec extends ZIOSpecDefault:
 
@@ -20,7 +21,22 @@ object LoadStateSpec extends ZIOSpecDefault:
     case LoadState.TreeAbsent(failure) => Some(failure)
     case _                             => None
 
-  def spec = suite("LoadState.TreeAbsent")(
+  def spec = suite("LoadState")(toOptionSuite, treeAbsentSuite)
+
+  private val toOptionSuite = suite("toOption")(
+    test("a loaded state gives its value") {
+      assertTrue(LoadState.Loaded(1).toOption == Some(1))
+    },
+    test("every other state gives nothing") {
+      assertTrue(
+        (LoadState.Idle: LoadState[Int]).toOption.isEmpty,
+        (LoadState.Loading: LoadState[Int]).toOption.isEmpty,
+        (LoadState.Failed(LocalProblem.NoActiveWorkspace): LoadState[Int]).toOption.isEmpty
+      )
+    }
+  )
+
+  private val treeAbsentSuite = suite("TreeAbsent")(
     test("matches a tree not on the branch") {
       val failure = notFound(NotFoundKind.TreeNotOnBranch(BranchChoice.Main))
       assertTrue(absence(LoadState.Failed(failure)) == Some(failure))

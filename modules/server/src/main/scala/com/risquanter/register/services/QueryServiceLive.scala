@@ -80,7 +80,7 @@ class QueryServiceLive private (
         mitResolver <- scopeResolvers.forWorkspace(wsId)
         resolved    <- mitResolver.resolve(ScopeResolutionContext(treeId, branch, commitHash), tree)
 
-        allNodeIds = tree.index.nodes.keySet
+        allNodeIds = tree.nodeIds
 
         // 3. Build the tree-derived schema once and bind against its catalog to
         //    learn which selections the query references. The same schema drives

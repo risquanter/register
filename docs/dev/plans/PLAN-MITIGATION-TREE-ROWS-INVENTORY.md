@@ -130,3 +130,6 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/state/ChartFrames.scala
 - modules/app/src/test/scala/app/state/ChartFramesSpec.scala
 - modules/app/src/main/scala/app/views/ChartFramesView.scala
+- modules/app/src/main/scala/app/state/LoadState.scala
+- modules/app/src/test/scala/app/state/LoadStateSpec.scala
+- modules/server/src/main/scala/com/risquanter/register/services/pipeline/InvalidationHandler.scala

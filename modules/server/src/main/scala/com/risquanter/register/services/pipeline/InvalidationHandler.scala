@@ -178,8 +178,8 @@ final case class InvalidationHandlerLive(
     * @return (affectedNodes, removedNodes)
     */
   private def computeAffectedNodes(oldTree: RiskTree, newTree: RiskTree): (Set[NodeId], Set[NodeId]) = {
-    val oldKeys = oldTree.index.nodes.keySet
-    val newKeys = newTree.index.nodes.keySet
+    val oldKeys = oldTree.nodeIds
+    val newKeys = newTree.nodeIds
 
     val added   = newKeys -- oldKeys
     val removed = oldKeys -- newKeys

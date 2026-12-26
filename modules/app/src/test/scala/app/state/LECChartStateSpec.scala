@@ -13,14 +13,14 @@ import app.chart.{CardPalette, ColorAssigner, CurveKey, GridColumn, PaletteData,
 import app.core.{LocalProblem, RequestFailure}
 import com.risquanter.register.domain.data.{
   LECNodeCurve, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
-  RelativeLikelihood, RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeRestriction, TargetingPredicate
+  RelativeLikelihood, RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeOutcome, ScopeRestriction, TargetingPredicate
 }
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, Probability, SafeName, ScenarioName, TreeId, WorkspaceKeySecret}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
-import com.risquanter.register.domain.errors.ErrorSubject
+import com.risquanter.register.domain.errors.{ErrorLocation, ErrorSubject, FieldName}
 import com.risquanter.register.testutil.TestHelpers.{lognormalShape, retentionFactor, unsafeGet}
 import com.risquanter.register.http.requests.LECCurvesMultiRequest
-import com.risquanter.register.http.responses.{CurveValuationResponse, LECCurvesResponse, LECNodeSeries}
+import com.risquanter.register.http.responses.{CurveValuationResponse, LECCurvesResponse, LECNodeSeries, MitigationScopeEntry, TreeStructureResponse}
 
 /** Tests for `LECChartState`: its edits of the card's grid, the boxes a query
   * run checks and Pin curves holding them, the colours of the checked boxes,
@@ -48,6 +48,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       keySignal      = Val(Option.empty[WorkspaceKeySecret]),
       selectedTreeId = Val(Option.empty[TreeId]),
       selectedTree   = tree,
+      structure      = Val(LoadState.Idle),
       branchSignal   = Val(BranchChoice.Main),
       atSignal       = Val(Option.empty[CommitHash]),
       userPalette    = Val(CardPalette.OrangeAqua),
@@ -56,6 +57,21 @@ object LECChartStateSpec extends ZIOSpecDefault:
     )
 
   private def newState: LECChartState = newState(Val[LoadState[RiskTree]](LoadState.Idle))
+
+  /** A state with no workspace, on `treeHoldingM` with `structure` as its
+    * structure read, which sends nothing. */
+  private def structuredState(structure: Var[LoadState[TreeStructureResponse]]): LECChartState =
+    new LECChartState(
+      keySignal      = Val(Option.empty[WorkspaceKeySecret]),
+      selectedTreeId = Val(Option.empty[TreeId]),
+      selectedTree   = Val[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM)),
+      structure      = structure.signal,
+      branchSignal   = Val(BranchChoice.Main),
+      atSignal       = Val(Option.empty[CommitHash]),
+      userPalette    = Val(CardPalette.OrangeAqua),
+      origin         = Val(None),
+      sendCurves     = (_, _, _, _, _) => EventStream.empty
+    )
 
   /** One curve request the state sent. */
   private final case class Sent(
@@ -78,6 +94,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       keySignal      = Val(Option(key)),
       selectedTreeId = Val(Option(treeHoldingM.id)),
       selectedTree   = tree.signal,
+      structure      = Val(LoadState.Idle),
       branchSignal   = branch.signal,
       atSignal       = at.signal,
       userPalette    = Val(CardPalette.OrangeAqua),
@@ -314,7 +331,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       state.addColumn()
       state.setChecked(GridColumn.Inherent, n1, on = true)
       state.setChecked(columnA, n1, on = true)
-      state.setColorOverride(underA, picked)
+      state.setColorOverride(ColorAssigner.CurveColorKey(underA, ColorAssigner.CurveColorKind.Own), picked)
       val afterPick = colours
       state.removeColumn(UserColumn.A)
       state.addColumn()
@@ -652,8 +669,108 @@ object LECChartStateSpec extends ZIOSpecDefault:
       val afterTheRequest = state.curveCache.now()
       owner.killSubscriptions()
       assertTrue(afterTheClear == LoadState.Idle, afterTheRequest == LoadState.Loading)
+    },
+
+    test("deriveDropped: a checked node the tree lacks is dropped") {
+      assertTrue(LECChartState.deriveDropped(Set(leafOfM, n1), LoadState.Loaded(treeHoldingM)) == Set(n1))
+    },
+
+    test("deriveDropped: a checked node the tree holds is not dropped") {
+      assertTrue(LECChartState.deriveDropped(Set(leafOfM, rootOfM), LoadState.Loaded(treeHoldingM)) == Set.empty)
+    },
+
+    test("deriveDropped: a tree Idle, Loading or Failed drops nothing") {
+      assertTrue(
+        LECChartState.deriveDropped(Set(n1), LoadState.Idle) == Set.empty,
+        LECChartState.deriveDropped(Set(n1), LoadState.Loading) == Set.empty,
+        LECChartState.deriveDropped(Set(n1), LoadState.Failed(LocalProblem.NoActiveWorkspace)) == Set.empty
+      )
+    },
+
+    test("the leaf's curve under A is mitigated while A holds M at full scope, and while A holds M at the leaf only") {
+      val full     = gridWith(MitigationSelection.single(mitigation))
+      val leafOnly = gridWith(selectionOf(Set(leafOfM)))
+      assertTrue(
+        LECChartState.mitigatedCurves(full, structureOfM) == Set((leafOfM, UserColumn.A)),
+        LECChartState.mitigatedCurves(leafOnly, structureOfM) == Set((leafOfM, UserColumn.A))
+      )
+    },
+
+    test("the leaf's curve is not mitigated while A holds M at other nodes only, nor under Inherent or Residual, and the root's curve under A never is") {
+      val elsewhere = gridWith(selectionOf(Set(rootOfM)))
+      val full      = gridWith(MitigationSelection.single(mitigation))
+      assertTrue(
+        LECChartState.mitigatedCurves(elsewhere, structureOfM).isEmpty,
+        LECChartState.mitigatedCurves(full, structureOfM).forall((node, _) => node == leafOfM),
+        full.checkedCurves.exists(_.column == GridColumn.Inherent),
+        full.checkedCurves.exists(_ == CurveKey(rootOfM, columnA))
+      )
+    },
+
+    test("a structure not loaded mitigates nothing, and a reload in flight keeps the leaf mitigated") {
+      val owner     = new ManualOwner
+      val structure = Var[LoadState[TreeStructureResponse]](LoadState.Idle)
+      val state     = structuredState(structure)
+      var mitigated = Set.empty[(NodeId, UserColumn)]
+      state.mitigatedCurves.foreach(mitigated = _)(using owner)
+      state.setGrid(gridWith(MitigationSelection.single(mitigation)))
+      val notLoaded = mitigated
+      structure.set(LoadState.Loaded(structureOfM))
+      val loaded = mitigated
+      structure.set(LoadState.Loading)
+      val reloading = mitigated
+      owner.killSubscriptions()
+      assertTrue(notLoaded.isEmpty, loaded == Set((leafOfM, UserColumn.A)), reloading == loaded)
+    },
+
+    test("unchecking M returns the curve to its own colour, and checking it again shows the mitigated pick made before") {
+      val owner     = new ManualOwner
+      val structure = Var[LoadState[TreeStructureResponse]](LoadState.Loaded(structureOfM))
+      val state     = structuredState(structure)
+      var colours   = Map.empty[CurveKey, HexColor]
+      var own       = Map.empty[CurveKey, HexColor]
+      state.curveColorMap.foreach(colours = _)(using owner)
+      state.ownColorMap.foreach(own = _)(using owner)
+      val underA = CurveKey(leafOfM, columnA)
+      val picked = PaletteData.Purple.head
+      state.setGrid(gridWith(MitigationSelection.single(mitigation)))
+      state.setColorOverride(ColorAssigner.CurveColorKey(underA, ColorAssigner.CurveColorKind.Mitigated), picked)
+      val withM = colours(underA)
+      state.editSelection(UserColumn.A, SelectionEdit.toggleWhole(_, mitigation))
+      val withoutM = colours(underA)
+      state.editSelection(UserColumn.A, SelectionEdit.toggleWhole(_, mitigation))
+      val again = colours(underA)
+      owner.killSubscriptions()
+      assertTrue(
+        withM == picked,
+        withoutM == ColorAssigner.shade(CardPalette.OrangeAqua, underA),
+        own(underA) == withoutM,
+        again == picked
+      )
     }
   )
+
+  private val leafOfM: NodeId = NodeId.fromString("01HX9ABCDE0000000000000032").toOption.get
+  private val rootOfM: NodeId = NodeId.fromString("01HX9ABCDE0000000000000031").toOption.get
+
+  /** The structure read of `treeHoldingM`, with `M` resolved to its leaf. */
+  private lazy val structureOfM: TreeStructureResponse =
+    TreeStructureResponse(treeHoldingM, List(MitigationScopeEntry(mitigation, ScopeOutcome.Resolved(Set(leafOfM)))), Set.empty)
+
+  /** `M` applied at `nodes` only. */
+  private def selectionOf(nodes: Set[NodeId]): MitigationSelection.Enumerated =
+    unsafeGet(
+      ScopeRestriction.nodesOnly(nodes, ErrorLocation.requestField(FieldName.Mitigations))
+        .flatMap(restriction => MitigationSelection.create(Map(mitigation -> restriction))),
+      "selection")
+
+  /** A grid with column A stating `selection`, and the leaf of `M` checked
+    * under Inherent, Residual and A, and its root under A. */
+  private def gridWith(selection: MitigationSelection.Enumerated): CurveGrid =
+    val cap  = LECChartState.MaxCheckedNodes
+    val withA = CurveGrid.empty.addColumn.get.editSelection(UserColumn.A, _ => Validation.succeed(selection)).toOption.get
+    List(GridColumn.Inherent -> leafOfM, GridColumn.Residual -> leafOfM, columnA -> leafOfM, columnA -> rootOfM)
+      .foldLeft(withA)((grid, cell) => grid.check(cell._1, cell._2, cap).get)
 
   /** A state on `treeHoldingM` in workspace `key`. Each send adds the bus its
     * answer is emitted on to `answers`, in the order sent. */
@@ -664,6 +781,7 @@ object LECChartStateSpec extends ZIOSpecDefault:
       keySignal      = Val(Option(key)),
       selectedTreeId = Val(Option(treeHoldingM.id)),
       selectedTree   = Val[LoadState[RiskTree]](LoadState.Loaded(treeHoldingM)),
+      structure      = Val(LoadState.Idle),
       branchSignal   = Val(BranchChoice.Main),
       atSignal       = Val(Option.empty[CommitHash]),
       userPalette    = Val(CardPalette.OrangeAqua),

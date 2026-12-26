@@ -89,7 +89,7 @@ object MitigationScopeResolver:
     val predicate = m.target match { case MitigationTarget.Predicate(p) => p }
     val domain: Set[NodeId] = m.spec match          // stage-domain restriction
       case _: LeafStageSpec              => tree.index.leafIds
-      case _: MitigationSpec.ResultStage => tree.index.nodes.keySet
+      case _: MitigationSpec.ResultStage => tree.nodeIds
     satisfyingIds(predicate, kb) match
       case Right(ids)     => ScopeOutcome.Resolved(ids intersect domain)
       case Left(failures) => ScopeOutcome.Failed(failures)

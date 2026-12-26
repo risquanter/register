@@ -35,6 +35,13 @@ enum LoadState[+A]:
     case Loading    => Loading
     case Failed(v)  => Failed(v)
 
+  /** The loaded value, or `None` in every other case. */
+  def toOption: Option[A] = this match
+    case Loaded(a)  => Some(a)
+    case Idle       => None
+    case Loading    => None
+    case Failed(_)  => None
+
 object LoadState:
   /** A tree read that found the tree held but absent at the revision named:
     * the branch lacks it, or the pinned commit predates it. The views that

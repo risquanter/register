@@ -156,9 +156,29 @@ object FormInputs:
     div(
       cls := "blockable",
       button.amend(disabled <-- blockedBy.map(_.nonEmpty)),
-      children <-- blockedBy.map {
-        case Nil     => Nil
-        case reasons => List(div(cls := "blockable-reason", reasons.map(div(_))))
+      reasonBox(blockedBy)
+    )
+
+  /** `button` with its reason box drawn in the viewport, above the button and
+    * running right from its left edge. A button inside a scrolling box needs
+    * it, because that box cuts off a reason box positioned inside it. The box
+    * is placed, measured at its own width, when the pointer enters the button
+    * and on every scroll while the button is hovered.
+    *
+    * The coordinates are bound on the wrapper, which is not positioned, and
+    * the box takes them over in CSS (`.blockable--viewport`), so the box keeps
+    * its place when its reasons change. */
+  def blockableInViewport(button: HtmlElement, blockedBy: Signal[List[String]]): HtmlElement =
+    blockable(button, blockedBy).amend(
+      cls := "blockable--viewport",
+      inContext { wrapper =>
+        val entered = wrapper.events(onMouseEnter)
+        val hovered: Signal[Boolean] =
+          EventStream.merge(entered.mapTo(true), wrapper.events(onMouseLeave).mapTo(false)).startWith(false)
+        val placed: EventStream[(Double, Double)] =
+          EventStream.merge(entered.mapTo(()), Popover.documentScrolls.sample(hovered).filter(identity).mapTo(()))
+            .map(_ => Popover.anchorAbove(wrapper.ref, reasonBoxWidth(wrapper.ref)))
+        Popover.fixedAt(placed)
       }
     )
 
@@ -168,11 +188,24 @@ object FormInputs:
     div(
       cls := "lockable",
       content,
-      children <-- lockedBy.map {
-        case Nil     => Nil
-        case reasons => List(div(cls := "blockable-reason", reasons.map(div(_))))
-      }
+      reasonBox(lockedBy)
     )
+
+  /** The reason box under a control: one line per reason, and no box while
+    * there is none. */
+  private def reasonBox(reasons: Signal[List[String]]): Modifier[HtmlElement] =
+    children <-- reasons.map {
+      case Nil     => Nil
+      case present => List(div(cls := "blockable-reason", present.map(div(_))))
+    }
+
+  /** The width in pixels of the reason box inside `wrapper`, or 0 while it
+    * holds none. */
+  private def reasonBoxWidth(wrapper: dom.html.Element): Double =
+    Option(wrapper.querySelector(".blockable-reason")).fold(0.0) {
+      case box: dom.html.Element => box.offsetWidth
+      case _                     => 0.0
+    }
 
   /**
    * Submit button, disabled while `blockedBy` holds a reason, which hovering

@@ -4,12 +4,11 @@ import com.raquo.laminar.api.L.*
 
 import scala.scalajs.js
 
-import app.chart.{CardPalette, CurveKey}
+import app.chart.CardPalette
 import app.core.ZJS.*
 import app.core.RequestFailure
 import com.risquanter.register.domain.data.{MitigationSelection, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, UserId, WorkspaceKeySecret}
-import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.http.endpoints.WorkspaceTreeEndpoints
 import com.risquanter.register.http.requests.LECCurvesMultiRequest
 import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries, TreeStructureResponse, TreeSummaryResponse}
@@ -113,14 +112,12 @@ final class TreeViewState(
       case Some(display) =>
         activeBranchSignal.combineWith(selectedTree).map { (b, t) =>
           val branch = display(b)
-          Some(t match
-            case LoadState.Loaded(tree) => s"$branch · ${tree.name.value}"
-            case _                      => branch)
+          Some(t.toOption.fold(branch)(tree => s"$branch · ${tree.name.value}"))
         }
 
   // ── Chart state (delegated) ───────────────────────────────────
   val chartState: LECChartState = LECChartState(
-    keySignal, selectedTreeId.signal, selectedTree, activeBranchSignal, atSignal,
+    keySignal, selectedTreeId.signal, selectedTree, structure, activeBranchSignal, atSignal,
     userPalette, chartOrigin, sendCurves)
 
   // ── Tree requests ─────────────────────────────────────────────
@@ -211,7 +208,7 @@ final class TreeViewState(
   ).withCurrentValueOf(selectedTreeVar.signal, structureVar.signal).foreach { (loaded, heldTree, heldStructure) =>
     loaded match
       case LoadState.Loaded((LoadOrigin.Refresh, response)) =>
-        val ids = response.tree.index.nodes.keySet
+        val ids = response.tree.nodeIds
         chartState.keepTo(ids)
         expandedNodes.update(_.intersect(ids))
         selectedNodeId.update(_.filter(ids.contains))
@@ -277,34 +274,22 @@ final class TreeViewState(
   /** The mitigations the user columns name that the tree at this revision
     * does not hold. */
   val absentSelected: Signal[Set[MitigationId]] =
-    chartState.grid.combineWith(selectedTree).map {
-      case (grid, LoadState.Loaded(tree)) =>
+    chartState.grid.combineWith(selectedTree).map { (grid, read) =>
+      read.toOption.fold(Set.empty[MitigationId]) { tree =>
         val held = tree.mitigationIds
         grid.userColumns.values
           .flatMap(selection => SelectionEdit.present(selection, held).toOption.fold(Set.empty)(_._2))
           .toSet
-      case _ => Set.empty
+      }
     }.distinct
 
-  // ── Convenience accessors (preserve call-site compatibility) ──
-  // Read-only signals — views should never .set() chart state directly.
-  // The grid changes through `chartState`'s edits (ADR-019: the owner
-  // changes its state).
+  // ── Convenience accessors ─────────────────────────────────────
+  // The grid and the colours change through `chartState`'s edits (ADR-019:
+  // the owner changes its state).
   /** Each requested selection's curves as answered (read-only). Vega-Lite spec built client-side. */
   def curveCache: Signal[LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]] = chartState.curveCache.signal
-  /** Curve → hex colour map for the chart and the grid's cells (read-only). */
-  def curveColorMap: Signal[Map[CurveKey, HexColor]] = chartState.curveColorMap
   /** Vega-Lite spec lifecycle for the LEC chart (read-only). */
   def specSignal: Signal[LoadState[js.Dynamic]] = chartState.specSignal
-
-  /** Commit a picked colour for one curve. */
-  def setColorOverride(curve: CurveKey, hex: HexColor): Unit = chartState.setColorOverride(curve, hex)
-  /** Remove the colour picked for a curve (revert to auto). */
-  def clearColorOverride(curve: CurveKey): Unit = chartState.clearColorOverride(curve)
-  /** Temporarily preview a colour for a curve (live swatch hover). */
-  def setPreview(curve: CurveKey, hex: HexColor): Unit = chartState.setPreview(curve, hex)
-  /** Clear the transient preview (swatch hover ended or picker closed). */
-  def clearPreview(): Unit = chartState.clearPreview()
 
   // ── Actions ───────────────────────────────────────────────────
 

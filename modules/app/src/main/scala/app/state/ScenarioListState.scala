@@ -47,9 +47,8 @@ final class ScenarioListState(
     val v: Var[List[ScenarioSummaryResponse]] = Var(Nil)
     // The sole writer reads the Var it wrote, to skip an equal write: the
     // branch selects rebuild their options on every set.
-    scenariosVar.signal.changes.foreach {
-      case LoadState.Loaded(list) => if v.now() != list then v.set(list)
-      case _                      => ()
+    scenariosVar.signal.changes.foreach { read =>
+      read.toOption.foreach(list => if v.now() != list then v.set(list))
     }(using unsafeWindowOwner)
     v.signal
   }

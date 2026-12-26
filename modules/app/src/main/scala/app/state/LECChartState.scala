@@ -6,6 +6,7 @@ import scala.scalajs.js
 import zio.prelude.Validation
 
 import app.chart.{CardPalette, ColorAssigner, CurveKey, GridColumn, LECSpecBuilder, UserColumn}
+import app.chart.ColorAssigner.CurveColorKey
 import app.core.ZJS.*
 import app.core.{LocalProblem, RequestFailure, ViewFailure}
 import com.risquanter.register.domain.data.{RiskTree, LECNodeCurve, MitigationSelection}
@@ -14,7 +15,7 @@ import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.domain.errors.ValidationError
 import com.risquanter.register.http.endpoints.WorkspaceAnalysisEndpoints
 import com.risquanter.register.http.requests.{CurveValuationRequest, LECCurvesMultiRequest}
-import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries}
+import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries, TreeStructureResponse}
 
 /** One card's chart state, separated from tree navigation.
   *
@@ -35,6 +36,8 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries}
   * @param keySignal      Read-only signal providing the active workspace key.
   * @param selectedTreeId Signal for the currently selected tree ID.
   * @param selectedTree   Signal for the currently loaded tree structure.
+  * @param structure      The structure read of the same tree, which holds
+  *                       each mitigation's resolved scope.
   * @param branchSignal   The card's branch.
   * @param atSignal       The commit the reads are pinned to; `None` is the head.
   * @param userPalette    The card's palette. A signal: it follows this
@@ -48,6 +51,7 @@ final class LECChartState(
   keySignal:      StrictSignal[Option[WorkspaceKeySecret]],
   selectedTreeId: StrictSignal[Option[TreeId]],
   selectedTree:   StrictSignal[LoadState[RiskTree]],
+  structure:      Signal[LoadState[TreeStructureResponse]],
   branchSignal:   StrictSignal[BranchChoice],
   atSignal:       StrictSignal[Option[CommitHash]],
   userPalette:    Signal[CardPalette],
@@ -83,27 +87,37 @@ final class LECChartState(
     */
   val curveCache: Var[LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]] = Var(LoadState.Idle)
 
-  /** Colours picked per curve (mutated via `setColorOverride`/`clearColorOverride`). */
-  private val colorOverrides: Var[Map[CurveKey, HexColor]] = Var(Map.empty)
+  /** Colours picked, each for one of a curve's two colours (mutated via
+    * `setColorOverride`/`clearColorOverride`). */
+  private val colorOverrides: Var[Map[CurveColorKey, HexColor]] = Var(Map.empty)
 
   /** Transient preview override for live swatch hover.
-    * When `Some`, this temporarily replaces the colour for one curve
-    * in `curveColorMap` without committing to `colorOverrides`.
+    * When `Some`, this temporarily replaces one of a curve's colours
+    * without committing to `colorOverrides`.
     * Mutated via `setPreview`/`clearPreview`.
     */
-  private val previewOverride: Var[Option[(CurveKey, HexColor)]] = Var(None)
+  private val previewOverride: Var[Option[(CurveColorKey, HexColor)]] = Var(None)
 
   // ── Derived signals ───────────────────────────────────────────
 
-  /** The user's colour choices per curve — committed overrides plus any live
-    * picker preview. Branch-family independent; the Overlay compare pairing
-    * gives these precedence over the side's family shade, exactly as
-    * `curveColorMap` does for the single-tree chart and the grid's cells. */
-  val explicitColors: Signal[Map[CurveKey, HexColor]] =
+  /** The picks with the live preview laid over them. */
+  private val picks: Signal[Map[CurveColorKey, HexColor]] =
     colorOverrides.signal.combineWith(previewOverride.signal).map {
-      case (overrides, Some((curve, hex))) => overrides.updated(curve, hex)
-      case (overrides, None)               => overrides
+      case (overrides, Some((key, hex))) => overrides.updated(key, hex)
+      case (overrides, None)             => overrides
     }.distinct
+
+  /** The structure read last loaded. Kept while a reload is in flight,
+    * because the curves drawn stay on screen. */
+  private val lastStructure: Signal[Option[TreeStructureResponse]] =
+    structure.scanLeft(_.toOption)((previous, read) => read.toOption.orElse(previous))
+
+  /** The checked leaves under a user column that have a mitigation on in
+    * that column. */
+  val mitigatedCurves: Signal[Set[(NodeId, UserColumn)]] =
+    grid.combineWith(lastStructure)
+      .map((g, s) => s.fold(Set.empty[(NodeId, UserColumn)])(LECChartState.mitigatedCurves(g, _)))
+      .distinct
 
   /** The nodes checked in at least one column, distinct. */
   private val checkedNodes: Signal[Set[NodeId]] = grid.map(_.checkedNodes).distinct
@@ -118,13 +132,11 @@ final class LECChartState(
   // them.
   val visibleCurves: Signal[Set[NodeId]] = checkedNodes
 
-  /** Checked nodes with no curve in the current cache — nodes that do not
-    * exist at the pinned commit. Empty at head (every checked node has a
-    * curve). Drives the transient "not present at this point in time" notice;
-    * the chart already omits them. */
+  /** Checked nodes the tree at the pinned commit does not hold. Drives the
+    * "not present at this point in time" notice; the chart omits them. */
   val droppedSelections: Signal[Set[NodeId]] =
     checkedNodes
-      .combineWith(curveCache.signal)
+      .combineWith(selectedTree)
       .map(LECChartState.deriveDropped)
       .distinct
 
@@ -132,19 +144,22 @@ final class LECChartState(
   val matchedDrawn: Signal[Set[NodeId]] =
     satisfyingNodeIds.signal.combineWith(checkedNodes).map(_.intersect(_)).distinct
 
-  /** Curve → hex colour mapping for the chart and the grid's cells, one entry
-    * per checked box: a shade of the card's palette, or the colour picked for
-    * the curve.
-    */
+  private val checkedCurves: Signal[Set[CurveKey]] = grid.map(_.checkedCurves).distinct
+
+  /** Each drawn curve's colour in the chart and in its cell's control: its
+    * mitigated colour while mitigated, its own colour otherwise. */
   val curveColorMap: Signal[Map[CurveKey, HexColor]] =
-    grid.map(_.checkedCurves).distinct
-      .combineWith(colorOverrides.signal, previewOverride.signal, userPalette)
-      .map { (checked, overrides, preview, palette) =>
-        val base = ColorAssigner.assign(checked, palette, overrides)
-        preview match
-          case Some((curve, hex)) if base.contains(curve) => base.updated(curve, hex)
-          case _                                          => base
-      }
+    checkedCurves
+      .combineWith(mitigatedCurves, userPalette, picks)
+      .map(ColorAssigner.assign)
+      .distinct
+
+  /** Each drawn curve's own colour, which its node cell's square shows and
+    * edits whether or not the curve is mitigated. */
+  val ownColorMap: Signal[Map[CurveKey, HexColor]] =
+    checkedCurves
+      .combineWith(userPalette, picks)
+      .map((checked, palette, p) => ColorAssigner.assign(checked, Set.empty, palette, p))
       .distinct
 
   /** What the next curve request states, emitted only when it changes. */
@@ -327,7 +342,7 @@ final class LECChartState(
     * curves. */
   def removeColumn(column: UserColumn): Unit =
     change(_.removeColumn(column))
-    colorOverrides.update(_.filterNot((curve, _) => curve.column == GridColumn.User(column)))
+    colorOverrides.update(_.filterNot((key, _) => key.curve.column == GridColumn.User(column)))
 
   /** Apply `edit` to a user column's selection. An edit its constructor
     * refuses leaves the grid as it is. */
@@ -382,19 +397,19 @@ final class LECChartState(
 
   // ── Actions ───────────────────────────────────────────────────
 
-  /** Commit a picked colour for one curve. */
-  def setColorOverride(curve: CurveKey, hex: HexColor): Unit =
-    colorOverrides.update(_ + (curve -> hex))
+  /** Commit a picked colour for one of a curve's two colours. */
+  def setColorOverride(key: CurveColorKey, hex: HexColor): Unit =
+    colorOverrides.update(_ + (key -> hex))
     previewOverride.set(None)
 
-  /** Remove the colour picked for a curve (revert to auto). */
-  def clearColorOverride(curve: CurveKey): Unit =
-    colorOverrides.update(_ - curve)
+  /** Remove the colour picked for one of a curve's two colours (revert to auto). */
+  def clearColorOverride(key: CurveColorKey): Unit =
+    colorOverrides.update(_ - key)
     previewOverride.set(None)
 
-  /** Temporarily preview a colour for a curve (live swatch hover). */
-  def setPreview(curve: CurveKey, hex: HexColor): Unit =
-    previewOverride.set(Some((curve, hex)))
+  /** Temporarily preview one of a curve's two colours (live swatch hover). */
+  def setPreview(key: CurveColorKey, hex: HexColor): Unit =
+    previewOverride.set(Some((key, hex)))
 
   /** Clear the transient preview (swatch hover ended or picker closed). Both
     * readers of the preview end in `.distinct`, so a write over an already
@@ -461,9 +476,26 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
       ).toOutcomeEventStream
 
   /** The mitigations of a loaded tree, or none while it is not loaded. */
-  private def heldBy(tree: LoadState[RiskTree]): Option[Set[MitigationId]] = tree match
-    case LoadState.Loaded(loaded) => Some(loaded.mitigationIds)
-    case _                        => None
+  private def heldBy(tree: LoadState[RiskTree]): Option[Set[MitigationId]] =
+    tree.toOption.map(_.mitigationIds)
+
+  /** The checked leaves under a user column at which a mitigation scoped
+    * there is on in that column.
+    *
+    * {{{
+    * // m is scoped at leaf L; column A applies m at L, column B applies nothing
+    * mitigatedCurves(grid, structure)   // Set((L, A))
+    * }}}
+    */
+  def mitigatedCurves(grid: CurveGrid, structure: TreeStructureResponse): Set[(NodeId, UserColumn)] =
+    val leaves = structure.tree.index.leafIds
+    grid.checkedCurves.collect {
+      case CurveKey(node, GridColumn.User(user))
+        if leaves.contains(node) &&
+          MitigationReadout.scopingAt(structure, node)
+            .exists(m => SelectionEdit.appliesAt(grid.userSelection(user), m.id, node)) =>
+        (node, user)
+    }
 
   /** Whether a column of `requested` states a selection that names a
     * mitigation, so that the request needs the tree's mitigations. */
@@ -546,15 +578,7 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
       yield node -> (column -> series.curve)
     perColumn.groupMap(_._1)(_._2)
 
-  /** Pure derivation extracted from `droppedSelections` so it's testable
-    * without a Laminar harness: checked nodes that no valuation of the loaded
-    * answer holds a curve for. Every node present at the revision has a curve
-    * in each valuation naming it, so a node in none is absent there.
-    * Non-loaded cache → empty (nothing charted yet, nothing dropped). */
-  def deriveDropped(
-    selected: Set[NodeId],
-    cache:    LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]
-  ): Set[NodeId] =
-    cache match
-      case LoadState.Loaded(curves) => selected -- curves.values.flatMap(_.keySet)
-      case _                        => Set.empty
+  /** The checked nodes `tree` does not hold. A tree not loaded holds no
+    * answer, so nothing is dropped. */
+  def deriveDropped(selected: Set[NodeId], tree: LoadState[RiskTree]): Set[NodeId] =
+    tree.toOption.fold(Set.empty[NodeId])(t => selected -- t.nodeIds)

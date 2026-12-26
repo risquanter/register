@@ -2,11 +2,11 @@ package app.views
 
 import com.raquo.laminar.api.L.*
 
-import app.chart.{CurveKey, GridColumn}
+import app.chart.{ColorAssigner, CurveKey, GridColumn}
 import app.state.{TreeViewState, LoadState, ChartHoverBridge, CoverageBadge, LECChartState, MitigationReadout, MitigationToggle, SelectionEdit}
 import app.components.{Icons, ColorSwatchPicker, CurveSampleToggle, FailureNotice, FormInputs, MitigationPanel, TreeNodeRow}
 import com.risquanter.register.domain.data.{Mitigation, MitigationSpec, RiskTree, RiskNode, RiskLeaf, RiskPortfolio}
-import com.risquanter.register.domain.data.iron.{NodeId, SafeName}
+import com.risquanter.register.domain.data.iron.{MitigationId, NodeId, SafeName}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureResponse}
 
@@ -31,8 +31,11 @@ import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureRe
   *
   * A node row's cell shows its curve in the curve's colour from
   * `curveColorMap`, with the column's marker. Beside the control stands a
-  * swatch: an empty square while the curve is not drawn, and the curve's
-  * colour, opening its colour picker, while it is. Hovering a cell emphasises
+  * swatch: an empty square while the curve is not drawn, and the curve's own
+  * colour, opening its colour picker, while it is. A mitigation row under a
+  * leaf, in a user column, has a swatch of the leaf's curve too: while the
+  * curve is drawn and the row is checked it shows the curve's mitigated
+  * colour and opens that colour's picker. Hovering a cell emphasises
   * its curve in the chart, and hovering a row's name every curve its node has
   * drawn. A node the card's last query run matched carries a mark on its
   * Inherent cell, whether or not its control is checked.
@@ -56,6 +59,18 @@ import com.risquanter.register.http.responses.{TreeHistoryEntry, TreeStructureRe
   * @param staleAction       What a stale statement's badge offers on this card.
   */
 object TreeDetailView:
+
+  /** A colour square of one curve: its node cell's, or a mitigation row's
+    * under its leaf. The kind of colour it edits follows from where it is. */
+  private[views] enum SwatchAt:
+    case Node(curve: CurveKey)
+    case Mitigation(curve: CurveKey, mitigation: MitigationId)
+
+    def curve: CurveKey
+    def kind: ColorAssigner.CurveColorKind = this match
+      case Node(_)          => ColorAssigner.CurveColorKind.Own
+      case Mitigation(_, _) => ColorAssigner.CurveColorKind.Mitigated
+    def key: ColorAssigner.CurveColorKey = ColorAssigner.CurveColorKey(curve, kind)
 
   /** How long a transient notice beside the tree stays up, in milliseconds.
     * Chosen by this project: long enough to read one sentence. */
@@ -163,7 +178,7 @@ object TreeDetailView:
     staleAction: MitigationPanel.StaleBadgeAction
   ): HtmlElement =
     // Local state: which curve's picker popover is open (if any)
-    val pickerOpenFor: Var[Option[CurveKey]] = Var(None)
+    val pickerOpenFor: Var[Option[SwatchAt]] = Var(None)
     // Pulsed true when a checked box is refused because the limit of checked nodes
     // is reached; auto-hides shortly after so the notice is transient.
     val capNoticeVisible: Var[Boolean] = Var(false)
@@ -200,7 +215,7 @@ object TreeDetailView:
           case _                    => ()
       },
       // Closing the picker clears its colour preview.
-      pickerOpenFor.signal.changes.filter(_.isEmpty) --> { _ => state.clearPreview() },
+      pickerOpenFor.signal.changes.filter(_.isEmpty) --> { _ => state.chartState.clearPreview() },
       // A refused checked box shows its notice here, beside the tree the click was
       // on. Each fresh refusal restarts the auto-hide timer (flatMapSwitch
       // drops the previous delay).
@@ -231,7 +246,7 @@ object TreeDetailView:
     state:             TreeViewState,
     queryMatchedNodes: Signal[Set[NodeId]],
     hoverBridge:       ChartHoverBridge,
-    pickerOpenFor:     Var[Option[CurveKey]],
+    pickerOpenFor:     Var[Option[SwatchAt]],
     changedNodeIds:    Signal[Set[NodeId]],
     selectionLocked:   Signal[Boolean],
     response:          TreeStructureResponse,
@@ -295,7 +310,7 @@ object TreeDetailView:
       children <-- view.columns.split(identity)((column, _, _) => columnHeader(column, view)),
       th(
         cls := "tree-grid-add",
-        FormInputs.blockable(
+        FormInputs.blockableInViewport(
           button(
             cls := "tree-grid-add-btn",
             tpe := "button",
@@ -329,7 +344,7 @@ object TreeDetailView:
     val isHidden = chart.grid.map(_.isHidden(column)).distinct
     val removeButton: Option[HtmlElement] = column match
       case GridColumn.User(user) =>
-        Some(FormInputs.blockable(
+        Some(FormInputs.blockableInViewport(
           button(
             cls := "tree-grid-col-remove",
             tpe := "button",
@@ -536,10 +551,11 @@ object TreeDetailView:
     case MitigationToggle.Off | MitigationToggle.On => false
 
   /** A mitigation row's control under a user column, which edits that
-    * column's selection: a native checkbox, checked while the mitigation is
-    * On and showing the browser's mixed state while it is Partial. It draws
-    * no curve, so it takes no colour from the card's palette. It is drawn
-    * from the selection, so a click the edit refuses leaves it as it was.
+    * column's selection: a checkbox in the frame of the curve control,
+    * checked while the mitigation is On and showing the mixed state while it
+    * is Partial. It draws no curve, so it takes no colour from the card's
+    * palette. It is drawn from the selection, so a click the edit refuses
+    * leaves it as it was.
     * While the card is locked it is disabled and the reason box gives the
     * reason. */
   private def mitigationControl(
@@ -586,19 +602,36 @@ object TreeDetailView:
       lockReasons(view)
     )
 
+  /** A swatch and, while it is open, its colour picker: the square in
+    * `colour` while it is `Some`, and an empty square while it is not. */
+  private def swatchWithPicker(swatch: SwatchAt, colour: Signal[Option[HexColor]], view: NodeView): List[Modifier[HtmlElement]] =
+    val pickerOpen: Signal[Boolean] = view.pickerOpenFor.signal.map(_.contains(swatch)).distinct
+    List(
+      child <-- colour.map {
+        case Some(hex) => renderSwatchTrigger(swatch, view.pickerOpenFor, hex)
+        case None      => span(cls := "node-swatch-trigger node-swatch-trigger--idle")
+      },
+      child.maybe <-- pickerOpen.combineWith(colour).map {
+        case (true, Some(current)) => Some(renderPickerPopover(swatch, view.state, view.pickerOpenFor, current))
+        case _                     => None
+      }
+    )
+
   /** A node row's cell: the control that draws `node`'s curve under `column`,
-    * and beside it the swatch, which opens the curve's colour picker while the
-    * control is checked and is an empty square otherwise. The Inherent cell
+    * and beside it the swatch, which opens the picker of the curve's own
+    * colour while the control is checked and is an empty square otherwise.
+    * The control shows the colour the curve is drawn in. The Inherent cell
     * of a node the card's last query run matched carries the mark. The
     * control is drawn from the grid, so a check the limit refuses leaves it
     * off. The pointer over the cell emphasises its curve, and a cell whose
     * curve is hovered is marked. */
   private def checkCell(column: GridColumn, node: RiskNode, view: NodeView): HtmlElement =
     val curve      = CurveKey(node.id, column)
-    val boxChecked = view.state.chartState.grid.map(_.isChecked(column, node.id)).distinct
-    val colour: Signal[Option[HexColor]] = view.state.curveColorMap.map(_.get(curve)).distinct
-    val pickerOpen: Signal[Boolean]      = view.pickerOpenFor.signal.map(_.contains(curve)).distinct
-    val hovered: Signal[Boolean]         = view.hoverBridge.hoveredCurves.signal.map(_.contains(curve)).distinct
+    val chart      = view.state.chartState
+    val boxChecked = chart.grid.map(_.isChecked(column, node.id)).distinct
+    val drawn: Signal[Option[HexColor]] = chart.curveColorMap.map(_.get(curve)).distinct
+    val own: Signal[Option[HexColor]]   = chart.ownColorMap.map(_.get(curve)).distinct
+    val hovered: Signal[Boolean]        = view.hoverBridge.hoveredCurves.signal.map(_.contains(curve)).distinct
     val matched: Signal[Boolean] = column match
       case GridColumn.Inherent                      => view.queryMatchedNodes.map(_.contains(node.id)).distinct
       case GridColumn.Residual | GridColumn.User(_) => Val(false)
@@ -612,17 +645,10 @@ object TreeDetailView:
       title <-- note.combineWith(view.selectionLocked).map(boxTooltip),
       onMouseEnter --> { _ => view.hoverBridge.hoveredCurves.set(Set(curve)) },
       onMouseLeave --> { _ => view.hoverBridge.hoveredCurves.set(Set.empty) },
-      curveControl(curve, boxChecked, colour, note, view),
+      curveControl(curve, boxChecked, drawn, note, view),
       // While the curve is not drawn the swatch is an empty square, so the
       // control and the swatch stand at one position in every row.
-      child <-- colour.map {
-        case Some(hex) => renderSwatchTrigger(curve, view.pickerOpenFor, hex)
-        case None      => span(cls := "node-swatch-trigger node-swatch-trigger--idle")
-      },
-      child.maybe <-- pickerOpen.combineWith(colour).map {
-        case (true, Some(current)) => Some(renderPickerPopover(curve, view.state, view.pickerOpenFor, current))
-        case _                     => None
-      }
+      swatchWithPicker(SwatchAt.Node(curve), own, view)
     )
 
   /** A Mitigations line's cell: empty under Inherent and Residual, and a
@@ -643,7 +669,12 @@ object TreeDetailView:
           swatchPlace())
 
   /** A mitigation row's cell: empty under Inherent and Residual, and a
-    * control applying the mitigation at `node` under a user column. */
+    * control applying the mitigation at `node` under a user column. Under a
+    * leaf the cell also holds the swatch of the leaf's curve in that column:
+    * while the curve is drawn and the row is checked it shows the curve's
+    * colour, which is then its mitigated colour, and opens that colour's
+    * picker. Otherwise it is an empty square. Under a portfolio the swatch's
+    * place stays empty. */
   private def atNodeCell(
     column: GridColumn, mitigation: Mitigation, node: RiskNode, scope: Set[NodeId], view: NodeView
   ): HtmlElement =
@@ -657,10 +688,20 @@ object TreeDetailView:
             case true  => MitigationToggle.On
             case false => MitigationToggle.Off
         }.distinct
+        val curve = CurveKey(node.id, column)
+        val swatch: List[Modifier[HtmlElement]] = node match
+          case _: RiskLeaf =>
+            val shown: Signal[Option[HexColor]] =
+              chart.curveColorMap.map(_.get(curve)).distinct.combineWith(toggle).map {
+                case (colour, MitigationToggle.On)                            => colour
+                case (_, MitigationToggle.Off | MitigationToggle.Partial) => None
+              }.distinct
+            swatchWithPicker(SwatchAt.Mitigation(curve, id), shown, view)
+          case _: RiskPortfolio => List(swatchPlace())
         gridCell(column, view,
           mitigationControl(toggle, Val(NoticeMessages.applyAt(mitigation.name, node.name)),
             () => chart.editSelection(user, SelectionEdit.toggleAt(_, id, node.id, scope)), view),
-          swatchPlace())
+          swatch)
 
   /** The node's coverage badge: solid where a mitigation is scoped at the node,
     * faint where one is scoped only below it. Its tooltip lists them. */
@@ -681,38 +722,40 @@ object TreeDetailView:
   private def renderChangedMarker(changed: Boolean): Option[HtmlElement] =
     Option.when(changed)(span(cls := "node-changed-marker", title := ChangedTooltip, ChangedGlyph))
 
-  /** The swatch of a curve whose box is checked, in its colour. A click opens
-    * this curve's picker, or closes it when it is already open. */
+  /** A swatch of a drawn curve, in `colour`. A click opens this swatch's
+    * picker, or closes it when it is already open. */
   private def renderSwatchTrigger(
-    curve:         CurveKey,
-    pickerOpenFor: Var[Option[CurveKey]],
+    swatch:        SwatchAt,
+    pickerOpenFor: Var[Option[SwatchAt]],
     colour:        HexColor
   ): HtmlElement =
     span(
       cls := "node-swatch-trigger",
       styleAttr := s"background-color: ${colour.value};",
       onClick.stopPropagation --> { _ =>
-        pickerOpenFor.update(openFor => Option.unless(openFor.contains(curve))(curve))
+        pickerOpenFor.update(openFor => Option.unless(openFor.contains(swatch))(swatch))
       }
     )
 
-  /** The colour picker popover of one curve. */
+  /** The colour picker popover of one swatch, which edits the colour of the
+    * kind the swatch stands for. */
   private def renderPickerPopover(
-    curve:         CurveKey,
+    swatch:        SwatchAt,
     state:         TreeViewState,
-    pickerOpenFor: Var[Option[CurveKey]],
+    pickerOpenFor: Var[Option[SwatchAt]],
     colour:        HexColor
   ): HtmlElement =
+    val chart = state.chartState
     ColorSwatchPicker(
       currentColor = colour,
       onSelect = hex => {
-        state.setColorOverride(curve, hex)
+        chart.setColorOverride(swatch.key, hex)
         pickerOpenFor.set(None)
       },
       onReset = () => {
-        state.clearColorOverride(curve)
+        chart.clearColorOverride(swatch.key)
         pickerOpenFor.set(None)
       },
-      onPreview = hex => state.setPreview(curve, hex),
-      onPreviewClear = () => state.clearPreview()
+      onPreview = hex => chart.setPreview(swatch.key, hex),
+      onPreviewClear = () => chart.clearPreview()
     )

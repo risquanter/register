@@ -2153,15 +2153,21 @@ button.summary-list-entry:hover {
   display: block;
 }
 
-/* The grid's header row sits at the top edge of the scrolling box, which
-   cuts off a box drawn above it. A reason of a button in that row, as the
-   add button and a column's remove button, opens below the button, aligned
-   to its right edge. */
-.tree-grid thead .blockable-reason {
-  top: calc(100% + var(--sp-1));
+/* A reason box drawn in the viewport (FormInputs.blockableInViewport). The
+   wrapper is not positioned, so the left and top bound on it while the
+   button is hovered move nothing but the box, which takes them over. They
+   name the line the box's lower edge stands on, so the box is lifted by its
+   own height. */
+.blockable--viewport {
+  position: static;
+}
+
+.blockable--viewport > .blockable-reason {
+  position: fixed;
+  left: inherit;
+  top: inherit;
   bottom: auto;
-  left: auto;
-  right: 0;
+  transform: translateY(-100%);
 }
 
 /* A header cell is a stacking context of its own, because it is sticky with
@@ -2675,16 +2681,57 @@ button.summary-list-entry:hover {
 
 /* ── Mitigation checkbox ──
    A mitigation row's control in a card's table, which adds the mitigation to
-   the column's selection or takes it out. It draws no curve, so it keeps the
-   browser's own checkbox colour. It is 16 pixels square, the size of the
-   other checkboxes in the app, and stands in the middle of the cell's
-   control place. */
+   the column's selection or takes it out. It has the frame and the size of the
+   curve sample toggle, so a column's controls line up. Its mark is in the text
+   colour. The browser's own drawing is turned off and ::after draws the mark:
+   a check mark while checked, a dash in the mixed state. */
 .mitigation-check {
-  width: 16px;
-  height: 16px;
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  width: 2.75rem;
+  height: 28px;
+  box-sizing: border-box;
   margin: 0;
-  vertical-align: middle;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
   cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 0.15s;
+}
+.mitigation-check:hover:not(:disabled) {
+  background: var(--surface-overlay-hover);
+}
+.mitigation-check:checked,
+.mitigation-check:indeterminate {
+  border-color: var(--foreground-muted);
+}
+.mitigation-check:checked::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 10px;
+  margin: -7px 0 0 -3px;
+  border: solid var(--foreground);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.mitigation-check:indeterminate::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 2px;
+  margin: -1px 0 0 -5px;
+  background: var(--foreground);
+}
+.mitigation-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .mitigation-check:disabled {
   cursor: not-allowed;

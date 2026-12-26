@@ -10,24 +10,30 @@ import com.risquanter.register.domain.data.iron.HexColor.HexColor
   * order of `UserColumn`. `label` is the hover text of the palette's picker
   * cell.
   *
-  * No palette names a family twice. Across palettes, no family appears twice
-  * among Inherent, Residual, A and B. The families of C to F may repeat
-  * another palette's.
+  * `mitigated` is the family of a user column's leaf curve while a mitigation
+  * is on at its leaf: the cool family none of the palette's eight columns
+  * uses, chosen by this project.
+  *
+  * No palette names a family twice, its mitigated family included. Across
+  * palettes, no family appears twice among Inherent, Residual, A and B. The
+  * families of C to F, and the mitigated family, may repeat another
+  * palette's.
   */
 enum CardPalette(
-  val label:    String,
-  val inherent: Vector[HexColor],
-  val residual: Vector[HexColor],
-  val user:     Vector[Vector[HexColor]]
+  val label:     String,
+  val inherent:  Vector[HexColor],
+  val residual:  Vector[HexColor],
+  val mitigated: Vector[HexColor],
+  val user:      Vector[Vector[HexColor]]
 ):
   case OrangeAqua extends CardPalette(
-    "Orange and Aqua", PaletteData.Orange, PaletteData.Aqua,
+    "Orange and Aqua", PaletteData.Orange, PaletteData.Aqua, PaletteData.Emerald,
     Vector(PaletteData.Lime, PaletteData.Red, PaletteData.Purple, PaletteData.Green, PaletteData.Blue, PaletteData.Pink))
   case TangerineEmerald extends CardPalette(
-    "Tangerine and Emerald", PaletteData.Tangerine, PaletteData.Emerald,
+    "Tangerine and Emerald", PaletteData.Tangerine, PaletteData.Emerald, PaletteData.Green,
     Vector(PaletteData.Blue, PaletteData.Lemon, PaletteData.Purple, PaletteData.Pink, PaletteData.Lime, PaletteData.Aqua))
   case PurplePink extends CardPalette(
-    "Purple and Pink", PaletteData.Purple, PaletteData.Pink,
+    "Purple and Pink", PaletteData.Purple, PaletteData.Pink, PaletteData.Emerald,
     Vector(PaletteData.Green, PaletteData.Yellow, PaletteData.Aqua, PaletteData.Tangerine, PaletteData.Blue, PaletteData.Red))
 
 object CardPalette:

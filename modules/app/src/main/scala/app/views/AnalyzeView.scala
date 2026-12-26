@@ -110,16 +110,15 @@ object AnalyzeView:
 
   /** One comparand slot's Overlay-chart inputs, combined per emission: the
     * curves its card draws, the nodes its card holds a checked box for, those
-    * of them its last query run matched, its chosen target, its palette, its
-    * legend origin ("branch · tree"), and the colours picked for its curves. */
+    * of them its last query run matched, its chosen target, its legend origin
+    * ("branch · tree"), and the colour its card gives each curve. */
   private final case class SlotOverlayInput(
-    curves:         LoadState[DrawnCurves],
-    visible:        Set[NodeId],
-    matched:        Set[NodeId],
-    target:         CompareTarget,
-    palette:        CardPalette,
-    origin:         Option[String],
-    explicitColors: Map[CurveKey, HexColor]
+    curves:  LoadState[DrawnCurves],
+    visible: Set[NodeId],
+    matched: Set[NodeId],
+    target:  CompareTarget,
+    origin:  Option[String],
+    colors:  Map[CurveKey, HexColor]
   )
 
   /** @param compareSlots One bundle per comparand pool slot (cap:
@@ -149,10 +148,9 @@ object AnalyzeView:
     designUnsaved: Signal[Boolean]
   ): HtmlElement =
 
-    /** The baseline slot's palette. Slot-keyed, not
-      * branch: colours the baseline's overlay curves, its side-by-side panel
-      * and card swatch, matching the single chart's own `curveColorMap` (whose
-      * `TreeViewState` is built on this same `baselinePalette` in `Main`). */
+    /** The baseline slot's palette, for the baseline card's swatch. The
+      * baseline's `TreeViewState` is built on this same `baselinePalette` in
+      * `Main`, so the swatch matches its curves. */
     val activePalette: Signal[CardPalette] =
       compareState.baselinePalette.signal
 
@@ -202,14 +200,14 @@ object AnalyzeView:
     /** Per-slot Overlay inputs (`SlotOverlayInput`): the curves the slot's
       * card draws (deduplicated at their producer), the nodes its card holds
       * a checked box for, independent of the tab's own, its chosen target, and
-      * its palette family (the branch's assignment, or the slot's default). */
+      * the colours its card draws its curves in. */
     val slotOverlayInputs: Signal[Vector[SlotOverlayInput]] =
       Signal.combineSeq(compareSlots.map { slot =>
         slot.treeViewState.chartState.drawnCurves
           .combineWithFn(slot.treeViewState.chartState.visibleCurves, slot.treeViewState.chartState.matchedDrawn,
-            slot.state.target.signal, slot.state.palette.signal,
+            slot.state.target.signal,
             slot.treeViewState.chartOrigin,
-            slot.treeViewState.chartState.explicitColors)(SlotOverlayInput.apply)
+            slot.treeViewState.chartState.curveColorMap)(SlotOverlayInput.apply)
       }).map(_.toVector)
 
     /** The single chart surface (used for both layouts whenever the panel
@@ -236,15 +234,14 @@ object AnalyzeView:
         .combineWith(
           treeViewState.chartState.specSignal
             .combineWith(treeViewState.chartState.drawnCurves, visibleNodeIds, treeViewState.chartState.matchedDrawn,
-              activePalette,
               treeViewState.chartOrigin,
-              treeViewState.chartState.explicitColors),
+              treeViewState.chartState.curveColorMap),
           compareState.rowTargets
             .combineWith(compareState.hiddenFlags, compareState.baselineHidden.signal)
             .combineWith(slotOverlayInputs, scenarioState.activeBranch.signal)
         )
         .map {
-          case (layout, (singleSpec, thisCurves, thisVisible, thisMatched, thisPalette, thisOrigin, thisExplicitColors),
+          case (layout, (singleSpec, thisCurves, thisVisible, thisMatched, thisOrigin, thisColors),
                 (rowTs, hidden, baselineHidden, slotInputs, activeBranch)) =>
             // Visible comparand sides: the engaged ones minus the eye-hidden
             // ones.
@@ -256,9 +253,8 @@ object AnalyzeView:
                 if baselineHidden then LoadState.Idle else singleSpec
               case (CompareLayout.Overlay, false) =>
                 val baselineSide =
-                  Option.unless(baselineHidden)(CompareColorAssigner.OverlaySide(curvesOf(thisCurves), thisVisible, thisMatched, thisPalette, BaselineSlotLabel,
-                    thisOrigin.getOrElse(BranchBar.branchDisplayName(activeBranch)) + BaselineLegendMark,
-                    thisExplicitColors))
+                  Option.unless(baselineHidden)(CompareColorAssigner.OverlaySide(curvesOf(thisCurves), thisVisible, thisMatched, thisColors,
+                    BaselineSlotLabel, thisOrigin.getOrElse(BranchBar.branchDisplayName(activeBranch)) + BaselineLegendMark))
                 val comparandSides = visibleComparands.map(pi => (pi, slotInputs(pi)))
                 val curvesToCheck =
                   Option.unless(baselineHidden)(thisCurves).toVector ++ comparandSides.map(_._2.curves)
@@ -267,8 +263,8 @@ object AnalyzeView:
                   case None =>
                     val sides = baselineSide.toVector ++ comparandSides.map { (pi, input) =>
                       val branchName = input.target.toCoordinate.map(c => BranchBar.branchDisplayName(c.branch)).getOrElse(NoBranchName)
-                      CompareColorAssigner.OverlaySide(curvesOf(input.curves), input.visible, input.matched, input.palette, comparandSlotLabel(pi),
-                        input.origin.getOrElse(branchName), input.explicitColors)
+                      CompareColorAssigner.OverlaySide(curvesOf(input.curves), input.visible, input.matched, input.colors,
+                        comparandSlotLabel(pi), input.origin.getOrElse(branchName))
                     }
                     val paired = CompareColorAssigner.pairForOverlay(sides)
                     val nothingVisible = (baselineHidden || thisVisible.isEmpty) && comparandSides.forall(_._2.visible.isEmpty)
@@ -286,7 +282,7 @@ object AnalyzeView:
       Signal.combineSeq(compareSlots.map { slot =>
         slot.treeViewState.chartState.drawnCurves
           .combineWith(slot.treeViewState.chartState.visibleCurves, slot.treeViewState.chartState.matchedDrawn,
-            slot.treeViewState.curveColorMap, slot.treeViewState.chartOrigin)
+            slot.treeViewState.chartState.curveColorMap, slot.treeViewState.chartOrigin)
       }).map(_.toVector)
 
     /** Whether a card draws a curve of a node its last query run matched. */
@@ -305,7 +301,7 @@ object AnalyzeView:
       compareState.baselineHidden.signal
         .combineWith(
           treeViewState.chartState.drawnCurves
-            .combineWith(visibleNodeIds, treeViewState.chartState.matchedDrawn, treeViewState.curveColorMap,
+            .combineWith(visibleNodeIds, treeViewState.chartState.matchedDrawn, treeViewState.chartState.curveColorMap,
               treeViewState.chartOrigin),
           compareState.rowTargets
             .combineWith(compareState.hiddenFlags, slotPanelInputs)
@@ -340,10 +336,7 @@ object AnalyzeView:
 
     // ── Node lookup for name resolution in QueryResultCard ───────
     val nodeLookup: Signal[Map[NodeId, RiskNode]] =
-      treeViewState.selectedTree.map {
-        case LoadState.Loaded(tree) => tree.nodes.map(n => n.id -> n).toMap
-        case _                      => Map.empty
-      }
+      treeViewState.selectedTree.map(_.toOption.fold(Map.empty)(_.nodes.map(n => n.id -> n).toMap))
 
     // Each slot is one self-contained card: its (tree, branch) picker in the
     // header, its own tree view in the body — baseline first, one comparand card
@@ -848,9 +841,7 @@ object AnalyzeView:
     )
 
   /** The curves a side draws, or none while they have not loaded. */
-  private def curvesOf(drawn: LoadState[DrawnCurves]): DrawnCurves = drawn match
-    case LoadState.Loaded(curves) => curves
-    case _                        => Map.empty
+  private def curvesOf(drawn: LoadState[DrawnCurves]): DrawnCurves = drawn.toOption.getOrElse(Map.empty)
 
   /** The (tree, branch) whose history a comparand's slider shows: the slot's
     * own tree override, else the tab's tree, on the slot's branch. None while
@@ -1179,11 +1170,10 @@ object AnalyzeView:
     * the slot's tree is not loaded it is the baseline's grid without checked
     * boxes. */
   private def mirrorSource(baseline: CurveGrid, runBoxes: Set[NodeId], slotTree: LoadState[RiskTree]): CurveGrid =
-    slotTree match
-      case LoadState.Loaded(tree) =>
-        val held = tree.index.nodes.keySet
-        baseline.handOnly.restrictedTo(held).withRunBoxes(runBoxes.intersect(held))
-      case _ => baseline.withNoneChecked
+    slotTree.toOption.fold(baseline.withNoneChecked) { tree =>
+      val held = tree.nodeIds
+      baseline.handOnly.restrictedTo(held).withRunBoxes(runBoxes.intersect(held))
+    }
 
   /** The nodes checked on a card, and those among them that the last change
     * added. */
@@ -1244,7 +1234,7 @@ object AnalyzeView:
     compareTree:   RiskTree,
     in:            SeedInput
   ): Unit =
-    val compareIds = compareTree.index.nodes.keySet
+    val compareIds = compareTree.nodeIds
     val slotChart  = slot.treeViewState.chartState
     (in.target, in.pendingSeed, in.mirror, in.activeTree) match
       case (CompareTarget.NotChosen, _, _, _) | (_, CardSeed.NotOwed, _, _) => ()
@@ -1299,10 +1289,7 @@ object AnalyzeView:
     // Tree options come from the slot's own branch's tree list (the slot's
     // TreeViewState tracks the slot's chosen branch).
     val treeOptions: Signal[List[(String, String)]] =
-      slot.treeViewState.availableTrees.map {
-        case LoadState.Loaded(trees) => trees.map(t => t.id.value.toString -> t.name.value)
-        case _                       => Nil
-      }
+      slot.treeViewState.availableTrees.map(_.toOption.fold(Nil)(_.map(t => t.id.value.toString -> t.name.value)))
 
     // A tree can only be chosen once a branch is.
     val treeDisabled: Signal[Boolean] =

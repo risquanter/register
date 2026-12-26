@@ -49,6 +49,9 @@ final case class RiskTree private (
   /** The identifiers of the mitigations the tree holds. */
   def mitigationIds: Set[MitigationId] = mitigations.iterator.map(_.id).toSet
 
+  /** The identifiers of the nodes the tree holds. */
+  def nodeIds: Set[NodeId] = index.nodes.keySet
+
   /** The tree's identity for a list, a write acknowledgement or a bootstrap.
     * The projection is owned here, by the source (ADR-038 §5).
     */

@@ -122,8 +122,7 @@ object BranchBar:
       div(
         cls := "scenario-menu",
         display <-- open.signal.map(if _ then ShownMenu else HiddenMenu),
-        left <-- anchor.signal.map((x, _) => s"${x}px"),
-        top <-- anchor.signal.map((_, y) => s"${y}px"),
+        Popover.fixedAt(anchor.signal),
         onClick.stopPropagation --> { _ => () },
         child <-- menu
       )
@@ -221,9 +220,7 @@ object BranchBar:
     closeAll: () => Unit,
     onMergeRequest: ScenarioName.ScenarioName => Unit
   ): HtmlElement =
-    val names: List[ScenarioName.ScenarioName] = listState match
-      case LoadState.Loaded(list) => list.map(_.name)
-      case _                       => Nil
+    val names: List[ScenarioName.ScenarioName] = listState.toOption.fold(Nil)(_.map(_.name))
 
     div(
       menuItem(branchLabel(BranchChoice.Main), current == BranchChoice.Main, () => { scenarioState.switchTo(BranchChoice.Main); closeAll() }),

@@ -5,18 +5,28 @@ import com.risquanter.register.domain.data.iron.HexColor.HexColor
 import com.risquanter.register.domain.data.LECNodeCurve
 
 /** Assigns a hex colour to each curve of a card: a shade of the family the
-  * card's palette names for the curve's column.
+  * card's palette names for the curve's column, or, for a leaf curve under a
+  * user column while a mitigation is on at the leaf, a shade of the palette's
+  * mitigated family.
   *
-  * Each column of a card has its own family, so a node's curves never share a
-  * colour.
+  * Each column of a card has its own family, so a node's own colours never
+  * coincide.
   *
   * Picked colours take precedence over automatic assignment.
   */
 object ColorAssigner:
 
+  /** Which of a drawn curve's two colours: its own, or the one it takes while
+    * a mitigation is on at its leaf in its column. */
+  enum CurveColorKind:
+    case Own, Mitigated
+
+  /** One of a curve's two colours: the key a pick and a preview are held
+    * under. */
+  final case class CurveColorKey(curve: CurveKey, kind: CurveColorKind)
+
   /** Deterministic shade pick: the column picks the family, and the node's
-    * hash picks one of the shades of it a curve can take. Shared with
-    * `CompareColorAssigner`, which shades each side's curves.
+    * hash picks one of the shades of it a curve can take.
     *
     * {{{
     * // the node's hash picks shade 2 of 4, on the first card's palette
@@ -26,29 +36,57 @@ object ColorAssigner:
     */
   def shade(palette: CardPalette, curve: CurveKey): HexColor =
     val shades = PaletteData.curveShades(CardPalette.familyOf(palette, curve.column))
-    shades((curve.node.value.hashCode & 0x7fffffff) % shades.size)
+    shades(shadeIndex(curve.node) % shades.size)
 
-  /** Assign each checked curve its colour.
+  /** Each checked curve's colour: for a mitigated curve its mitigated pick,
+    * else the shade of the palette's mitigated family; for any other curve its
+    * own pick, else its column's shade. A pick of the kind a curve does not
+    * show colours nothing.
+    *
+    * {{{
+    * // Ransomware under A, mitigated, with an own pick of red only
+    * assign(Set(a), Set((ransomware, UserColumn.A)), OrangeAqua,
+    *   Map(CurveColorKey(a, Own) -> red))                     // Map(a -> an Emerald shade)
+    * }}}
     *
     * @param checked   Every curve the card holds a checked box for
+    * @param mitigated The leaves under a user column with a mitigation on there
     * @param palette   The card's palette
-    * @param overrides Picked colours, applied over the automatic ones
-    * @return Map from curve to HexColor for every curve in `checked`
+    * @param picks     Picked colours, each for one of a curve's two colours
     */
   def assign(
     checked:   Set[CurveKey],
+    mitigated: Set[(NodeId, UserColumn)],
     palette:   CardPalette,
-    overrides: Map[CurveKey, HexColor]
+    picks:     Map[CurveColorKey, HexColor]
   ): Map[CurveKey, HexColor] =
-    val automatic: Map[CurveKey, HexColor] =
-      checked.iterator.map(curve => curve -> shade(palette, curve)).toMap
-    automatic ++ overrides.view.filterKeys(automatic.contains)
+    checked.iterator.map { curve =>
+      val (kind, automatic) = curve.column match
+        case GridColumn.Inherent | GridColumn.Residual => (CurveColorKind.Own, shade(palette, curve))
+        case GridColumn.User(user) =>
+          mitigated.contains((curve.node, user)) match
+            case true  => (CurveColorKind.Mitigated, mitigatedShade(palette, curve.node, user))
+            case false => (CurveColorKind.Own, shade(palette, curve))
+      curve -> picks.getOrElse(CurveColorKey(curve, kind), automatic)
+    }.toMap
+
+  /** A mitigated curve's automatic colour: a shade of the palette's mitigated
+    * family. The node's hash picks the shade as in `shade`, moved on by the
+    * column's position, so columns A to D give one node four colours. The
+    * index is reduced before the position is added, so the sum cannot
+    * overflow. */
+  private def mitigatedShade(palette: CardPalette, node: NodeId, column: UserColumn): HexColor =
+    val shades = PaletteData.curveShades(palette.mitigated)
+    shades((shadeIndex(node) % shades.size + column.ordinal) % shades.size)
+
+  /** The node's hash made non-negative. */
+  private def shadeIndex(node: NodeId): Int = node.value.hashCode & 0x7fffffff
 
   /** Select the visible nodes' curves and pair each with its curve's colour.
     *
     * Pure function bridging the curves + colour map into the triples
     * `LECSpecBuilder.build` expects. A curve missing from the colour map is
-    * silently dropped (defensive against mid-update signal races in Laminar).
+    * dropped, which covers a colour map one update behind the curves.
     *
     * @param curves   Each node's curves to draw, each with its column
     * @param visible  Set of node IDs that should appear in the chart

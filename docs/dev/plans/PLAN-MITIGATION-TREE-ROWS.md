@@ -10,7 +10,8 @@ as the section "A loss has no unit" states, and MTR-D-42 to MTR-D-46 in the
 section "What the browser checks found" are implemented. The three fixes that
 section lists first are landed. MTR-D-42 to MTR-D-46 are implemented, with
 every test tier but BATS green on 2026-12-25, and their browser checks are
-outstanding.
+outstanding. MTR-D-52 to MTR-D-56 are implemented, and their browser checks
+are outstanding.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`.
@@ -4032,7 +4033,8 @@ working tree with `app/test` green.
 - A user column's `×` shows why it is disabled. It is wrapped in
   `FormInputs.blockable` with `NoticeMessages.SelectionMirrored` while the card
   mirrors the baseline. Every reason box in the grid's header opens below its
-  button, through the rule `.tree-grid thead .blockable-reason`.
+  button, through the rule `.tree-grid thead .blockable-reason`. MTR-D-54
+  replaces this sentence: a header reason box opens above its button.
 
 ### MTR-D-42 — the curve legend carries the column's marker
 
@@ -4414,7 +4416,9 @@ column.
 
 This replaces MTR-D-36 for mitigation rows, rule 4 of Part H, the
 `columnAccent` and `partial` signatures of Part H, and browser checks 50 and
-51 as first written.
+51 as first written. MTR-D-53 replaces its last bullet and the browser's
+checkbox colour, and MTR-D-55 puts a colour square in a mitigation row under a
+leaf.
 
 Family search. No action (keep): the checkbox is written in
 `mitigationControl` and nowhere else. The nearest existing member is
@@ -4433,7 +4437,9 @@ thinner line for a curve equal to its Inherent curve, and palettes recut so
 that every column but Inherent is cool. The user ruled that a curve's colour
 stays as MTR-D-33 and rule 1 of Part H state: the column picks the family and
 the node's hash picks the shade. The Residual family colours the Residual
-column's curves and the picker's second swatch, and nothing else.
+column's curves and the picker's second swatch, and nothing else. MTR-D-55
+replaces this ruling for leaf curves in user columns while a mitigation is on
+at the leaf.
 
 ### MTR-D-50 — Pin curves leads a card's action row
 
@@ -4459,9 +4465,600 @@ the cell takes z-index 4:
 }
 ```
 
+### MTR-D-52 — the "not present" notice reads the tree at the pin
+
+The notice `NoticeMessages.droppedSelections` flashed above the chart after
+each checked box. `droppedSelections` compared the checked nodes with the
+nodes of the loaded curve answer. After a click the checked nodes change at
+once, and the answer stays the old one until the new request returns, so the
+newly checked node counted as absent for that moment. The notice reports
+checked nodes the tree at the pinned commit does not hold, and `selectedTree`
+is that tree, read with the pin. So the signal reads the tree:
+
+```scala
+  /** Checked nodes the tree at the pinned commit does not hold. Drives the
+    * "not present at this point in time" notice; the chart omits them. */
+  val droppedSelections: Signal[Set[NodeId]] =
+    checkedNodes
+      .combineWith(selectedTree)
+      .map(LECChartState.deriveDropped)
+      .distinct
+
+  /** The checked nodes `tree` does not hold. A tree not loaded holds no
+    * answer, so nothing is dropped. */
+  def deriveDropped(selected: Set[NodeId], tree: LoadState[RiskTree]): Set[NodeId] =
+    tree.toOption.fold(Set.empty[NodeId])(t => selected -- t.nodeIds)
+```
+
+`LoadState.toOption` and `RiskTree.nodeIds` are MTR-D-56.
+
+The three `deriveDropped` tests move from `TreeHistoryStateSpec` to
+`LECChartStateSpec`, which has the tree `treeHoldingM`. Each keeps its
+assertion with a tree in place of the curve answer: a checked node the tree
+lacks is dropped; a checked node the tree holds is not; a tree Idle, Loading
+or Failed drops nothing. `inherentCurves` and the imports only it uses leave
+`TreeHistoryStateSpec`.
+
+Structure check. No action (none): `deriveDropped` is a set difference.
+
+### MTR-D-53 — the mitigation checkbox has the frame of the curve control
+
+The user ruled that the checkbox is not the browser's 16 pixel box and is as
+wide as the curve control above it. The "Mitigation checkbox" block in
+`app.css` turns the browser's drawing off and gives the box the frame of
+`.curve-sample`, 2.75rem by 28 pixels. `::after` draws the mark in the text
+colour: a check mark while checked, a dash in the mixed state.
+
+```css
+/* ── Mitigation checkbox ──
+   A mitigation row's control in a card's table, which adds the mitigation to
+   the column's selection or takes it out. It has the frame and the size of the
+   curve sample toggle, so a column's controls line up. Its mark is in the text
+   colour. The browser's own drawing is turned off and ::after draws the mark:
+   a check mark while checked, a dash in the mixed state. */
+.mitigation-check {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  width: 2.75rem;
+  height: 28px;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 0.15s;
+}
+.mitigation-check:hover:not(:disabled) {
+  background: var(--surface-overlay-hover);
+}
+.mitigation-check:checked,
+.mitigation-check:indeterminate {
+  border-color: var(--foreground-muted);
+}
+.mitigation-check:checked::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 10px;
+  margin: -7px 0 0 -3px;
+  border: solid var(--foreground);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.mitigation-check:indeterminate::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 2px;
+  margin: -1px 0 0 -5px;
+  background: var(--foreground);
+}
+.mitigation-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mitigation-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+/* end of mitigation checkbox */
+```
+
+This replaces the last bullet of MTR-D-48 and its second bullet's "keeps the
+browser's checkbox colour".
+
+### MTR-D-54 — a reason box in the grid's header opens above its button
+
+Every other reason box opens above its button and runs right from the
+button's left edge. The user ruled that a header reason box does the same.
+The table scrolls inside `.tree-detail-view--in-card`, whose `overflow: auto`
+cuts off a box positioned inside it, and the header row sits at that box's top
+edge. A header reason box is therefore drawn in the viewport with `position:
+fixed`, as `Popover` draws the scenario menu. It takes its place when the
+pointer enters the button, and again on every scroll in the document while the
+button is hovered. The scroll listener is capture-phase, because a scroll event
+does not bubble, as in `Popover.dismissal`.
+
+`Popover` gets a function beside `anchorBelow`, sharing its gap of 4 pixels
+and its rule for keeping a box on screen:
+
+```scala
+  /** Viewport coordinates for a box opened above `trigger`: its left edge,
+    * kept on screen for a box `widthPx` wide, and the line its lower edge
+    * stands on. CSS lifts the box by its own height. */
+  def anchorAbove(trigger: dom.Element, widthPx: Double): (Double, Double)
+
+  /** A box's left edge at `box`'s left, kept on screen for a box `widthPx`
+    * wide. `anchorBelow` and `anchorAbove` both read it. */
+  private def leftEdge(box: dom.DOMRect, widthPx: Double): Double
+
+  /** Every scroll in the document, inner containers included. The listener
+    * is capture-phase, because a scroll event does not bubble. `dismissal`
+    * and `FormInputs.blockableInViewport` both read it. */
+  val documentScrolls: EventStream[dom.Event]
+```
+
+`FormInputs` gets a function, and one private `reasonBox` holds the binding
+that `blockable` and `lockable` each wrote, `children <-- … { case Nil => Nil;
+case reasons => List(div(cls := "blockable-reason", reasons.map(div(_)))) }`.
+It has the shape of `errorLines` in the same file:
+
+```scala
+  /** The reason box under a control: one line per reason, and no box while
+    * there is none. */
+  private def reasonBox(reasons: Signal[List[String]]): Modifier[HtmlElement]
+```
+
+The new function:
+
+```scala
+  /** `button` with its reason box drawn in the viewport, above the button and
+    * running right from its left edge. A button inside a scrolling box needs
+    * it, because that box cuts off a reason box positioned inside it. The box
+    * is placed, measured at its own width, when the pointer enters the button
+    * and on every scroll while the button is hovered. */
+  def blockableInViewport(button: HtmlElement, blockedBy: Signal[List[String]]): HtmlElement
+```
+
+Its body is `blockable(button, blockedBy)` amended with the placement. It
+holds no `Var`: the box's coordinates are a stream of `anchorAbove`, taken
+when the pointer enters and on each `Popover.documentScrolls` event until it
+leaves, and bound through `Popover.fixedAt` of MTR-D-56.
+
+In `TreeDetailView` the add button and the `×` of a user column call
+`blockableInViewport`. In `app.css` the rule `.tree-grid thead
+.blockable-reason` goes, and this rule comes in:
+
+```css
+/* A reason box drawn in the viewport (FormInputs.blockableInViewport). Its
+   left and top are set while the button is hovered, at the line the box's
+   lower edge stands on, so the box is lifted by its own height. */
+.blockable--viewport > .blockable-reason {
+  position: fixed;
+  bottom: auto;
+  transform: translateY(-100%);
+}
+```
+
+The MTR-D-51 rule stays: a fixed box still stacks inside its header cell. This
+replaces the sentence of "Landed before this section was written" that says
+every reason box in the grid's header opens below its button.
+
+Family search. No action (keep): `anchorAbove`; the nearest member is
+`anchorBelow`, which opens under the trigger. No action (keep):
+`blockableInViewport`; the nearest member is `blockable`, which positions its
+box in the page, and the body reuses `blockable`. Action (replace): `reasonBox`
+takes the binding from `blockable` and `lockable`. Action (replace): `leftEdge`
+takes the expression from `anchorBelow`, and `documentScrolls` the stream from
+`dismissal`.
+
+Structure check. No action (none): `anchorAbove` computes two numbers, and
+`blockableInViewport` renders.
+
+### MTR-D-55 — a leaf's curve in a user column takes a mitigated colour while a mitigation is on there
+
+The user ruled that checking a mitigation at a leaf shows on that leaf's curve.
+This replaces MTR-D-49 for leaf curves in user columns. Inherent, Residual and
+portfolio curves keep their column's colour, and the Residual family stays on
+the Residual column and the picker's second swatch.
+
+The rules the user stated:
+
+- A curve that is not drawn has no colour, and both its colour squares are
+  disabled.
+- A drawn leaf curve under a user column is **mitigated** while at least one
+  mitigation scoped at the leaf is on at the leaf in that column, which is
+  `SelectionEdit.appliesAt` holding. It is then drawn in its mitigated colour.
+  Otherwise it is drawn in its own colour.
+- The node cell's square is enabled while the curve is drawn, as now. It shows
+  and edits the curve's own colour, also while the mitigated colour is drawn.
+- A mitigation row under a leaf, in a user column, has a square in the place
+  MTR-D-48 left empty. It is enabled while the curve is drawn and that row's
+  checkbox is checked, and it shows and edits the curve's mitigated colour.
+  The mitigated colour is one value per curve, so every checked mitigation row
+  of the leaf in that column shows and edits the same colour. A mitigation row
+  under a portfolio keeps the empty place.
+- The Mitigations line has no square. The user considered a square there that
+  would colour every curve in the mitigation's scope while the line is checked,
+  and ruled against it: it would be a third colour source over one curve, and a
+  leaf's colour would depend on other leaves' checkboxes.
+- The picked colours are kept while their state does not show them. A
+  mitigated pick shows again when a mitigation is next checked at the leaf.
+- With nothing picked, a mitigated curve takes a shade of the cool family its
+  card's palette leaves unused: Emerald for Orange and Aqua, Green for Tangerine
+  and Emerald, Emerald for Purple and Pink. The node's hash picks the shade as
+  for every curve, moved on by the user column's position, so A to D give one
+  node four colours. A and E share one, as do B and F, because a curve takes 4
+  shades of a family. No cool family is unused on all three palettes, so in
+  Overlay a mitigated curve can take another card's column colour: Emerald is
+  the first card's mitigated family and the second card's Residual family.
+
+#### The palette
+
+`CardPalette` gets a field, `mitigated: Vector[HexColor]`, after `residual`:
+
+```scala
+enum CardPalette(
+  val label:     String,
+  val inherent:  Vector[HexColor],
+  val residual:  Vector[HexColor],
+  val mitigated: Vector[HexColor],
+  val user:      Vector[Vector[HexColor]]
+):
+  case OrangeAqua extends CardPalette(
+    "Orange and Aqua", PaletteData.Orange, PaletteData.Aqua, PaletteData.Emerald,
+    Vector(PaletteData.Lime, PaletteData.Red, PaletteData.Purple, PaletteData.Green, PaletteData.Blue, PaletteData.Pink))
+  case TangerineEmerald extends CardPalette(
+    "Tangerine and Emerald", PaletteData.Tangerine, PaletteData.Emerald, PaletteData.Green,
+    Vector(PaletteData.Blue, PaletteData.Lemon, PaletteData.Purple, PaletteData.Pink, PaletteData.Lime, PaletteData.Aqua))
+  case PurplePink extends CardPalette(
+    "Purple and Pink", PaletteData.Purple, PaletteData.Pink, PaletteData.Emerald,
+    Vector(PaletteData.Green, PaletteData.Yellow, PaletteData.Aqua, PaletteData.Tangerine, PaletteData.Blue, PaletteData.Red))
+```
+
+The scaladoc adds: "`mitigated` is the family of a user column's leaf curve
+while a mitigation is on at its leaf: the cool family none of the palette's
+eight columns uses, chosen by this project."
+
+#### The colour of a curve
+
+`ColorAssigner` gets the closed set of a curve's two colours, the key of one of
+them, and `assign` takes the mitigated leaves and the picks of both:
+
+```scala
+  /** Which of a drawn curve's two colours: its own, or the one it takes while
+    * a mitigation is on at its leaf in its column. */
+  enum CurveColorKind:
+    case Own, Mitigated
+
+  /** One of a curve's two colours: the key a pick and a preview are held
+    * under. */
+  final case class CurveColorKey(curve: CurveKey, kind: CurveColorKind)
+
+  /** Each checked curve's colour: for a mitigated curve its mitigated pick,
+    * else the shade of the palette's mitigated family; for any other curve its
+    * own pick, else its column's shade. A pick of the kind a curve does not
+    * show colours nothing.
+    *
+    * {{{
+    * // Ransomware under A, mitigated, with an own pick of red only
+    * assign(Set(a), Set((ransomware, UserColumn.A)), OrangeAqua,
+    *   Map(CurveColorKey(a, Own) -> red))                     // Map(a -> an Emerald shade)
+    * }}}
+    */
+  def assign(
+    checked:   Set[CurveKey],
+    mitigated: Set[(NodeId, UserColumn)],
+    palette:   CardPalette,
+    picks:     Map[CurveColorKey, HexColor]
+  ): Map[CurveKey, HexColor]
+
+  /** A mitigated curve's automatic colour: a shade of the palette's mitigated
+    * family. The node's hash picks the shade as in `shade`, moved on by the
+    * column's position, so columns A to D give one node four colours. */
+  private def mitigatedShade(palette: CardPalette, node: NodeId, column: UserColumn): HexColor
+```
+
+`shade` and `mitigatedShade` share a private `shadeIndex(node: NodeId): Int`,
+the node's hash made non-negative. `mitigatedShade` reduces that index before
+it adds the column's position, `(shadeIndex(node) % size + position) % size`,
+so the sum cannot overflow to a negative index. Inside `assign`, a curve's
+kind is a match on `curve.column`: Inherent and Residual are `Own`, and the
+`User(u)` arm is `Mitigated` while `mitigated` holds `(curve.node, u)`.
+`mitigated` holds user columns only, so no arm answers a case it cannot
+reach.
+
+#### The chart state
+
+`LECChartState` takes the structure read, to know each mitigation's resolved
+scope. The parameter follows `selectedTree`, and `TreeViewState` passes its
+`structure`:
+
+```scala
+  structure: Signal[LoadState[TreeStructureResponse]],
+```
+
+The picks and the preview are keyed by kind:
+
+```scala
+  private val colorOverrides: Var[Map[ColorAssigner.CurveColorKey, HexColor]] = Var(Map.empty)
+  private val previewOverride: Var[Option[(ColorAssigner.CurveColorKey, HexColor)]] = Var(None)
+```
+
+The structure read is `Loading` while a refresh or a pin move reloads the
+tree, and the curves drawn stay on screen meanwhile. So the state keeps the
+structure last loaded, as `lastHeld` keeps the mitigations, and a mitigated
+curve keeps its colour through a reload:
+
+```scala
+  /** The structure read last loaded. Kept while a reload is in flight,
+    * because the curves drawn stay on screen. */
+  private val lastStructure: Signal[Option[TreeStructureResponse]] =
+    structure.scanLeft(_.toOption)((previous, read) => read.toOption.orElse(previous))
+```
+
+The derived signals:
+
+```scala
+  /** The checked leaves under a user column that have a mitigation on in
+    * that column. */
+  val mitigatedCurves: Signal[Set[(NodeId, UserColumn)]] =
+    grid.combineWith(lastStructure)
+      .map((g, s) => s.fold(Set.empty[(NodeId, UserColumn)])(LECChartState.mitigatedCurves(g, _)))
+      .distinct
+
+  /** Each drawn curve's colour in the chart and in its cell's control: its
+    * mitigated colour while mitigated, its own colour otherwise. */
+  val curveColorMap: Signal[Map[CurveKey, HexColor]]
+
+  /** Each drawn curve's own colour, which its node cell's square shows and
+    * edits whether or not the curve is mitigated. */
+  val ownColorMap: Signal[Map[CurveKey, HexColor]]
+```
+
+Both maps are `ColorAssigner.assign` over the checked curves, the palette and
+the picks with the preview laid over them. `curveColorMap` passes
+`mitigatedCurves`, and `ownColorMap` passes the empty set.
+
+The edits take the kind:
+
+```scala
+  def setColorOverride(key: ColorAssigner.CurveColorKey, hex: HexColor): Unit
+  def clearColorOverride(key: ColorAssigner.CurveColorKey): Unit
+  def setPreview(key: ColorAssigner.CurveColorKey, hex: HexColor): Unit
+```
+
+`removeColumn` drops both kinds of the column's picks, and `reset` clears all
+of them, as now. The companion gets the rule:
+
+```scala
+  /** The checked leaves under a user column at which a mitigation scoped
+    * there is on in that column. */
+  def mitigatedCurves(grid: CurveGrid, structure: TreeStructureResponse): Set[(NodeId, UserColumn)]
+```
+
+It reads the leaf's mitigations through `MitigationReadout.scopingAt` and
+decides each through `SelectionEdit.appliesAt(grid.userSelection(user), m.id,
+node)`. `explicitColors` goes, because its readers move to `curveColorMap`.
+
+`TreeViewState`'s forwarders `curveColorMap`, `setColorOverride`,
+`clearColorOverride`, `setPreview` and `clearPreview` go. Each passes the call
+to `chartState` and adds nothing. Their callers in `TreeDetailView` and
+`AnalyzeView` call `state.chartState`, as `TreeDetailView` already does for
+`setChecked`, and `ownColorMap` is read there too. The comment above them,
+"views should never .set() chart state directly", goes with them: the grid
+already changes through `chartState`'s edits.
+
+#### The overlay chart
+
+`CompareColorAssigner.pairForOverlay` worked out each side's colours again
+from the side's palette and picks, which `curveColorMap` already does for the
+same card. `OverlaySide` loses `palette` and `overrides` and takes the side's
+colours, and a series takes its curve's colour from that map:
+
+```scala
+  final case class OverlaySide(
+    curves:       Map[NodeId, List[(GridColumn, LECNodeCurve)]],
+    visible:      Set[NodeId],
+    matched:      Set[NodeId],
+    colors:       Map[CurveKey, HexColor],
+    slotLabel:    String,
+    displayLabel: String
+  )
+```
+
+`pairForOverlay` calls `ColorAssigner.pairWithColors(s.curves, s.visible,
+s.colors)` for each side and maps each triple to a `ChartSeries`. That
+function holds the sort by node and the rule that a curve missing from the
+colours contributes nothing. In `AnalyzeView`, `SlotOverlayInput` loses
+`palette` and `explicitColors` and takes `colors`, fed by each card's
+`chartState.curveColorMap`:
+
+```scala
+  private final case class SlotOverlayInput(
+    curves:  LoadState[DrawnCurves],
+    visible: Set[NodeId],
+    matched: Set[NodeId],
+    target:  CompareTarget,
+    origin:  Option[String],
+    colors:  Map[CurveKey, HexColor]
+  )
+```
+
+The baseline side takes `treeViewState.chartState.curveColorMap` in place of
+`activePalette` and `explicitColors`.
+
+#### The squares
+
+`TreeDetailView` names which square a picker belongs to:
+
+```scala
+  /** A colour square of one curve: its node cell's, or a mitigation row's
+    * under its leaf. The kind of colour it edits follows from where it is. */
+  private[views] enum SwatchAt:
+    case Node(curve: CurveKey)
+    case Mitigation(curve: CurveKey, mitigation: MitigationId)
+
+    def curve: CurveKey
+    def kind: ColorAssigner.CurveColorKind = this match
+      case Node(_)          => ColorAssigner.CurveColorKind.Own
+      case Mitigation(_, _) => ColorAssigner.CurveColorKind.Mitigated
+    def key: ColorAssigner.CurveColorKey = ColorAssigner.CurveColorKey(curve, kind)
+```
+
+Each case's parameter `curve` implements `def curve`. `NodeView.pickerOpenFor`
+becomes `Var[Option[SwatchAt]]`, so one curve's squares open their pickers one
+at a time. The two picker functions take a `SwatchAt` in place of the
+`CurveKey`, and the picker's edits pass its `key`:
+
+```scala
+  private def renderSwatchTrigger(
+    swatch:        SwatchAt,
+    pickerOpenFor: Var[Option[SwatchAt]],
+    colour:        HexColor
+  ): HtmlElement
+
+  private def renderPickerPopover(
+    swatch:        SwatchAt,
+    state:         TreeViewState,
+    pickerOpenFor: Var[Option[SwatchAt]],
+    colour:        HexColor
+  ): HtmlElement
+```
+
+In `checkCell` the control keeps
+`curveColorMap` and the square takes `ownColorMap`. In `atNodeCell`, a row
+under a leaf in a user column shows a square while the curve is drawn and
+the row's checkbox is checked, with the curve's `curveColorMap` colour, which
+is then its mitigated colour. Otherwise the cell keeps the empty idle square.
+
+#### Tests
+
+The calls in `ColorAssignerSpec` take `Set.empty` for the mitigated leaves and
+key their picks by `CurveColorKey(_, Own)`, with every assertion as it is. New tests in
+`ColorAssignerSpec`:
+
+- a mitigated curve takes a shade of the palette's mitigated family, among its
+  four lightest;
+- columns A and B give one mitigated node two colours;
+- a mitigated curve takes its mitigated pick and not its own pick, and an
+  unmitigated curve the reverse;
+- a palette's mitigated family is none of its eight column families.
+
+New tests in `LECChartStateSpec`, on `treeHoldingM` and its mitigation `M`
+scoped at its leaf:
+
+- the leaf's curve under A is mitigated while A holds `M` at full scope, and
+  while A holds `M` at the leaf only;
+- it is not mitigated while A holds `M` at other nodes only, nor under
+  Inherent or Residual, and the root portfolio's curve under A never is;
+- a structure not loaded mitigates nothing;
+- unchecking `M` returns the curve to its own colour, and checking it again
+  shows the mitigated pick made before;
+- while the structure read is `Loading` after a loaded one, the leaf stays
+  mitigated.
+
+In `CompareColorAssignerSpec` the helper `side` takes `colors` in place of
+`palette` and `overrides`. Five tests asserted the palette shade and the pick
+over it: "each side's shade comes from that side's own palette family", "three
+sides yield one entry per side…", "an explicit colour pick wins over the side's
+family shade", "a node's curves under two columns on one side…" and "a
+non-overridden node on the same side keeps its family shade". The resolution
+they asserted moves to `assign`, whose tests "another card's palette gives the
+same curve that palette's shade" and "a picked colour wins…" assert it. These
+five now assert that each series takes the colour its side's map gives for its
+curve, and the series ids, columns and labels they assert stay. One test is
+added: a curve absent from its side's colours contributes no series. This
+reframes test assertions, and the user's approval of this section is the ruling
+on it.
+
+Family search. No action (keep): `CurveColorKind`; the nearest closed set is
+`MitigationToggle`, which states a mitigation's state in a selection, not a
+curve's colour. Action (replace): `CurveColorKey` replaces the pair of a curve
+and a kind in the picks, the two `Var`s, the three edits and `SwatchAt`. No
+action (keep): `SwatchAt`; the nearest member is `CurveKey`, which cannot tell
+a node cell's square from a mitigation row's. No action (keep):
+`mitigatedCurves`; the nearest member is `TreeViewState.absentSelected`, which
+reads the grid and the tree for mitigations a column names that the tree
+lacks. Action (reuse): `SelectionEdit.appliesAt` and
+`MitigationReadout.scopingAt` decide a mitigation at a leaf. Action (reuse):
+`ownColorMap` is `assign` with no mitigated leaf, read from `chartState` with
+no forwarder. Action (reuse): `pairForOverlay` calls
+`ColorAssigner.pairWithColors` with each side's `curveColorMap`. Action
+(reuse): `lastStructure` keeps the last loaded read as `lastHeld` does. No
+action (keep): `CardPalette.mitigated`; the nearest member is `residual`, a
+column's family.
+
+Structure check. No action (none): `mitigatedCurves` is a filter of the
+checked leaves; tested with a selection holding `M` at other nodes only, which
+gives the empty set. No action (holds, totality): `assign` maps each curve to
+one colour, and `mitigated` holds user columns only, so every arm of its match
+has an answer; tested with a curve holding picks of both kinds, which shows
+the pick of the kind its state gives. No action (holds, totality):
+`mitigatedShade` reduces before it adds; tested with a node whose hash is near
+`Int.MaxValue`, which gives a shade of the family.
+
+### MTR-D-56 — three duplicates the signature review found are removed
+
+The signature review found three jobs written out at several sites. The user
+ruled that they are removed in this plan.
+
+`LoadState` gets the loaded value as an `Option`, one arm for each case:
+
+```scala
+  /** The loaded value, or `None` in every other case. */
+  def toOption: Option[A] = this match
+    case Loaded(a) => Some(a)
+    case Idle      => None
+    case Loading   => None
+    case Failed(_) => None
+```
+
+The sites that wrote `case LoadState.Loaded(x) => …; case _ => default` call
+it: `LECChartState` (`heldBy` and `deriveDropped`), `TreeViewState`'s chart
+title, `TreeHistoryState`'s entries, `ScenarioListState`'s list,
+`BranchBar`'s branch names, and three sites in `AnalyzeView`. `LoadStateSpec`
+tests each case.
+
+`RiskTree` gets its node identifiers beside `mitigationIds`:
+
+```scala
+  /** The identifiers of the nodes the tree holds. */
+  def nodeIds: Set[NodeId] = index.nodes.keySet
+```
+
+The sites that wrote `tree.index.nodes.keySet` call it: `deriveDropped`,
+`TreeViewState`'s refresh, two sites in `AnalyzeView`, `QueryServiceLive`,
+`MitigationScopeResolver` and `InvalidationHandler`.
+
+`Popover` gets the binding of a fixed box's coordinates:
+
+```scala
+  /** Binds a fixed-position box's left and top to `anchor`. */
+  def fixedAt(anchor: Source[(Double, Double)]): Modifier[HtmlElement]
+```
+
+`BranchBar.dropdown`, `SlotPalettePicker.apply` and
+`FormInputs.blockableInViewport` bind their box through it.
+
+Family search. Action (generalise): `toOption` covers the nine sites.
+Action (replace): `nodeIds` covers the seven sites, as `mitigationIds` does
+for mitigations. Action (replace): `fixedAt` covers the three boxes.
+
+Structure check. No action (none): `toOption` is a projection, `nodeIds` a
+lookup, and `fixedAt` renders. Tested with `toOption` on `Failed`, which gives
+`None`.
+
 ### Files
 
-Every file below is on the inventory.
+Every file below is on the inventory, except the three the last bullet names.
 
 - `modules/app/src/main/scala/app/components/CurveSampleToggle.scala`
 - `modules/app/src/main/scala/app/chart/PaletteData.scala` and
@@ -4476,6 +5073,29 @@ Every file below is on the inventory.
 - `modules/app/src/main/scala/app/state/ChartFrames.scala` and its spec
 - `modules/app/src/main/scala/app/views/ChartFramesView.scala`
 - `modules/app/styles/app.css`
+- `modules/app/src/main/scala/app/state/LECChartState.scala`,
+  `modules/app/src/test/scala/app/state/LECChartStateSpec.scala` and
+  `modules/app/src/test/scala/app/state/TreeHistoryStateSpec.scala`
+  (MTR-D-52, MTR-D-55)
+- `modules/app/src/main/scala/app/components/Popover.scala` and
+  `modules/app/src/main/scala/app/components/FormInputs.scala` (MTR-D-54)
+- `modules/app/src/main/scala/app/chart/ColorAssigner.scala`,
+  `modules/app/src/main/scala/app/chart/CompareColorAssigner.scala`,
+  `modules/app/src/test/scala/app/chart/CompareColorAssignerSpec.scala` and
+  `modules/app/src/main/scala/app/state/TreeViewState.scala` (MTR-D-55)
+- `modules/app/src/main/scala/app/state/LoadState.scala`,
+  `modules/app/src/test/scala/app/state/LoadStateSpec.scala`,
+  `modules/app/src/main/scala/app/state/TreeHistoryState.scala`,
+  `modules/app/src/main/scala/app/state/ScenarioListState.scala`,
+  `modules/app/src/main/scala/app/components/BranchBar.scala`,
+  `modules/app/src/main/scala/app/components/SlotPalettePicker.scala`,
+  `modules/common/src/main/scala/com/risquanter/register/domain/data/RiskTree.scala`,
+  `modules/server/src/main/scala/com/risquanter/register/services/QueryServiceLive.scala`,
+  `modules/server/src/main/scala/com/risquanter/register/services/cache/MitigationScopeResolver.scala`
+  and
+  `modules/server/src/main/scala/com/risquanter/register/services/pipeline/InvalidationHandler.scala`
+  (MTR-D-56). Three of them are not yet on the inventory: `LoadState.scala`,
+  `LoadStateSpec.scala` and `InvalidationHandler.scala`.
 
 ### Verification
 
@@ -4499,7 +5119,28 @@ check 10 sets up the mirrored card, and check 12 follows it. These are added:
 - Every card's action row starts with Pin curves, followed by the copy
   button.
 - On a mirrored comparison card, the reason box of the `×` beside column A
-  shows its whole border, and no header cell is drawn over it.
+  opens above the button and runs right from its left edge, like every other
+  reason box. It shows its whole border. Scrolling the table sideways while
+  the pointer rests on the button keeps the box above the button.
+- A mitigation row's checkbox has the frame and the width of the curve control
+  above it. It shows a check mark while checked, and the Mitigations line shows
+  a dash where the mitigation applies at some of its nodes.
+- With `Cyber` checked under Residual, checking `Ransomware` shows no text
+  above the chart's title at any moment.
+- Under column A with `Ransomware` drawn, checking `MFA and awareness training`
+  in its row under `Ransomware` turns the curve and its cell's control to an
+  Emerald shade. The row's square opens a picker, and a pick there colours the
+  curve. The node cell's square still shows the curve's own colour, and a pick
+  there shows once the mitigation is unchecked. With the curve not drawn, both
+  squares are disabled. The Mitigations line has no square.
+- In Overlay, a comparison card's mitigated curve shows the colour its card
+  shows.
+
+The browser checks 1 to 13 passed in the earlier runs, and so did the four
+additions on the legend, the click on a name, the mirrored card's nodes and the
+action row. The checks of the 13-node limit, 14 and 15, are carried out in the
+enterprise workspace: the walkthrough's tree holds 11 nodes. Checks 16 onward
+are outstanding.
 
 ---
 

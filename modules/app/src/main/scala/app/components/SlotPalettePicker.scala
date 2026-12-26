@@ -75,7 +75,7 @@ object SlotPalettePicker:
         case true  =>
           Some(div(
             cls := "slot-palette-popover",
-            styleAttr <-- anchor.signal.map { (left, top) => s"left: ${left}px; top: ${top}px;" },
+            Popover.fixedAt(anchor.signal),
             onClick.stopPropagation --> { _ => () },
             div(
               cls := "slot-palette-rows",
