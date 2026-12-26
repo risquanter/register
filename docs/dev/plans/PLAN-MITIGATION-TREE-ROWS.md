@@ -10,8 +10,8 @@ as the section "A loss has no unit" states, and MTR-D-42 to MTR-D-46 in the
 section "What the browser checks found" are implemented. The three fixes that
 section lists first are landed. MTR-D-42 to MTR-D-46 are implemented, with
 every test tier but BATS green on 2026-12-25, and their browser checks are
-outstanding. MTR-D-52 to MTR-D-56 are implemented, and their browser checks
-are outstanding.
+outstanding. MTR-D-52 to MTR-D-57 are implemented, with every test tier but
+BATS green on 2026-12-26, and their browser checks are outstanding.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`.
@@ -5072,9 +5072,83 @@ Structure check. No action (none): `toOption` is a projection, `nodeIds` a
 lookup, and `fixedAt` renders. Tested with `toOption` on `Failed`, which gives
 `None`.
 
+### MTR-D-57 — the curves are Loading until the answer holds every shown column's selection
+
+The user reported on 2026-12-26 that, with the baseline card alone, checking
+`MFA and awareness training` under `Ransomware` under column A removes the
+whole chart, axes included, and leaves the grey chart background until the new
+chart is drawn. With a comparison card shown, the chart stays. The user
+approved the fix below on 2026-12-26.
+
+The cause is in `LECChartState.drawn`. The curve cache holds the last answer,
+keyed by the selection each valuation repeats. Checking the mitigation changes
+column A's selection at once. The request for the new selection is sent after
+`FetchDebounceMillis` and answered later. Until then the cache holds no
+valuation for the new selection, so `drawn` gives no curve for column A. With
+`Ransomware` under A the only curve, the drawn map is empty, its state is
+`Loaded`, and the chart is built from no curves. `ChartFrames` draws that
+specification as the next chart, which is the grey background. In Overlay with
+a comparison card, `combinedSpecSignal` builds the chart from every side's
+curves, so the specification is not empty.
+
+The rule: a shown column whose selection the answer does not hold has no
+answer yet, so the card's curves are `Loading`. `ChartFrames` keeps the drawn
+chart on `Loading`, as MTR-D-45 states.
+
+`modules/app/src/main/scala/app/state/LECChartState.scala`:
+
+```scala
+  /** The curves to draw: for each column of `requested` not in `hidden`, the
+    * curve of each of its nodes under its sent selection. `None` while a shown
+    * column's sent selection has no valuation in `curves`, because the answer
+    * to the request naming it has not arrived. A column whose selection cannot
+    * be sent is left out. A node's curves are in column order.
+    */
+  def drawn(
+    requested: Map[GridColumn, (MitigationSelection, Set[NodeId])],
+    hidden:    Set[GridColumn],
+    held:      Set[MitigationId],
+    curves:    Map[MitigationSelection, Map[NodeId, LECNodeSeries]]
+  ): Option[Map[NodeId, List[(GridColumn, LECNodeCurve)]]]
+```
+
+`drawnCurves` composes it with the cache through `LoadState.flatMap`, with
+`None` read as `Loading`:
+
+```scala
+      .map { (cache, asked, hidden, held) =>
+        cache.flatMap(curves => LECChartState.drawn(asked, hidden, held, curves).map(LoadState.Loaded(_)).getOrElse(LoadState.Loading))
+      }
+```
+
+This covers the single chart and every Side by side panel, which read
+`drawnCurves`. In Overlay, `combinedSpecSignal` in
+`modules/app/src/main/scala/app/views/AnalyzeView.scala` is `Loading` while any
+visible side's curves are `Loading`. Otherwise a baseline whose curves are
+`Loading` would drop every one of its curves from the overlay for that moment.
+A newly added comparison card then keeps the drawn overlay until its curves
+arrive, instead of the overlay drawing the baseline alone first.
+
+Structure check. No action (holds): `drawn` is a partial function from the
+answer to the drawn curves, and `LoadState.flatMap` composes it with the
+cache's state. `Loaded(c).flatMap(f)` is `f(c)`, and `Idle`, `Loading` and
+`Failed` pass unchanged. Tested with a `Loaded` cache holding the Inherent
+valuation alone while column A asks for the selection holding a mitigation:
+the result is `Loading`, where it was an empty `Loaded`.
+
+Family search. No action (reuse): `LoadState.flatMap` does the composition. No
+action (keep): `drawn` stays the one function that turns an answer into the
+drawn curves, and only its result type changes. No type is added.
+
+`LECChartStateSpec`: the four `drawn` tests expect the same maps in `Some`. Two
+tests are added: a shown column whose selection the answer does not hold gives
+`None`, and a hidden column whose selection the answer does not hold leaves the
+shown columns drawn. A selection `sentSelection` refuses cannot be built,
+because `Selected` is bounded when it is built, so that branch has no test.
+
 ### Files
 
-Every file below is on the inventory, except the three the last bullet names.
+Every file below is on the inventory.
 
 - `modules/app/src/main/scala/app/components/CurveSampleToggle.scala`
 - `modules/app/src/main/scala/app/chart/PaletteData.scala` and
@@ -5092,7 +5166,7 @@ Every file below is on the inventory, except the three the last bullet names.
 - `modules/app/src/main/scala/app/state/LECChartState.scala`,
   `modules/app/src/test/scala/app/state/LECChartStateSpec.scala` and
   `modules/app/src/test/scala/app/state/TreeHistoryStateSpec.scala`
-  (MTR-D-52, MTR-D-55)
+  (MTR-D-52, MTR-D-55, MTR-D-57)
 - `modules/app/src/main/scala/app/components/Popover.scala` and
   `modules/app/src/main/scala/app/components/FormInputs.scala` (MTR-D-54)
 - `modules/app/src/main/scala/app/chart/ColorAssigner.scala`,
@@ -5110,8 +5184,7 @@ Every file below is on the inventory, except the three the last bullet names.
   `modules/server/src/main/scala/com/risquanter/register/services/cache/MitigationScopeResolver.scala`
   and
   `modules/server/src/main/scala/com/risquanter/register/services/pipeline/InvalidationHandler.scala`
-  (MTR-D-56). Three of them are not yet on the inventory: `LoadState.scala`,
-  `LoadStateSpec.scala` and `InvalidationHandler.scala`.
+  (MTR-D-56)
 
 ### Verification
 
@@ -5151,10 +5224,15 @@ check 10 sets up the mirrored card, and check 12 follows it. These are added:
   squares are disabled. The Mitigations line has no square.
 - In Overlay, a comparison card's mitigated curve shows the colour its card
   shows.
+- With the baseline card alone, column A added and `Ransomware` drawn under A,
+  checking and unchecking `MFA and awareness training` under `Ransomware`
+  keeps the axes and percentages on screen until the new curve replaces the
+  old one. The same holds with `Ransomware` also under Inherent, and with a
+  comparison card added (MTR-D-57).
 
 The browser checks 1 to 13 passed in the earlier runs, and so did the four
 additions on the legend, the click on a name, the mirrored card's nodes and the
-action row. The checks of the 13-node limit, 14 and 15, are carried out in the
+action row, and the addition on the text above the chart's title. The checks of the 13-node limit, 14 and 15, are carried out in the
 enterprise workspace: the walkthrough's tree holds 11 nodes. Checks 16 onward
 are outstanding.
 

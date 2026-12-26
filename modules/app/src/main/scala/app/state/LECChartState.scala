@@ -255,11 +255,15 @@ final class LECChartState(
       LECChartState.heldBy(tree).getOrElse(previous)
     }
 
-  /** The curves the card draws, per node, each with its column. */
+  /** The curves the card draws, per node, each with its column. Loading while
+    * the curves held do not answer what the grid asks, so the chart on screen
+    * stays until the answer arrives. */
   val drawnCurves: Signal[LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]]] =
     curveCache.signal.distinct
       .combineWith(requested, grid.map(_.hidden).distinct, lastHeld)
-      .map { (cache, asked, hidden, held) => cache.map(LECChartState.drawn(asked, hidden, held, _)) }
+      .map { (cache, asked, hidden, held) =>
+        cache.flatMap(curves => LECChartState.drawn(asked, hidden, held, curves).map(LoadState.Loaded(_)).getOrElse(LoadState.Loading))
+      }
       // lastHeld re-emits on every tree state; an equal result is not passed on.
       .distinct
 
@@ -553,12 +557,16 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
     response.valuations.map(valuation => valuation.selection -> valuation.curves).toMap
 
   /** The curves to draw: for each column of `requested` not in `hidden`, the
-    * curve of each of its nodes under its sent selection, where the answer
-    * holds one. A node's curves are in column order.
+    * curve of each of its nodes under its sent selection. `None` while a shown
+    * column's sent selection has no valuation in `curves`, because the answer
+    * to the request naming it has not arrived. A column whose selection cannot
+    * be sent is left out. A node's curves are in column order.
     *
     * {{{
     * // Inherent and A both hold n1; A is hidden
-    * drawn(asked, hidden = Set(A), held, curves)   // n1 -> [Inherent -> its inherent curve]
+    * drawn(asked, hidden = Set(A), held, curves)            // Some(n1 -> [Inherent -> its inherent curve])
+    * // A asks for a selection the answer does not hold yet
+    * drawn(asked, hidden = Set.empty, held, inherentOnly)   // None
     * }}}
     */
   def drawn(
@@ -566,17 +574,24 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
     hidden:    Set[GridColumn],
     held:      Set[MitigationId],
     curves:    Map[MitigationSelection, Map[NodeId, LECNodeSeries]]
-  ): Map[NodeId, List[(GridColumn, LECNodeCurve)]] =
-    val perColumn =
+  ): Option[Map[NodeId, List[(GridColumn, LECNodeCurve)]]] =
+    val shown =
       for
         column             <- GridColumn.all.filterNot(hidden.contains)
         (selection, nodes) <- requested.get(column).toList
         sent               <- sentSelection(selection, held).toOption.toList
-        byNode             <- curves.get(sent).toList
-        node               <- nodes.toList
-        series             <- byNode.get(node).toList
-      yield node -> (column -> series.curve)
-    perColumn.groupMap(_._1)(_._2)
+      yield (column, nodes, curves.get(sent))
+    shown.forall(_._3.isDefined) match
+      case false => None
+      case true =>
+        val perColumn =
+          for
+            (column, nodes, answered) <- shown
+            byNode                    <- answered.toList
+            node                      <- nodes.toList
+            series                    <- byNode.get(node).toList
+          yield node -> (column -> series.curve)
+        Some(perColumn.groupMap(_._1)(_._2))
 
   /** The checked nodes `tree` does not hold. A tree not loaded holds no
     * answer, so nothing is dropped. */

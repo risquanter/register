@@ -445,28 +445,42 @@ object LECChartStateSpec extends ZIOSpecDefault:
     },
 
     test("each node is drawn once per shown column holding it, in column order") {
-      assertTrue(LECChartState.drawn(asked, hidden = Set.empty, Set(mitigation), held) == Map(
+      assertTrue(LECChartState.drawn(asked, hidden = Set.empty, Set(mitigation), held) == Some(Map(
         n1 -> List(GridColumn.Inherent -> inherentAtN1, columnA -> mitigatedAtN1),
         n2 -> List(GridColumn.Inherent -> inherentAtN2)
-      ))
+      )))
     },
 
     test("a hidden column's curves are left out") {
       assertTrue(
-        LECChartState.drawn(asked, hidden = Set(columnA), Set(mitigation), held) == Map(
+        LECChartState.drawn(asked, hidden = Set(columnA), Set(mitigation), held) == Some(Map(
           n1 -> List(GridColumn.Inherent -> inherentAtN1),
           n2 -> List(GridColumn.Inherent -> inherentAtN2)
-        ),
-        LECChartState.drawn(asked, hidden = Set(GridColumn.Inherent), Set(mitigation), held) == Map(
+        )),
+        LECChartState.drawn(asked, hidden = Set(GridColumn.Inherent), Set(mitigation), held) == Some(Map(
           n1 -> List(columnA -> mitigatedAtN1)
-        )
+        ))
       )
     },
 
     test("a column whose mitigation the tree does not hold is drawn from the valuation it was sent as") {
       // Column A's selection is sent without the absent mitigation, which is Inherent.
-      assertTrue(LECChartState.drawn(asked, hidden = Set.empty, Set.empty, held).get(n1) ==
+      assertTrue(LECChartState.drawn(asked, hidden = Set.empty, Set.empty, held).flatMap(_.get(n1)) ==
         Some(List(GridColumn.Inherent -> inherentAtN1, columnA -> inherentAtN1)))
+    },
+
+    test("a shown column whose selection the answer does not hold yet draws nothing until the answer arrives") {
+      // The answer holds the Inherent valuation alone; column A asks for the selection holding the mitigation.
+      val inherentOnly = held - selectingM
+      assertTrue(LECChartState.drawn(asked, hidden = Set.empty, Set(mitigation), inherentOnly) == None)
+    },
+
+    test("a hidden column whose selection the answer does not hold yet leaves the shown columns drawn") {
+      val inherentOnly = held - selectingM
+      assertTrue(LECChartState.drawn(asked, hidden = Set(columnA), Set(mitigation), inherentOnly) == Some(Map(
+        n1 -> List(GridColumn.Inherent -> inherentAtN1),
+        n2 -> List(GridColumn.Inherent -> inherentAtN2)
+      )))
     },
 
     test("a tree switch that resets the chart in the same transaction empties the grid") {

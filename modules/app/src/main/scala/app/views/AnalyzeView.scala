@@ -220,10 +220,10 @@ object AnalyzeView:
       * its chart identity regardless of row position; the legend shows the
       * side as "branch · tree" (baseline marked "(active)").
       *
-      * A side whose curves haven't landed yet simply contributes nothing on
-      * this emission and fills in when its fetch settles — an already-drawn
-      * partial chart is worth more than blanking to a loading state. Only
-      * checked nodes with no curve at all show Loading. */
+      * A visible side whose curves have not arrived makes the chart Loading,
+      * so the chart on screen stays until every side's curves are in, and the
+      * next chart is drawn once. Checked nodes with no curve at all also show
+      * Loading. */
     val combinedSpecSignal: Signal[LoadState[js.Dynamic]] =
       // Every input is deduplicated: each map run below builds a NEW
       // js.Dynamic in overlay, and LECChartView draws a new frame per emission.
@@ -258,9 +258,11 @@ object AnalyzeView:
                 val comparandSides = visibleComparands.map(pi => (pi, slotInputs(pi)))
                 val curvesToCheck =
                   Option.unless(baselineHidden)(thisCurves).toVector ++ comparandSides.map(_._2.curves)
-                curvesToCheck.collectFirst { case LoadState.Failed(failure) => failure } match
-                  case Some(failure) => LoadState.Failed(failure)
-                  case None =>
+                (curvesToCheck.collectFirst { case LoadState.Failed(failure) => failure },
+                 curvesToCheck.contains(LoadState.Loading)) match
+                  case (Some(failure), _) => LoadState.Failed(failure)
+                  case (None, true)       => LoadState.Loading
+                  case (None, false)      =>
                     val sides = baselineSide.toVector ++ comparandSides.map { (pi, input) =>
                       val branchName = input.target.toCoordinate.map(c => BranchBar.branchDisplayName(c.branch)).getOrElse(NoBranchName)
                       CompareColorAssigner.OverlaySide(curvesOf(input.curves), input.visible, input.matched, input.colors,
