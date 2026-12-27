@@ -121,6 +121,24 @@ object PinnedAxes:
       PinnedAxes(lossMax, probabilityCeiling(withData))
     }
 
+/** The last chart that had a curve: its axes, and its series, whose legend
+  * entries a chart with no curve keeps. */
+final case class KeptChart(axes: PinnedAxes, series: Vector[ChartSeries])
+
+object KeptChart:
+  /** What a chart keeps after `series`: their axes and themselves when a
+    * series has a point, else `previous`. `None` when no box is checked.
+    * {{{
+    * next(Some(kept), anyChecked = true,  Vector.empty)   // Some(kept)
+    * next(Some(kept), anyChecked = false, Vector.empty)   // None
+    * }}}
+    */
+  def next(previous: Option[KeptChart], anyChecked: Boolean, series: Vector[ChartSeries]): Option[KeptChart] =
+    (anyChecked, PinnedAxes.fromCurves(series.map(_.curve))) match
+      case (false, _)         => None
+      case (true, Some(axes)) => Some(KeptChart(axes, series))
+      case (true, None)       => previous
+
 /** Client-side Vega-Lite v6 specification builder for LEC curves.
   *
   * Produces a `js.Dynamic` spec ready for `vegaEmbed`.
@@ -195,6 +213,10 @@ object LECSpecBuilder:
     * by this project. */
   private val DefaultHeight: Int = 400
 
+  /** The Vega-Lite size that makes a chart fill its box, a contract with
+    * Vega-Lite. */
+  private val ContainerSize: String = "container"
+
   /** The series id of `curve`. The Inherent column's is the bare node id. The
     * result is a Vega data key, which is text.
     *
@@ -251,6 +273,8 @@ object LECSpecBuilder:
     * @param height        Chart height in pixels
     * @param pinned        Explicit axis extents; `None` keeps the automatic
     *                      per-spec extents
+    * @param kept          The last chart that had a curve, whose axes and
+    *                      legend entries a chart with no curve takes
     * @param responsive    When true, `width`/`height` become `"container"` so
     *                      the chart fills its box (single/overlay Analyze
     *                      chart); false keeps the fixed pixel size (side-by-side
@@ -266,15 +290,18 @@ object LECSpecBuilder:
     width: Int = VegaSpecShared.DefaultChartWidth,
     height: Int = DefaultHeight,
     pinned: Option[PinnedAxes],
+    kept: Option[KeptChart],
     responsive: Boolean = false,
     zoomable: Boolean = false
   ): js.Dynamic =
-    buildFromSeries(
-      curves.map { case (nc, column, color) =>
-        ChartSeries(nc, column, color, seriesIdOf(CurveKey(nc.id, column)), labelOf(nc, column), origin,
-          matched.contains(nc.id))
-      },
-      width, height, pinned, responsive, zoomable)
+    buildFromSeries(series(curves, matched, origin), width, height, pinned, kept, responsive, zoomable)
+
+  /** The series of `curves`, each with its default series id and label. */
+  def series(curves: Vector[(LECNodeCurve, GridColumn, HexColor)], matched: Set[NodeId], origin: Option[String]): Vector[ChartSeries] =
+    curves.map { case (nc, column, color) =>
+      ChartSeries(nc, column, color, seriesIdOf(CurveKey(nc.id, column)), labelOf(nc, column), origin,
+        matched.contains(nc.id))
+    }
 
   /** Same as `build`, but each curve's series identity (`seriesId` — the
     * data points, colour-scale domain, and legend match) AND its legend
@@ -285,21 +312,45 @@ object LECSpecBuilder:
     * faked with a synthetic string since it's Iron-refined to a real ULID;
     * the caller likewise says how the legend names each side
     * ("Root — main · Tree A"). `build` delegates here with those defaults.
+    *
+    * With a point on some series, the chart is drawn. With no series, the
+    * axes of `pinned`, or else of `kept`, are drawn with no curve, and the
+    * legend entries of `kept` take their space and are not visible, so the
+    * plot keeps its size. With neither, and with series that hold no point,
+    * `NoDataMessage` is drawn.
     */
   def buildFromSeries(
     series: Vector[ChartSeries],
     width: Int = VegaSpecShared.DefaultChartWidth,
     height: Int = DefaultHeight,
     pinned: Option[PinnedAxes],
+    kept: Option[KeptChart],
     responsive: Boolean = false,
     zoomable: Boolean = false
   ): js.Dynamic =
-    series.flatMap(_.curve.curve) match
-      case Vector() => VegaSpecShared.emptyMessageSpec(width, height, responsive, NoDataMessage)
-      case _        => buildSpec(series, width, height, pinned, responsive, zoomable)
+    (series.exists(_.curve.curve.nonEmpty), series.isEmpty, pinned.orElse(kept.map(_.axes))) match
+      case (true, _, _) =>
+        buildSpec(series, width, height, pinned, responsive, zoomable, LegendOpacity.Visible)
+      case (false, true, Some(axes)) =>
+        buildSpec(kept.fold(Vector.empty)(_.series.map(withoutPoints)), width, height, Some(axes), responsive,
+          zoomable = false, LegendOpacity.Hidden)
+      case (false, _, _) =>
+        VegaSpecShared.emptyMessageSpec(width, height, responsive, NoDataMessage)
 
-  /** Shown in place of a chart when no series has any points. */
+  /** Shown in place of a chart when no series has any points and no axes are
+    * kept. */
   private val NoDataMessage = "No data available"
+
+  /** `series` with no point, which draws no curve, no marker and no
+    * annotation and keeps its legend entry. */
+  private def withoutPoints(series: ChartSeries): ChartSeries =
+    series.copy(curve = series.curve.copy(curve = Vector.empty))
+
+  /** Whether the legend's symbols, labels and title are visible. A hidden
+    * legend is laid out like a visible one, so it takes the same width. */
+  private enum LegendOpacity(val value: Double):
+    case Visible extends LegendOpacity(1.0)
+    case Hidden  extends LegendOpacity(0.0)
 
   // ── Private builders ──────────────────────────────────────────
 
@@ -314,7 +365,8 @@ object LECSpecBuilder:
     height: Int,
     pinned: Option[PinnedAxes],
     responsive: Boolean,
-    zoomable: Boolean
+    zoomable: Boolean,
+    legendOpacity: LegendOpacity
   ): js.Dynamic =
     // Stable ordering: sort by seriesId for deterministic domain/range
     val ordered = series.sortBy(_.seriesId)
@@ -399,12 +451,16 @@ object LECSpecBuilder:
 
     // The legend of the series ids, used by the colour channel of every layer
     // and by the marker layer's shape channel, so Vega-Lite draws the two
-    // channels as one legend.
+    // channels as one legend. The three opacities hide a legend that is kept
+    // for its width alone.
     val colourLegend = js.Dynamic.literal(
       "labelExpr"  -> legendLabelExpr,
       // "…" cap for extreme names — the untruncated names stay readable
       // on the slot cards.
-      "labelLimit" -> LegendLabelLimit
+      "labelLimit"    -> LegendLabelLimit,
+      "symbolOpacity" -> legendOpacity.value,
+      "labelOpacity"  -> legendOpacity.value,
+      "titleOpacity"  -> legendOpacity.value
     )
 
     // The series ids in display order, the domain of the colour scale and of
@@ -585,8 +641,9 @@ object LECSpecBuilder:
     // Responsive sizing: "container" lets vega-embed's ResizeObserver size the
     // chart to its box (the single/overlay Analyze chart); the fixed pixel size
     // otherwise (side-by-side panels, Design preview).
-    val widthField: js.Any  = if responsive then "container" else width
-    val heightField: js.Any = if responsive then "container" else height
+    def sizeField(pixels: Int): js.Any = responsive match
+      case true  => ContainerSize
+      case false => pixels
 
     // Named signals the chart's `expr`s read (the line's `interpolate`, each
     // annotation's opacity). No Vega `bind` inputs — these are driven live by
@@ -608,8 +665,8 @@ object LECSpecBuilder:
 
     js.Dynamic.literal(
       "$schema"    -> VegaSpecShared.SchemaUrl,
-      "width"      -> widthField,
-      "height"     -> heightField,
+      "width"      -> sizeField(width),
+      "height"     -> sizeField(height),
       "background" -> "transparent",
       "config"     -> VegaSpecShared.darkConfig,
       "params" -> paramsArr,

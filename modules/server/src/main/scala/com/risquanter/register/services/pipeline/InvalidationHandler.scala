@@ -150,11 +150,11 @@ final case class InvalidationHandlerLive(
       publishInvalidation(treeId, allAffectedNodes, branch, "Mutation notification")
 
   override def handleTreeDeletion(tree: RiskTree, branch: BranchChoice): UIO[InvalidationResult] =
-    val allNodeIds = tree.index.nodes.keys.toList // browser re-fetches → gets NOT_FOUND
+    val allNodeIds = tree.nodeIds.toList // browser re-fetches → gets NOT_FOUND
     publishInvalidation(tree.id, allNodeIds, branch, "Tree deletion notification")
 
   override def handleWholeTreeChange(tree: RiskTree, branch: BranchChoice): UIO[InvalidationResult] =
-    publishInvalidation(tree.id, tree.index.nodes.keys.toList, branch, "Whole-tree change notification")
+    publishInvalidation(tree.id, tree.nodeIds.toList, branch, "Whole-tree change notification")
 
   // ========================================
   // Tree diff logic

@@ -7,7 +7,7 @@ import zio.NonEmptyChunk
 import scala.scalajs.js
 
 import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel, Switch}
-import app.chart.{CardPalette, LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, PinnedAxes}
+import app.chart.{CardPalette, ChartSeries, LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, KeptChart, PinnedAxes}
 import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartFrames, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CardSeed, CompareLayout, CompareState, CompareSlot, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId}
@@ -45,7 +45,7 @@ import com.risquanter.register.http.endpoints.WorkspaceTreeEndpoints
 object AnalyzeView:
 
   /** The curves one side draws, per node, each with its column. */
-  private type DrawnCurves = Map[NodeId, List[(GridColumn, LECNodeCurve)]]
+  private[views] type DrawnCurves = Map[NodeId, List[(GridColumn, LECNodeCurve)]]
 
   /** How long keystroke validation of the query waits for further typing, in
     * milliseconds. Chosen by this project. */
@@ -86,6 +86,10 @@ object AnalyzeView:
   private val CopyGlyph: String           = "⧉"
   private val RemoveGlyph: String         = "−"
   private val SameTreeOption: String      = "same tree as active"
+
+  /** `KeyboardEvent.key` of the Enter key, fixed by the UI Events
+    * specification. */
+  private val EnterKey: String = "Enter"
 
   /** The `<select>` value meaning nothing is chosen, a contract with the
     * tree picker's own empty option. */
@@ -210,23 +214,24 @@ object AnalyzeView:
             slot.treeViewState.chartState.curveColorMap)(SlotOverlayInput.apply)
       }).map(_.toVector)
 
-    /** The single chart surface (used for both layouts whenever the panel
-      * grid is not shown). No visible comparand side → the baseline's own
-      * single-branch spec, untouched (baseline hidden with no comparands →
-      * Idle). Overlay with visible comparands → the baseline (unless hidden)
-      * plus every visible comparand contributes its own grid's curves,
-      * coloured by branch family (`CompareColorAssigner`). Series ids carry
-      * a stable per-pool-slot label (`active`/`s1`/`s2`…), so a slot keeps
-      * its chart identity regardless of row position; the legend shows the
-      * side as "branch · tree" (baseline marked "(active)").
+    /** What the single chart surface draws (used for both layouts whenever
+      * the panel grid is not shown). No visible comparand side → the
+      * baseline's own single-branch spec, untouched (baseline hidden with no
+      * comparands → Idle). Overlay with visible comparands → the baseline
+      * (unless hidden) plus every visible comparand contributes its own
+      * grid's curves, coloured by branch family (`CompareColorAssigner`).
+      * Series ids carry a stable per-pool-slot label (`active`/`s1`/`s2`…),
+      * so a slot keeps its chart identity regardless of row position; the
+      * legend shows the side as "branch · tree" (baseline marked "(active)").
       *
-      * A visible side whose curves have not arrived makes the chart Loading,
-      * so the chart on screen stays until every side's curves are in, and the
-      * next chart is drawn once. Checked nodes with no curve at all also show
-      * Loading. */
-    val combinedSpecSignal: Signal[LoadState[js.Dynamic]] =
-      // Every input is deduplicated: each map run below builds a NEW
-      // js.Dynamic in overlay, and LECChartView draws a new frame per emission.
+      * The Overlay series follow `arrival` over the visible sides: Loading
+      * until every side holding a checked box has its answer, so the chart on
+      * screen stays and the next chart is drawn once. Sides that have all
+      * arrived and draw no curve give no series, which is the chart with axes
+      * and no curve. */
+    val combinedChart: Signal[Either[LoadState[js.Dynamic], OverlayChart]] =
+      // Every input is deduplicated: each emission builds a NEW js.Dynamic in
+      // overlay, and LECChartView draws a new frame per emission.
       // specSignal, the drawn curves and the visible sets are distinct at
       // their producers; layout/rows/hidden/targets/activeBranch only change
       // on genuine user action.
@@ -250,31 +255,45 @@ object AnalyzeView:
             (layout, visibleComparands.isEmpty) match
               // With comparands in side by side, the panel grid renders them and this signal isn't mounted.
               case (_, true) | (CompareLayout.SideBySide, false) =>
-                if baselineHidden then LoadState.Idle else singleSpec
+                Left(baselineHidden match
+                  case true  => LoadState.Idle
+                  case false => singleSpec)
               case (CompareLayout.Overlay, false) =>
                 val baselineSide =
                   Option.unless(baselineHidden)(CompareColorAssigner.OverlaySide(curvesOf(thisCurves), thisVisible, thisMatched, thisColors,
                     BaselineSlotLabel, thisOrigin.getOrElse(BranchBar.branchDisplayName(activeBranch)) + BaselineLegendMark))
                 val comparandSides = visibleComparands.map(pi => (pi, slotInputs(pi)))
-                val curvesToCheck =
-                  Option.unless(baselineHidden)(thisCurves).toVector ++ comparandSides.map(_._2.curves)
-                (curvesToCheck.collectFirst { case LoadState.Failed(failure) => failure },
-                 curvesToCheck.contains(LoadState.Loading)) match
-                  case (Some(failure), _) => LoadState.Failed(failure)
-                  case (None, true)       => LoadState.Loading
-                  case (None, false)      =>
-                    val sides = baselineSide.toVector ++ comparandSides.map { (pi, input) =>
+                val shown =
+                  Option.unless(baselineHidden)((thisCurves, thisVisible)).toVector ++
+                    comparandSides.map((_, input) => (input.curves, input.visible))
+                Right(OverlayChart(
+                  shown.exists((_, checked) => checked.nonEmpty),
+                  arrival(shown).map { _ =>
+                    CompareColorAssigner.pairForOverlay(baselineSide.toVector ++ comparandSides.map { (pi, input) =>
                       val branchName = input.target.toCoordinate.map(c => BranchBar.branchDisplayName(c.branch)).getOrElse(NoBranchName)
                       CompareColorAssigner.OverlaySide(curvesOf(input.curves), input.visible, input.matched, input.colors,
                         comparandSlotLabel(pi), input.origin.getOrElse(branchName))
-                    }
-                    val paired = CompareColorAssigner.pairForOverlay(sides)
-                    val nothingVisible = (baselineHidden || thisVisible.isEmpty) && comparandSides.forall(_._2.visible.isEmpty)
-                    (paired.nonEmpty, nothingVisible) match
-                      case (true, _)      => LoadState.Loaded(LECSpecBuilder.buildFromSeries(paired, pinned = None, responsive = true, zoomable = true))
-                      case (false, true)  => LoadState.Idle
-                      case (false, false) => LoadState.Loading
+                    })
+                  }
+                ))
         }
+
+    /** The last Overlay chart that had a curve, which an Overlay chart with
+      * checked boxes and no curve takes its axes and its legend entries from.
+      * Nothing while the baseline card's own chart is shown, which keeps its
+      * own. */
+    val overlayKept: Signal[Option[KeptChart]] =
+      combinedChart.scanLeft(overlayKeptAfter(None, _))(overlayKeptAfter)
+
+    /** The specification of the single chart surface: the baseline card's own
+      * chart, or the Overlay chart built from its series once every visible
+      * card holding a checked box has its answer. */
+    val combinedSpecSignal: Signal[LoadState[js.Dynamic]] =
+      combinedChart.combineWith(overlayKept).map {
+        case (Left(spec), _)        => spec
+        case (Right(overlay), kept) =>
+          overlay.series.map(LECSpecBuilder.buildFromSeries(_, pinned = None, kept = kept, responsive = true, zoomable = true))
+      }
 
     /** Per-slot Side-by-side inputs — the slot's drawn curves, its checked
       * nodes, those of them its last query run matched, its own curve colour
@@ -293,13 +312,13 @@ object AnalyzeView:
         (treeViewState +: compareSlots.map(_.treeViewState)).map(_.chartState.matchedDrawn)
       ).map(_.exists(_.nonEmpty)).distinct
 
-    /** Side-by-side panel specs — the active branch's panel plus one per
-      * slot (Idle for a slot that isn't engaged), each branch's own curves
-      * in its own normal single-branch curve colours, every panel pinned to
-      * the shared extents of all engaged panels' visible curves (per-panel
-      * autoscaling would silently defeat the comparison). Emitted together
-      * so every panel always shares one `PinnedAxes` computation. */
-    val sideBySideSpecs: Signal[(LoadState[js.Dynamic], Vector[LoadState[js.Dynamic]])] =
+    /** The Side-by-side panels' charts — the active branch's panel plus one
+      * per slot (Idle for a slot that isn't engaged), each branch's own curves
+      * in its own normal single-branch curve colours, with the shared extents
+      * of all engaged panels' visible curves (per-panel autoscaling would
+      * silently defeat the comparison). Emitted together so every panel
+      * always shares one `PinnedAxes` computation. */
+    val sideBySideCharts: Signal[PanelCharts] =
       compareState.baselineHidden.signal
         .combineWith(
           treeViewState.chartState.drawnCurves
@@ -317,19 +336,29 @@ object AnalyzeView:
             // pinned-axis extents.
             val visiblePool =
               engagedPoolSlots(rowTs).collect { case (pi, _) if !hidden(pi) => pi }.toSet
-            val thisPairs = ColorAssigner.pairWithColors(curvesOf(thisCurves), thisVisible, thisColors)
-            val slotPairs = slotInputs.zipWithIndex.map { case ((curves, visible, _, colors, _), pi) =>
-              Option.when(visiblePool.contains(pi))(ColorAssigner.pairWithColors(curvesOf(curves), visible, colors))
-            }
-            val baselinePairsForPin = if baselineHidden then Vector.empty else thisPairs
-            val pinned = PinnedAxes.fromCurves((baselinePairsForPin ++ slotPairs.flatten.flatten).map(_._1))
-            val slotSpecs = slotInputs.zip(slotPairs).map {
-              case ((curves, visible, matched, _, origin), Some(pairs)) =>
-                panelSpec(curves, visible, matched, pairs, pinned, origin)
-              case (_, None) => LoadState.Idle
-            }
-            (panelSpec(thisCurves, thisVisible, thisMatched, thisPairs, pinned, thisOrigin), slotSpecs)
+            panelCharts(
+              PanelInput(!baselineHidden, thisCurves, thisVisible, thisMatched, thisColors, thisOrigin),
+              slotInputs.zipWithIndex.map { case ((curves, visible, matched, colors, origin), pi) =>
+                PanelInput(visiblePool.contains(pi), curves, visible, matched, colors, origin)
+              }
+            )
         }
+
+    /** What the panels keep of the last charts that had a curve: the axes
+      * they shared, and each panel's own legend entries. */
+    val sideBySideKept: Signal[PanelsKept] =
+      sideBySideCharts.scanLeft(
+        panelsKeptAfter(PanelsKept(None, None, compareSlots.map(_ => None)), _)
+      )(panelsKeptAfter)
+
+    /** Side-by-side panel specs — the active branch's panel, then one per
+      * slot. Every panel is pinned to the same axes: those the shown panels'
+      * curves give, or, while no panel draws a curve, those they last gave. */
+    val sideBySideSpecs: Signal[(LoadState[js.Dynamic], Vector[LoadState[js.Dynamic]])] =
+      sideBySideCharts.combineWith(sideBySideKept).map { (charts, kept) =>
+        (panelSpec(charts.baseline, kept.axes, kept.baseline),
+         charts.slots.zip(kept.slots).map((chart, slotKept) => panelSpec(chart, kept.axes, slotKept)))
+      }
 
     /** Per slot, what seeding its card reads, sampled by the two seeding
       * subscriptions. */
@@ -338,7 +367,7 @@ object AnalyzeView:
 
     // ── Node lookup for name resolution in QueryResultCard ───────
     val nodeLookup: Signal[Map[NodeId, RiskNode]] =
-      treeViewState.selectedTree.map(_.toOption.fold(Map.empty)(_.nodes.map(n => n.id -> n).toMap))
+      treeViewState.selectedTree.map(_.toOption.fold(Map.empty)(_.index.nodes))
 
     // Each slot is one self-contained card: its (tree, branch) picker in the
     // header, its own tree view in the body — baseline first, one comparand card
@@ -712,7 +741,7 @@ object AnalyzeView:
             ),
             onBlur.mapToUnit --> (_ => queryState.validateNow()),
             onKeyDown --> { ev =>
-              if (ev.ctrlKey || ev.metaKey) && ev.key == "Enter" then
+              if (ev.ctrlKey || ev.metaKey) && ev.key == EnterKey then
                 ev.preventDefault()
                 queryState.executeQuery()
             }
@@ -766,12 +795,14 @@ object AnalyzeView:
       // Side-by-side with at least one visible comparand side → one chart per
       // side on shared pinned axes; every other state (Overlay, or
       // side-by-side with no visible comparand) → the single chart driven by
-      // `combinedSpecSignal`. Rendered off the derived (layout, visible-side
-      // pool indices) key, deduplicated — an active-branch switch that leaves
-      // the visible set unchanged must not tear down and re-embed every panel
-      // (the panels' own spec signals already react to the branch change). The
-      // baseline panel is shown or hidden reactively inside the grid so its
-      // eye toggle doesn't rebuild the whole grid.
+      // `combinedSpecSignal`. Rendered off a derived key, deduplicated: the
+      // pool indices of the panels the grid shows, and no index while the
+      // single chart is shown. An active-branch switch that leaves the visible
+      // set unchanged must not tear down and re-embed every panel (the panels'
+      // own spec signals already react to the branch change), and a click on a
+      // card's eye in Overlay must not build the single chart's element again.
+      // The baseline panel is shown or hidden reactively inside the grid so
+      // its eye toggle doesn't rebuild the whole grid.
       div(
         cls := "analyze-lec-panel",
         // The one native control panel (interpolation + annotation toggles) for
@@ -783,13 +814,13 @@ object AnalyzeView:
           child <-- compareState.layout.signal
             .combineWith(compareState.rowTargets, compareState.hiddenFlags)
             .map { (layout, rowTs, hidden) =>
-              val visibleComparands =
-                engagedPoolSlots(rowTs).collect { case (pi, _) if !hidden(pi) => pi }
-              (layout, visibleComparands)
+              layout match
+                case CompareLayout.SideBySide => engagedPoolSlots(rowTs).collect { case (pi, _) if !hidden(pi) => pi }
+                case CompareLayout.Overlay    => Vector.empty[Int]
             }
             .distinct
             .map {
-              case (CompareLayout.SideBySide, visible) if visible.nonEmpty =>
+              case visible if visible.nonEmpty =>
                 div(
                   cls := "lec-panel-grid",
                   child <-- compareState.baselineHidden.signal.map {
@@ -888,21 +919,131 @@ object AnalyzeView:
     )
 
 
-  /** One side-by-side panel's spec lifecycle — mirrors `LECChartState
-    * .specSignal`'s shape (no visible node → Idle; otherwise the drawn
-    * curves' own lifecycle carried over the built spec), plus the shared
-    * pinned axes every panel agrees on. */
-  private def panelSpec(
-    cacheState: LoadState[DrawnCurves],
+  /** One side-by-side panel's spec: the panel's curves' own lifecycle carried
+    * over the built spec, on the axes every panel shares. A panel with no
+    * curve takes its legend entries from `kept`. */
+  private def panelSpec(chart: PanelChart, axes: Option[PinnedAxes], kept: Option[KeptChart]): LoadState[js.Dynamic] =
+    chart.curves.map(LECSpecBuilder.build(_, matched = chart.matched, origin = chart.origin,
+      width = PanelChartWidth, height = PanelChartHeight, pinned = axes, kept = kept))
+
+  /** Whether the Overlay chart can be built: `Loaded` when every side holding
+    * a checked box has its answer, `Loading` while one has not, `Failed` with
+    * the first failure in side order, `Idle` when no side holds a checked box.
+    * A side is one visible card's drawn curves with its checked nodes. A side
+    * with a checked node and `Idle` curves has not arrived, because its
+    * request is sent `LECChartState.FetchDebounceMillis` after its grid
+    * changed.
+    * {{{
+    * arrival(Vector((Loaded(curves), Set(n1)), (Idle, Set(n2))))   // Loading: the second side's request is due
+    * arrival(Vector((Loaded(empty), Set(n1))))                     // Loaded(()): every checked column is hidden
+    * arrival(Vector((Failed(f), Set.empty)))                       // Idle: the side holds no checked box
+    * }}}
+    */
+  private[views] def arrival(sides: Vector[(LoadState[DrawnCurves], Set[NodeId])]): LoadState[Unit] =
+    sides.collect { case (curves, checked) if checked.nonEmpty => askedSide(curves) }
+      .foldLeft[LoadState[Unit]](LoadState.Idle)(laterArrival)
+
+  /** The arrival of one side that holds a checked box. */
+  private def askedSide(curves: LoadState[DrawnCurves]): LoadState[Unit] = curves match
+    case LoadState.Idle | LoadState.Loading => LoadState.Loading
+    case LoadState.Loaded(_)                => LoadState.Loaded(())
+    case LoadState.Failed(failure)          => LoadState.Failed(failure)
+
+  /** The later of two arrivals in the order `Idle`, `Loaded`, `Loading`,
+    * `Failed`. Of two failures, the first stays. */
+  private def laterArrival(first: LoadState[Unit], second: LoadState[Unit]): LoadState[Unit] =
+    (first, second) match
+      case (LoadState.Failed(_), _)                             => first
+      case (_, LoadState.Failed(_))                             => second
+      case (LoadState.Loading, _) | (_, LoadState.Loading)      => LoadState.Loading
+      case (LoadState.Loaded(_), _) | (_, LoadState.Loaded(_))  => LoadState.Loaded(())
+      case (LoadState.Idle, LoadState.Idle)                     => LoadState.Idle
+
+  /** The Overlay chart: whether a visible card holds a checked box, and the
+    * chart's series once every such card's answer has arrived. */
+  private final case class OverlayChart(anyChecked: Boolean, series: LoadState[Vector[ChartSeries]])
+
+  /** What the Overlay chart keeps after `chart`: `KeptChart.next` over the
+    * Overlay series, and nothing while the baseline card's own chart is
+    * shown. Series that have not arrived leave the chart kept as it is. */
+  private def overlayKeptAfter(
+    previous: Option[KeptChart],
+    chart:    Either[LoadState[js.Dynamic], OverlayChart]
+  ): Option[KeptChart] = chart match
+    case Left(_)        => None
+    case Right(overlay) => KeptChart.next(previous, overlay.anyChecked, overlay.series.toOption.getOrElse(Vector.empty))
+
+  /** One Side by side panel's inputs: whether the panel is shown, and its
+    * card's drawn curves, checked nodes, matched nodes, curve colours and
+    * legend origin. */
+  private[views] final case class PanelInput(
+    shown:   Boolean,
+    curves:  LoadState[DrawnCurves],
     visible: Set[NodeId],
     matched: Set[NodeId],
-    pairs: Vector[(LECNodeCurve, GridColumn, HexColor)],
-    pinned: Option[PinnedAxes],
-    origin: Option[String]
-  ): LoadState[js.Dynamic] =
-    if visible.isEmpty then LoadState.Idle
-    else cacheState.map(_ =>
-      LECSpecBuilder.build(pairs, matched = matched, origin = origin, width = PanelChartWidth, height = PanelChartHeight, pinned = pinned))
+    colors:  Map[CurveKey, HexColor],
+    origin:  Option[String]
+  )
+
+  /** One Side by side panel's chart: its curves paired with their colours,
+    * with the matched nodes and the legend origin. The curves are `Idle` for
+    * a panel that is not shown, and for one whose card holds no checked
+    * box. */
+  private[views] final case class PanelChart(
+    curves:  LoadState[Vector[(LECNodeCurve, GridColumn, HexColor)]],
+    matched: Set[NodeId],
+    origin:  Option[String]
+  ):
+    /** Whether the panel keeps what it kept: false for an `Idle` panel, which
+      * has nothing to draw. */
+    def anyChecked: Boolean = curves match
+      case LoadState.Idle                                                => false
+      case LoadState.Loading | LoadState.Loaded(_) | LoadState.Failed(_) => true
+
+  /** The Side by side panels' charts, the baseline's and one per slot, with
+    * the axes the shown panels' curves give. */
+  private[views] final case class PanelCharts(axes: Option[PinnedAxes], baseline: PanelChart, slots: Vector[PanelChart])
+
+  /** The panels' charts from their inputs. Every shown panel whose card holds
+    * a checked box is `Loading` while `arrival` over the shown panels is
+    * `Loading`. A panel drawn before the others' answers arrive would be
+    * drawn again on other axes once they do. A shown panel whose card holds
+    * no checked box draws no chart, so it is `Idle` throughout.
+    */
+  private[views] def panelCharts(baseline: PanelInput, slots: Vector[PanelInput]): PanelCharts =
+    val shown = (baseline +: slots).filter(_.shown)
+    val shownArrival = arrival(shown.map(panel => (panel.curves, panel.visible)))
+    def pairsOf(panel: PanelInput): Vector[(LECNodeCurve, GridColumn, HexColor)] =
+      ColorAssigner.pairWithColors(curvesOf(panel.curves), panel.visible, panel.colors)
+    def chartOf(panel: PanelInput): PanelChart =
+      PanelChart(
+        (panel.shown, shownArrival, panel.visible.nonEmpty) match
+          case (false, _, _)                   => LoadState.Idle
+          case (true, _, false)                => LoadState.Idle
+          case (true, LoadState.Loading, true) => LoadState.Loading
+          case (true, _, true)                 => panel.curves.map(_ => pairsOf(panel)),
+        panel.matched, panel.origin)
+    PanelCharts(PinnedAxes.fromCurves(shown.flatMap(pairsOf).map(_._1)), chartOf(baseline), slots.map(chartOf))
+
+  /** What the Side by side panels keep of the last charts that had a curve:
+    * the axes the panels shared, and each panel's own chart. */
+  private final case class PanelsKept(axes: Option[PinnedAxes], baseline: Option[KeptChart], slots: Vector[Option[KeptChart]])
+
+  /** What the panels keep after `charts`. The axes are those the charts
+    * give, or else the axes kept, and nothing while no shown panel's card
+    * holds a checked box. Each panel's chart follows `KeptChart.next`. */
+  private def panelsKeptAfter(previous: PanelsKept, charts: PanelCharts): PanelsKept =
+    PanelsKept(
+      (charts.baseline +: charts.slots).exists(_.anyChecked) match
+        case false => None
+        case true  => charts.axes.orElse(previous.axes),
+      panelKeptAfter(previous.baseline, charts.baseline),
+      previous.slots.zip(charts.slots).map((kept, chart) => panelKeptAfter(kept, chart))
+    )
+
+  private def panelKeptAfter(previous: Option[KeptChart], chart: PanelChart): Option[KeptChart] =
+    KeptChart.next(previous, chart.anyChecked,
+      chart.curves.toOption.fold(Vector.empty)(LECSpecBuilder.series(_, chart.matched, chart.origin)))
 
   /** One tile of the side-by-side grid: swatch + branch name header over
     * that branch's own chart. */

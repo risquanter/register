@@ -31,14 +31,14 @@ final class TreeHistoryState(
   private val historyAsks =
     new EventBus[Option[WorkspaceKeySecret => () => EventStream[Either[RequestFailure, TreeHistoryResponse]]]]
 
-  // The sole writer reads the Var it wrote, to skip an equal write: callers
+  // The sole writer samples the Var it wrote, to skip an equal write: callers
   // fire on every emission of a combined signal, `Var.set` emits even when the
   // value is unchanged, and an unguarded write would rebuild the slider for a
   // change that never happened. An ask with no key settles at Idle.
   ZJS.loadStatePipeline(
     historyAsks.events.withCurrentValueOf(keySignal).map((ask, key) => ask.zip(key).map((a, k) => a(k)))
-  ).foreach { v =>
-    if history.now() != v then history.set(v)
+  ).withCurrentValueOf(history.signal).foreach { (v, held) =>
+    if held != v then history.set(v)
   }(using unsafeWindowOwner)
 
   /** Fetch `treeId`'s commit history on `branch` (oldest-first, most recent `n`). */

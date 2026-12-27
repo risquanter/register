@@ -40,16 +40,18 @@ object ChartFrames:
       case LoadState.Loading                      => frames
       case LoadState.Idle | LoadState.Failed(_)   => Nil
 
-  /** The frames once `seq` is drawn: that frame alone, marked drawn. A number
-    * no frame holds, from a frame already dropped, changes nothing.
+  /** The frames once `seq` is drawn: that frame, marked drawn, and every
+    * frame numbered after it. A number no frame holds, from a frame already
+    * dropped, changes nothing.
     * {{{
     * settle(List(ChartFrame(0, a, true), ChartFrame(1, b, false)), 1)   // List(ChartFrame(1, b, true))
+    * settle(List(ChartFrame(0, a, true), ChartFrame(1, b, false)), 0)   // List(ChartFrame(0, a, true), ChartFrame(1, b, false))
     * settle(List(ChartFrame(0, a, true)), 1)                            // List(ChartFrame(0, a, true))
     * }}}
     */
   def settle(frames: List[ChartFrame], seq: Long): List[ChartFrame] =
     frames.find(_.seq == seq) match
-      case Some(frame) => List(frame.copy(drawn = true))
+      case Some(frame) => frame.copy(drawn = true) :: frames.filter(_.seq > seq)
       case None        => frames
 
   /** One more than the highest number held, or 0. */

@@ -4,6 +4,7 @@ import com.raquo.laminar.api.L.*
 
 import scala.scalajs.js
 
+import app.core.JsBoundary
 import app.facades.{vegaEmbed, EmbedResult}
 import app.state.ChartFrames
 
@@ -15,8 +16,8 @@ import app.state.ChartFrames
   * the embed resolves into a mounted container, `onDrawn` receives the view
   * and the frame is reported drawn, which drops the frame before it. A frame
   * that unmounts passes its view to `onReleased` and releases it. An embed
-  * that resolves into a container already unmounted is released at once.
-  * Owns no state.
+  * that resolves into a container already unmounted is released at once, and
+  * one rejected there reports no failure. Owns no state.
   *
   * {{{
   * // frames: List(ChartFrame(0, a, true), ChartFrame(1, b, false))
@@ -30,8 +31,21 @@ object ChartFramesView:
   private val FramesCls: String  = "chart-frames"
   private val PendingCls: String = "chart-frame--pending"
 
+  /** The class that hides the frames while Vega's failure is shown. */
+  val FailedCls: String = "chart-frames--failed"
+
   /** The failure shown when Vega cannot draw a specification. */
   private def renderFailed(reason: String): String = s"Vega render failed: $reason"
+
+  /** The text of what a rejected embed was rejected with: its `message` where
+    * it has one, else the value as text. JavaScript can reject with any
+    * value, `null` and `undefined` included, so reading `message` is done
+    * inside the JavaScript boundary (ADR-033). */
+  private def reasonOf(err: Any): String =
+    JsBoundary.orElse(s"$err") {
+      val msg = err.asInstanceOf[js.Dynamic].selectDynamic("message")
+      if js.isUndefined(msg) then s"$err" else msg.toString
+    }
 
   /** @param frameCls   The class of each frame's container
     * @param options    Builds the options of one embed
@@ -86,10 +100,9 @@ object ChartFramesView:
               ()
             }
             .`catch`[Unit] { (err: Any) =>
-              val dyn = err.asInstanceOf[js.Dynamic]
-              val msg = dyn.selectDynamic("message")
-              val errorStr = if js.isUndefined(msg) then s"$err" else msg.toString
-              onError(renderFailed(errorStr))
+              // A container already unmounted reports no failure: its frame
+              // was dropped, and the chart shows a later one.
+              if ctx.thisNode.ref.isConnected then onError(renderFailed(reasonOf(err)))
               ()
             }
           (),

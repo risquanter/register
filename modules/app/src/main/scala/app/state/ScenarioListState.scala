@@ -45,11 +45,11 @@ final class ScenarioListState(
     * `Loaded`. */
   val lastLoadedScenarios: StrictSignal[List[ScenarioSummaryResponse]] = {
     val v: Var[List[ScenarioSummaryResponse]] = Var(Nil)
-    // The sole writer reads the Var it wrote, to skip an equal write: the
+    // The sole writer samples the Var it wrote, to skip an equal write: the
     // branch selects rebuild their options on every set.
-    scenariosVar.signal.changes.foreach { read =>
-      read.toOption.foreach(list => if v.now() != list then v.set(list))
-    }(using unsafeWindowOwner)
+    scenariosVar.signal.changes.map(_.toOption).collect { case Some(list) => list }
+      .withCurrentValueOf(v.signal)
+      .foreach { (list, held) => if held != list then v.set(list) }(using unsafeWindowOwner)
     v.signal
   }
 
@@ -60,7 +60,7 @@ final class ScenarioListState(
   // just-created scenario would then trip every `ScenarioState`'s
   // branch-fallback subscription and silently kick the creating view off the
   // branch it just switched to. The pipeline's `flatMapSwitch` drops the
-  // superseded request instead. The sole writer reads the Var it wrote, to
+  // superseded request instead. The sole writer samples the Var it wrote, to
   // skip an equal write: `Var.set` emits even when the value is unchanged, and
   // downstream subscriptions (the branch fallbacks) react to `.changes`.
   //
@@ -73,8 +73,8 @@ final class ScenarioListState(
     refreshAsks.events.withCurrentValueOf(keySignal).collect { case Some(key) =>
       Some(() => listScenariosEndpoint((userIdAccessor(), key)).map(_.scenarios).toOutcomeEventStream)
     }
-  ).foreach { v =>
-    if scenariosVar.now() != v then scenariosVar.set(v)
+  ).withCurrentValueOf(scenariosVar.signal).foreach { (v, held) =>
+    if held != v then scenariosVar.set(v)
   }(using unsafeWindowOwner)
 
   /** Fetch the workspace's scenario list. No-op if no workspace is active.

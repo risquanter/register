@@ -5,7 +5,7 @@ import com.raquo.laminar.api.L.*
 import scala.scalajs.js
 import zio.prelude.Validation
 
-import app.chart.{CardPalette, ColorAssigner, CurveKey, GridColumn, LECSpecBuilder, UserColumn}
+import app.chart.{CardPalette, ColorAssigner, CurveKey, GridColumn, KeptChart, LECSpecBuilder, UserColumn}
 import app.chart.ColorAssigner.CurveColorKey
 import app.core.ZJS.*
 import app.core.{LocalProblem, RequestFailure, ViewFailure}
@@ -110,7 +110,7 @@ final class LECChartState(
   /** The structure read last loaded. Kept while a reload is in flight,
     * because the curves drawn stay on screen. */
   private val lastStructure: Signal[Option[TreeStructureResponse]] =
-    structure.scanLeft(_.toOption)((previous, read) => read.toOption.orElse(previous))
+    LECChartState.lastLoaded(structure)
 
   /** The checked leaves under a user column that have a mitigation on in
     * that column. */
@@ -251,9 +251,7 @@ final class LECChartState(
   /** The mitigations of the tree last loaded. Kept while a reload is in
     * flight, because the curves held were asked with them. */
   private val lastHeld: Signal[Set[MitigationId]] =
-    selectedTree.scanLeft(LECChartState.heldBy(_).getOrElse(Set.empty)) { (previous, tree) =>
-      LECChartState.heldBy(tree).getOrElse(previous)
-    }
+    LECChartState.lastLoaded(selectedTree).map(_.fold(Set.empty)(_.mitigationIds))
 
   /** The curves the card draws, per node, each with its column. Loading while
     * the curves held do not answer what the grid asks, so the chart on screen
@@ -261,11 +259,33 @@ final class LECChartState(
   val drawnCurves: Signal[LoadState[Map[NodeId, List[(GridColumn, LECNodeCurve)]]]] =
     curveCache.signal.distinct
       .combineWith(requested, grid.map(_.hidden).distinct, lastHeld)
-      .map { (cache, asked, hidden, held) =>
-        cache.flatMap(curves => LECChartState.drawn(asked, hidden, held, curves).map(LoadState.Loaded(_)).getOrElse(LoadState.Loading))
+      .map { (cacheState, asked, hidden, held) =>
+        cacheState.flatMap(curves => LECChartState.drawn(asked, hidden, held, curves).map(LoadState.Loaded(_)).getOrElse(LoadState.Loading))
       }
       // lastHeld re-emits on every tree state; an equal result is not passed on.
       .distinct
+
+  /** What the chart is built from: the drawn curves paired with their
+    * colours, whether a box is checked, the matched nodes and the legend
+    * origin. */
+  // All inputs are deduplicated (structural equality on LoadState/Set/Map — at
+  // their definitions above): every emission builds a NEW js.Dynamic in
+  // `specSignal`, and LECChartView draws a new frame for it. Without the
+  // dedup, any no-op Var write upstream (e.g. TreeDetailView's
+  // close-picker-on-any-click → clearPreview chain) drew the chart again on
+  // every plain tree click.
+  private val chartInputs: Signal[LECChartState.ChartInputs] =
+    drawnCurves
+      .combineWith(visibleCurves, curveColorMap, matchedDrawn, origin)
+      .map { (drawnState, visible, colorMap, matched, o) =>
+        LECChartState.ChartInputs(visible.nonEmpty, drawnState.map(ColorAssigner.pairWithColors(_, visible, colorMap)), matched, o)
+      }
+
+  /** The last chart that had a curve, which a chart with checked boxes and no
+    * curve takes its axes and its legend entries from. Nothing while no box
+    * is checked. */
+  private val keptChart: Signal[Option[KeptChart]] =
+    chartInputs.scanLeft(LECChartState.keptAfter(None, _))(LECChartState.keptAfter)
 
   /** Complete Vega-Lite spec ready for `vegaEmbed`, derived reactively from
     * the drawn curves, visible node set, colour assignments and matched
@@ -275,35 +295,26 @@ final class LECChartState(
     * inside `LoadState.map`, eliminating manual Idle/Loading/Failed threading.
     */
   val specSignal: Signal[LoadState[js.Dynamic]] =
-    // All inputs are deduplicated (structural equality on
-    // LoadState/Set/Map — at their definitions above): every recompute below
-    // creates a NEW js.Dynamic, and LECChartView re-embeds the whole Vega
-    // chart on every emission — resetting the chart's own toggle params.
-    // Without the dedup, any no-op Var write upstream (e.g. TreeDetailView's
-    // close-picker-on-any-click → clearPreview chain) tore the chart down on
-    // every plain tree click.
-    drawnCurves
-      .combineWith(visibleCurves, curveColorMap, matchedDrawn, origin)
-      .map { (drawnState, visible, colorMap, matched, o) =>
-        // Short-circuit to Idle when no node is visible.
-        // Without this guard, unchecking the last node's box causes a transient
-        // Loaded(emptySpec) emission (curveCache still holds stale data)
-        // before the fetch subscription resets curveCache to Idle. That
-        // transient causes LECChartView to mount a new Vega container which
-        // immediately gets replaced — leaving a stale EmbedResult that breaks
-        // the next checked box.
-        if visible.isEmpty then LoadState.Idle
-        else drawnState.map { curves =>
-          LECSpecBuilder.build(
-            ColorAssigner.pairWithColors(curves, visible, colorMap),
-            matched = matched,
-            origin = o,
-            pinned = None,
-            responsive = true,
-            zoomable = true
-          )
-        }
-      }
+    chartInputs.combineWith(keptChart).map { (inputs, kept) =>
+      inputs.anyChecked match
+        // Idle when no box is checked. Without this arm, unchecking the last
+        // node's box causes a transient Loaded emission (curveCache still
+        // holds stale data) before the fetch subscription resets curveCache
+        // to Idle, and LECChartView would start drawing a chart for it.
+        case false => LoadState.Idle
+        case true  =>
+          inputs.curves.map { curves =>
+            LECSpecBuilder.build(
+              curves,
+              matched = inputs.matched,
+              origin = inputs.origin,
+              pinned = None,
+              kept = kept,
+              responsive = true,
+              zoomable = true
+            )
+          }
+    }
 
   // ── Grid edits (ADR-019: the owner changes its state) ────────
 
@@ -478,6 +489,27 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
       getWorkspaceLECCurvesMultiEndpoint(
         (userIdAccessor(), key, treeId, IncludeProvenance, request, branch, at, OmitAbsent)
       ).toOutcomeEventStream
+
+  /** What a card's chart is built from: whether the card holds a checked box,
+    * its drawn curves paired with their colours, the matched nodes and the
+    * legend origin. */
+  private final case class ChartInputs(
+    anyChecked: Boolean,
+    curves:     LoadState[Vector[(LECNodeCurve, GridColumn, HexColor)]],
+    matched:    Set[NodeId],
+    origin:     Option[String]
+  )
+
+  /** What the chart keeps after `inputs`: `KeptChart.next` over their series.
+    * Curves that have not loaded give no series, so the chart kept stays. */
+  private def keptAfter(previous: Option[KeptChart], inputs: ChartInputs): Option[KeptChart] =
+    KeptChart.next(previous, inputs.anyChecked,
+      inputs.curves.toOption.fold(Vector.empty)(LECSpecBuilder.series(_, inputs.matched, inputs.origin)))
+
+  /** The value last loaded, kept while a reload is in flight and after a
+    * failure. `None` until a first load. */
+  private def lastLoaded[A](state: Signal[LoadState[A]]): Signal[Option[A]] =
+    state.scanLeft(_.toOption)((previous, read) => read.toOption.orElse(previous))
 
   /** The mitigations of a loaded tree, or none while it is not loaded. */
   private def heldBy(tree: LoadState[RiskTree]): Option[Set[MitigationId]] =

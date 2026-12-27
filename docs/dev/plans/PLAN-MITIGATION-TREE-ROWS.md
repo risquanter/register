@@ -11,7 +11,10 @@ section "What the browser checks found" are implemented. The three fixes that
 section lists first are landed. MTR-D-42 to MTR-D-46 are implemented, with
 every test tier but BATS green on 2026-12-25, and their browser checks are
 outstanding. MTR-D-52 to MTR-D-57 are implemented, with every test tier but
-BATS green on 2026-12-26, and their browser checks are outstanding.
+BATS green on 2026-12-26, and their browser checks are outstanding. The
+changes to MTR-D-45 and MTR-D-57 that the user ruled on 2026-12-27, and
+MTR-D-58, are implemented, with every test tier but BATS green on
+2026-12-27, and their browser checks are outstanding.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`.
@@ -4224,22 +4227,45 @@ object ChartFrames:
       case LoadState.Loading                      => frames
       case LoadState.Idle | LoadState.Failed(_)   => Nil
 
-  /** The frames once `seq` is drawn: that frame alone, marked drawn. A number
-    * no frame holds, from a frame already dropped, changes nothing.
+  /** The frames once `seq` is drawn: that frame, marked drawn, and every
+    * frame numbered after it. A number no frame holds, from a frame already
+    * dropped, changes nothing.
     * {{{
     * settle(List(ChartFrame(0, a, true), ChartFrame(1, b, false)), 1)   // List(ChartFrame(1, b, true))
+    * settle(List(ChartFrame(0, a, true), ChartFrame(1, b, false)), 0)   // List(ChartFrame(0, a, true), ChartFrame(1, b, false))
     * settle(List(ChartFrame(0, a, true)), 1)                            // List(ChartFrame(0, a, true))
     * }}}
     */
   def settle(frames: List[ChartFrame], seq: Long): List[ChartFrame] =
     frames.find(_.seq == seq) match
-      case Some(frame) => List(frame.copy(drawn = true))
+      case Some(frame) => frame.copy(drawn = true) :: frames.filter(_.seq > seq)
       case None        => frames
 
   /** One more than the highest number held, or 0. */
   private def nextSeq(frames: List[ChartFrame]): Long =
     frames.map(_.seq).maxOption.fold(0L)(_ + 1)
 ```
+
+A drawn frame can report itself drawn a second time. `AnalyzeView` builds a
+new chart element when the layout or the set of visible comparison cards
+changes, and gives it the same `ChartFrames`. The new element has no picture,
+so it draws the drawn frame again and reports it when that drawing resolves. A
+newer frame can be in the list by then. The user ruled on 2026-12-27 that
+`settle` keeps every frame numbered after the one reported, so a report about
+an older frame never drops a newer one, and a repeated report changes nothing.
+`ChartFramesSpec` pins both: reporting frame 0 on a drawn frame 0 and a frame
+1 being drawn keeps both, and reporting a frame twice gives the same frames as
+reporting it once. The test titled "settle, a number a frame holds: that frame
+alone, marked drawn" keeps its assertion and is titled "settle, the newest
+frame: that frame alone, marked drawn".
+
+The user also ruled on 2026-12-27 that the Overlay chart's element is not
+built again when the set of visible comparison cards changes. `AnalyzeView`
+builds the chart area from a key, and the key holds the visible cards only
+while the Side by side grid is shown. In every other case it is one fixed
+value, so the single chart's element is built again only when the display
+changes between the single chart and the grid. A click on a card's eye in
+Overlay then draws the chart once.
 
 A number can be given again after Idle has cleared the frames. That is safe,
 because a frame dropped from the list unmounts its container, and an embed
@@ -5039,9 +5065,9 @@ ruled that they are removed in this plan.
 
 The sites that wrote `case LoadState.Loaded(x) => …; case _ => default` call
 it: `LECChartState` (`heldBy` and `deriveDropped`), `TreeViewState`'s chart
-title, `TreeHistoryState`'s entries, `ScenarioListState`'s list,
-`BranchBar`'s branch names, and three sites in `AnalyzeView`. `LoadStateSpec`
-tests each case.
+title and its absent selections, `TreeHistoryState`'s entries,
+`ScenarioListState`'s list, `BranchBar`'s branch names, and four sites in
+`AnalyzeView`. `LoadStateSpec` tests each case.
 
 `RiskTree` gets its node identifiers beside `mitigationIds`:
 
@@ -5064,7 +5090,7 @@ The sites that wrote `tree.index.nodes.keySet` call it: `deriveDropped`,
 `BranchBar.dropdown`, `SlotPalettePicker.apply` and
 `FormInputs.blockableInViewport` bind their box through it.
 
-Family search. Action (generalise): `toOption` covers the nine sites.
+Family search. Action (generalise): `toOption` covers the eleven sites.
 Action (replace): `nodeIds` covers the seven sites, as `mitigationIds` does
 for mitigations. Action (replace): `fixedAt` covers the three boxes.
 
@@ -5116,18 +5142,62 @@ chart on `Loading`, as MTR-D-45 states.
 `None` read as `Loading`:
 
 ```scala
-      .map { (cache, asked, hidden, held) =>
-        cache.flatMap(curves => LECChartState.drawn(asked, hidden, held, curves).map(LoadState.Loaded(_)).getOrElse(LoadState.Loading))
+      .map { (cacheState, asked, hidden, held) =>
+        cacheState.flatMap(curves => LECChartState.drawn(asked, hidden, held, curves).map(LoadState.Loaded(_)).getOrElse(LoadState.Loading))
       }
 ```
 
-This covers the single chart and every Side by side panel, which read
-`drawnCurves`. In Overlay, `combinedSpecSignal` in
-`modules/app/src/main/scala/app/views/AnalyzeView.scala` is `Loading` while any
-visible side's curves are `Loading`. Otherwise a baseline whose curves are
-`Loading` would drop every one of its curves from the overlay for that moment.
-A newly added comparison card then keeps the drawn overlay until its curves
-arrive, instead of the overlay drawing the baseline alone first.
+This covers the single chart, which reads `drawnCurves`.
+
+In Overlay, `combinedSpecSignal` in
+`modules/app/src/main/scala/app/views/AnalyzeView.scala` combines the visible
+sides. A side is one visible card's `drawnCurves` with its checked nodes. The
+user ruled on 2026-12-27 that the combination decides from each side's state,
+through a named function in the `AnalyzeView` object:
+
+```scala
+  /** Whether the Overlay chart can be built: `Loaded` when every side holding
+    * a checked box has its answer, `Loading` while one has not, `Failed` with
+    * the first failure in side order, `Idle` when no side holds a checked box.
+    * {{{
+    * arrival(Vector((Loaded(curves), Set(n1)), (Idle, Set(n2))))   // Loading: the second side's request is due
+    * arrival(Vector((Loaded(empty), Set(n1))))                     // Loaded(()): every checked column is hidden
+    * arrival(Vector((Failed(f), Set.empty)))                       // Idle: the side holds no checked box
+    * }}}
+    */
+  private[views] def arrival(sides: Vector[(LoadState[DrawnCurves], Set[NodeId])]): LoadState[Unit]
+```
+
+A side with no checked node takes no part. A side with a checked node has not
+arrived while its curves are `Loading`, and while they are `Idle`, because its
+request is sent `FetchDebounceMillis` after its grid changed.
+`combinedSpecSignal` is `arrival(sides).map(_ => LECSpecBuilder.buildFromSeries(...))`.
+Three cases follow. A newly added comparison card keeps the drawn overlay
+until its curves arrive, and the overlay is drawn once. With every side's
+answer held and every checked column hidden, the chart is built from no curve,
+as MTR-D-58 states, where the combination was `Loading` with no request in
+flight. A card with nothing checked whose tree read failed no longer fails the
+chart.
+
+In Side by side, `sideBySideSpecs` gives every shown panel whose card holds a
+checked box `Loading` while `arrival` over the shown panels is `Loading`.
+Otherwise a panel whose curves are `Loading` leaves the shared axes, and every
+other panel is drawn again on other axes until its answer arrives. A shown
+panel whose card holds no checked box draws no chart, so it stays on its hint
+throughout. The private function `panelCharts` in the `AnalyzeView` object
+holds this rule.
+
+Structure check. No action (holds, aggregation): each side maps to one state,
+and the states combine by the highest in the order `Idle`, `Loaded`,
+`Loading`, `Failed`. `Idle` is the neutral element. Tested with no side, which
+gives `Idle`, and with a `Loaded`, a `Loading` and a `Failed` side grouped two
+ways, which give `Failed` both ways. The order of the sides decides only which
+failure is reported: the first, with the baseline before the comparison cards.
+
+Family search. No action (keep): `arrival` replaces the two matches of
+`combinedSpecSignal`.
+`grep -rnE "collectFirst \{ case LoadState.Failed|contains\(LoadState.Loading\)" modules/app/src/main/scala`
+returned those lines alone.
 
 Structure check. No action (holds): `drawn` is a partial function from the
 answer to the drawn curves, and `LoadState.flatMap` composes it with the
@@ -5145,6 +5215,113 @@ tests are added: a shown column whose selection the answer does not hold gives
 `None`, and a hidden column whose selection the answer does not hold leaves the
 shown columns drawn. A selection `sentSelection` refuses cannot be built,
 because `Selected` is bounded when it is built, so that branch has no test.
+A new spec, `modules/app/src/test/scala/app/views/AnalyzeViewArrivalSpec.scala`,
+holds the tests of `arrival`: the three cases above and the two inputs of the
+structure check.
+
+### MTR-D-58 — a chart with checked boxes and no curve keeps its axes and its legend's width
+
+The user ruled on 2026-12-27 that two states of the chart area are different.
+With no box checked, nothing was asked, and the area shows the hint. With
+boxes checked and no curve left to draw, something was asked and the answer is
+no curves. The chart then shows its axes and no curve. Two routes reach that
+state: every column holding a checked box is hidden, or the card is pinned to
+a commit whose tree holds none of the checked nodes. Until now the state drew
+the text "No data available" with no axes.
+
+The axes are those of the last chart that had a curve, so hiding the last
+column moves no axis. Vega rounds the end of the loss axis up to a round
+number, and it rounds both charts alike. The chart with curves sets
+`domainMin` and takes its end from the data, and the chart with fixed axes
+sets `domain` to the value `PinnedAxes.fromCurves` computes from the same
+data. The other layers of both charts give the loss scale the `nice` rule,
+which does the rounding. A headless render of both charts on 2026-12-27, with
+a largest loss of 4 730 000, gave the axis 0 to 5 000 000 in both.
+
+The legend sits right of the plot and takes its width from its label texts, so
+a chart with no legend has a wider plot. The empty chart therefore keeps the
+legend entries of the last chart that had a curve, and draws their symbols,
+labels and title with opacity 0. The empty chart is built by the same code as
+the chart with curves, from the kept series with their points removed, so its
+layers, its scales and its legend are the same. The same render verified the
+two premises about Vega: a legend is drawn from a scale's stated domain when
+the chart has no data, and a legend takes opacity 0 for its symbols, labels
+and title and keeps its width. Both charts were 802.5 pixels wide.
+
+One case differs by 4 pixels. Where the largest loss is itself the round
+number the axis ends at, the curve's line reaches the plot's right edge, and
+Vega places the legend 4 pixels further right for it. The empty chart has no
+line there, so its plot is 4 pixels wider in a chart that fills its box.
+
+`modules/app/src/main/scala/app/chart/LECSpecBuilder.scala`:
+
+```scala
+/** The last chart that had a curve: its axes, and its series, whose legend
+  * entries a chart with no curve keeps. */
+final case class KeptChart(axes: PinnedAxes, series: Vector[ChartSeries])
+
+object KeptChart:
+  /** What a chart keeps after `series`: their axes and themselves when a
+    * series has a point, else `previous`. `None` when no box is checked.
+    * {{{
+    * next(Some(kept), anyChecked = true,  Vector.empty)   // Some(kept)
+    * next(Some(kept), anyChecked = false, Vector.empty)   // None
+    * }}}
+    */
+  def next(previous: Option[KeptChart], anyChecked: Boolean, series: Vector[ChartSeries]): Option[KeptChart]
+```
+
+`LECSpecBuilder.build` and `LECSpecBuilder.buildFromSeries` take one more
+parameter after `pinned`, with no default:
+
+```scala
+    kept: Option[KeptChart],
+```
+
+`LECSpecBuilder.series` is taken out of `build`, which calls it, so a caller
+of `build` can hand its series to `KeptChart.next`:
+
+```scala
+  /** The series of `curves`, each with its default series id and label. */
+  def series(curves: Vector[(LECNodeCurve, GridColumn, HexColor)], matched: Set[NodeId], origin: Option[String]): Vector[ChartSeries]
+```
+
+`buildFromSeries` has three cases where it had two. With a point on some
+series, it builds the chart as now. With no series, it draws the axes
+`pinned` gives, or else those of `kept`, with the legend entries of `kept`
+invisible, and with neither it draws "No data available". With series that
+hold no point, it draws "No data available".
+
+Each chart keeps its own value through a signal scan with `KeptChart.next`.
+`LECChartState` keeps the single chart's. `AnalyzeView` keeps the Overlay
+chart's, and one for each Side by side panel. A Side by side panel with no
+curve takes the axes the panels share through `pinned`. Where no panel has a
+curve, `pinned` is the shared axes last computed, kept the same way. The
+Overlay chart keeps nothing while the baseline card's own chart is shown,
+which keeps its own. The scans carry private types: `ChartInputs` in the
+`LECChartState` object, and `OverlayChart`, `PanelInput`, `PanelChart`,
+`PanelCharts` and `PanelsKept` in the `AnalyzeView` object.
+
+The leaf form's preview in the Design view is not changed. It shows "Enter
+distribution parameters to see a preview" while no parameter is entered, which
+is the state in which nothing was asked.
+
+Structure check. No action (none): `KeptChart.next` is a plain function, the
+step of a scan. Tested with no box checked, which gives `None`, with no
+series, which gives `previous`, and with a series holding a point, which gives
+its axes and the series.
+
+Family search. No action (reuse): `ChartSeries` carries the legend entry's
+series id and its two text lines, so no entry type is added. No action (keep):
+`KeptChart` stays a new type. The nearest members are `lastStructure` and
+`lastHeld` in `LECChartState`, which keep the last loaded value, and neither
+computes axes or resets when no box is checked. No action (keep): `kept` stays
+a parameter beside `pinned`, because the kept axes passed as `pinned` would
+fix the axes of a chart with curves.
+
+Tests. `LECSpecBuilderSpec` gains the three cases of `buildFromSeries` and the
+three inputs of `KeptChart.next`, and its two calls of the builder pass
+`kept = None`.
 
 ### Files
 
@@ -5229,6 +5406,16 @@ check 10 sets up the mirrored card, and check 12 follows it. These are added:
   keeps the axes and percentages on screen until the new curve replaces the
   old one. The same holds with `Ransomware` also under Inherent, and with a
   comparison card added (MTR-D-57).
+- In Overlay, with one comparison card drawing a curve, a click on that card's
+  eye removes its curve from the chart (MTR-D-45).
+- In Overlay, with `Cyber` checked under Inherent on the baseline and on one
+  comparison card, hiding Inherent on both cards leaves the axes and no curve.
+  The copy button then adds a card, and the chart is drawn once, when the new
+  card's curves arrive (MTR-D-57).
+- Hiding the last column that draws a curve keeps the last label and the end
+  of the loss axis, the top label of the probability axis, and the size of the
+  plot area. No legend entry is visible (MTR-D-58).
+- With no box checked, the chart area shows the hint and no axes (MTR-D-58).
 
 The browser checks 1 to 13 passed in the earlier runs, and so did the four
 additions on the legend, the click on a name, the mirrored card's nodes and the

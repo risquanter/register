@@ -9,8 +9,8 @@ import com.risquanter.register.domain.data.{LECNodeCurve, LECPoint}
 import com.risquanter.register.domain.data.iron.{NodeId, ProbabilityConstraint, SafeName}
 
 /** Tests for what a built LEC spec declares: the matches highlight, the
-  * switch signals, the hovered curve's name, the legend's markers and the
-  * probability axis. */
+  * switch signals, the hovered curve's name, the legend's markers, the
+  * probability axis, and the chart with axes and no curve. */
 object LECSpecBuilderSpec extends ZIOSpecDefault:
 
   private val fraud  = NodeId.fromString("01HX9ABCDE0000000000000001").toOption.get
@@ -37,7 +37,15 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
   )
 
   private def build(matched: Set[NodeId]): js.Dynamic =
-    LECSpecBuilder.build(curves, matched, origin = None, pinned = None)
+    LECSpecBuilder.build(curves, matched, origin = None, pinned = None, kept = None)
+
+  /** The series of `curves`, and the chart they leave kept. */
+  private val series = LECSpecBuilder.series(curves, matched = Set.empty, origin = None)
+  private val kept   = KeptChart(PinnedAxes(lossMax = 100.0, probabilityMax = 0.5 * PinnedAxes.Headroom), series)
+
+  /** A chart built from `series`, at the builder's own size. */
+  private def fromSeries(series: Vector[ChartSeries], pinned: Option[PinnedAxes], kept: Option[KeptChart]): js.Dynamic =
+    LECSpecBuilder.buildFromSeries(series, pinned = pinned, kept = kept)
 
   /** The value the spec declares for the param `name`, if it declares one. */
   private def paramValue(spec: js.Dynamic, name: String): Option[js.Dynamic] =
@@ -127,7 +135,7 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
       val empty = curve(outage).copy(curve = Vector.empty)
       val spec  = LECSpecBuilder.build(
         Vector((curve(fraud), GridColumn.Inherent, colour), (empty, GridColumn.Residual, colour)),
-        Set.empty, origin = None, pinned = None)
+        Set.empty, origin = None, pinned = None, kept = None)
       assertTrue(
         nameRows(spec).map(_.selectDynamic(VegaSpecShared.SeriesIdField).asInstanceOf[String]) ==
           List(LECSpecBuilder.seriesIdOf(CurveKey(fraud, GridColumn.Inherent)))
@@ -167,8 +175,87 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
         yDomainTop(build(Set.empty)) == PinnedAxes.probabilityCeiling(nodeCurves),
         PinnedAxes.fromCurves(nodeCurves).map(_.probabilityMax) == Some(PinnedAxes.probabilityCeiling(nodeCurves))
       )
+    },
+
+    test("a series with a point is drawn, with a visible legend") {
+      val built = fromSeries(series, pinned = None, kept = Some(kept))
+      assertTrue(
+        lineRows(built).nonEmpty,
+        legendOpacities(built) == List(1.0, 1.0, 1.0)
+      )
+    },
+
+    test("no series with a kept chart: its axes, no curve, and its legend entries hidden") {
+      val built = fromSeries(Vector.empty, pinned = None, kept = Some(kept))
+      assertTrue(
+        lineRows(built).isEmpty,
+        xDomain(built) == List(0.0, kept.axes.lossMax),
+        yDomainTop(built) == kept.axes.probabilityMax,
+        legendDomain(built) == series.map(_.seriesId).sorted.toList,
+        legendOpacities(built) == List(0.0, 0.0, 0.0)
+      )
+    },
+
+    test("no series with pinned axes takes the pinned axes before the kept ones") {
+      val pinned = PinnedAxes(lossMax = 900.0, probabilityMax = 0.9)
+      val built  = fromSeries(Vector.empty, pinned = Some(pinned), kept = Some(kept))
+      assertTrue(
+        xDomain(built) == List(0.0, pinned.lossMax),
+        yDomainTop(built) == pinned.probabilityMax,
+        legendDomain(built) == series.map(_.seriesId).sorted.toList
+      )
+    },
+
+    test("no series and no axes draws the no-data message") {
+      assertTrue(isMessage(fromSeries(Vector.empty, pinned = None, kept = None)))
+    },
+
+    test("series that hold no point draw the no-data message, whatever is kept") {
+      val empty = series.map(s => s.copy(curve = s.curve.copy(curve = Vector.empty)))
+      assertTrue(isMessage(fromSeries(empty, pinned = None, kept = Some(kept))))
+    },
+
+    test("KeptChart.next, no box checked: nothing is kept") {
+      assertTrue(KeptChart.next(Some(kept), anyChecked = false, Vector.empty).isEmpty)
+    },
+
+    test("KeptChart.next, no series: the previous chart stays kept") {
+      assertTrue(KeptChart.next(Some(kept), anyChecked = true, Vector.empty) == Some(kept))
+    },
+
+    test("KeptChart.next, a series with a point: its axes and the series are kept") {
+      val one = series.take(1)
+      assertTrue(
+        KeptChart.next(Some(kept), anyChecked = true, one) ==
+          PinnedAxes.fromCurves(one.map(_.curve)).map(KeptChart(_, one)),
+        KeptChart.next(None, anyChecked = true, one).map(_.series) == Some(one)
+      )
     }
   )
+
+  /** The layer of `spec` that draws the curves' lines. */
+  private def lineLayer(spec: js.Dynamic): js.Dynamic =
+    spec.layer.asInstanceOf[js.Array[js.Dynamic]].toList
+      .find(layer => js.JSON.stringify(layer.mark).contains("\"line\"")).get
+
+  private def lineRows(spec: js.Dynamic): List[js.Dynamic] =
+    lineLayer(spec).data.values.asInstanceOf[js.Array[js.Dynamic]].toList
+
+  /** The loss domain the spec's line layer declares. */
+  private def xDomain(spec: js.Dynamic): List[Double] =
+    lineLayer(spec).encoding.x.scale.domain.asInstanceOf[js.Array[Double]].toList
+
+  /** The series ids the legend holds an entry for. */
+  private def legendDomain(spec: js.Dynamic): List[String] =
+    lineLayer(spec).encoding.color.scale.domain.asInstanceOf[js.Array[String]].toList
+
+  /** The opacity of the legend's symbols, labels and title. */
+  private def legendOpacities(spec: js.Dynamic): List[Double] =
+    val legend = lineLayer(spec).encoding.color.legend
+    List(legend.symbolOpacity, legend.labelOpacity, legend.titleOpacity).map(_.asInstanceOf[Double])
+
+  /** Whether `spec` is the text-only spec, which has no layer. */
+  private def isMessage(spec: js.Dynamic): Boolean = js.isUndefined(spec.layer)
 
   /** Curve points from (loss, exceedance) pairs. */
   private def points(pairs: (Long, Double)*): Vector[LECPoint] =
@@ -184,9 +271,7 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
 
   /** The top of the y domain the spec's line layer declares. */
   private def yDomainTop(spec: js.Dynamic): Double =
-    spec.layer.asInstanceOf[js.Array[js.Dynamic]].toList
-      .find(layer => js.JSON.stringify(layer.mark).contains("\"line\""))
-      .get.encoding.y.scale.domain.asInstanceOf[js.Array[Double]](1)
+    lineLayer(spec).encoding.y.scale.domain.asInstanceOf[js.Array[Double]](1)
 
   /** The layer of `spec` that encodes a shape: the marker layer. */
   private def markerLayer(spec: js.Dynamic): js.Dynamic =

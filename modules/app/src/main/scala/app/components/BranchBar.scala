@@ -97,6 +97,11 @@ object BranchBar:
   private val ShownMenu: String  = "block"
   private val HiddenMenu: String = "none"
 
+  /** The CSS `display` of the toolbar while scenarios are on and while they
+    * are off. */
+  private val ShownToolbar: String  = "flex"
+  private val HiddenToolbar: String = "none"
+
   /** The scenario dropdown of both views: a button showing `text`, and under
     * it `menu` while `open`. The menu is positioned in the viewport and
     * closed as `Popover` states. Owns the menu's position only.
@@ -196,7 +201,7 @@ object BranchBar:
 
     div(
       cls := "scenario-toolbar",
-      display <-- scenariosEnabled.map(if _ then "flex" else "none"),
+      display <-- scenariosEnabled.map(if _ then ShownToolbar else HiddenToolbar),
       onMountCallback(_ => scenarioState.refresh()),
       span(cls := "scenario-toolbar-label", ToolbarLabel),
       dropdown(

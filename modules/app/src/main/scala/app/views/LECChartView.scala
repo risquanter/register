@@ -36,10 +36,11 @@ object LECChartView:
   private val LoadingChart: String    = "Loading chart…"
   private val IdleIcon: String        = "📊"
 
-  /** The class of a frame's container, and the class that hides the frames
-    * while Vega's failure is shown. */
-  private val ContainerCls: String    = "lec-chart-container"
-  private val FramesFailedCls: String = "chart-frames--failed"
+  /** The class of the fullscreen button's icon. */
+  private val FullscreenIconCls: String = "chart-icon"
+
+  /** The class of a frame's container. */
+  private val ContainerCls: String = "lec-chart-container"
 
   /** The options of one embed. Canvas text uses grayscale-only anti-aliasing
     * (no subpixel smoothing), which reads as blurrier than the app's
@@ -116,13 +117,18 @@ object LECChartView:
         button(
           cls := "chart-fullscreen-btn",
           tpe := "button",
-          title <-- isFullscreen.signal.map(fs => if fs then ExitFullscreen else FullscreenTitle),
-          child <-- isFullscreen.signal.map(fs =>
-            if fs then Icons.minimize("chart-icon") else Icons.maximize("chart-icon")
-          ),
+          title <-- isFullscreen.signal.map {
+            case true  => ExitFullscreen
+            case false => FullscreenTitle
+          },
+          child <-- isFullscreen.signal.map {
+            case true  => Icons.minimize(FullscreenIconCls)
+            case false => Icons.maximize(FullscreenIconCls)
+          },
           onClick --> { _ =>
-            if dom.document.fullscreenElement == null then rootRef.requestFullscreen()
-            else dom.document.exitFullscreen()
+            Option(dom.document.fullscreenElement) match
+              case None    => rootRef.requestFullscreen()
+              case Some(_) => dom.document.exitFullscreen()
             ()
           }
         )
@@ -153,7 +159,7 @@ object LECChartView:
           .map(message),
         ChartFramesView(frames, ContainerCls, () => embedOptions(), showView, releaseView,
           msg => renderError$.set(Some(msg)))
-          .amend(cls(FramesFailedCls) <-- renderError$.signal.map(_.nonEmpty))
+          .amend(cls(ChartFramesView.FailedCls) <-- renderError$.signal.map(_.nonEmpty))
       )
     )
 

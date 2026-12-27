@@ -295,7 +295,7 @@ class RiskTreeKnowledgeBase(
   // ── RuntimeModel ───────────────────────────────────────────────────
 
   /** Domain elements: every node identifier, in identifier order. */
-  private val nodeDomain: OrderedDomain = OrderedDomain.of(tree.index.nodes.keys)
+  private val nodeDomain: OrderedDomain = OrderedDomain.of(tree.nodeIds)
 
   /** Domain elements: every mitigation identifier, in identifier order. This is
     * what `∃m : mitigation …` ranges over; the `inherent`/`residual` constants

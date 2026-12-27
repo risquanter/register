@@ -46,8 +46,17 @@ object ChartFramesSpec extends ZIOSpecDefault:
       assertTrue(ChartFrames.receive(List(drawnA), LoadState.Failed(LocalProblem.NoActiveWorkspace)).isEmpty)
     },
 
-    test("settle, a number a frame holds: that frame alone, marked drawn") {
+    test("settle, the newest frame: that frame alone, marked drawn") {
       assertTrue(ChartFrames.settle(List(drawnA, pendingB), 1) == List(pendingB.copy(drawn = true)))
+    },
+
+    test("settle, the drawn frame reported again: the frame being drawn over it stays") {
+      assertTrue(ChartFrames.settle(List(drawnA, pendingB), 0) == List(drawnA, pendingB))
+    },
+
+    test("settle, a frame reported twice: the same frames as reporting it once") {
+      val once = ChartFrames.settle(List(drawnA, pendingB), 1)
+      assertTrue(ChartFrames.settle(once, 1) == once)
     },
 
     test("settle, a number no frame holds: the frames are unchanged") {

@@ -15,6 +15,9 @@ object FormInputs:
   /** The label of `parentSelect`'s placeholder option. */
   private val UnsetOptionLabel: String = "— none selected —"
 
+  /** The class of a reason box, which `reasonBoxWidth` looks the box up by. */
+  private val ReasonBoxCls: String = "blockable-reason"
+
   /**
    * Text input with filtering and error display.
    * 
@@ -162,8 +165,10 @@ object FormInputs:
   /** `button` with its reason box drawn in the viewport, above the button and
     * running right from its left edge. A button inside a scrolling box needs
     * it, because that box cuts off a reason box positioned inside it. The box
-    * is placed, measured at its own width, when the pointer enters the button
-    * and on every scroll while the button is hovered.
+    * is placed, measured at its own width, when the pointer enters the button,
+    * when it moves over the button, and on every scroll while the button is
+    * hovered. A reason that appears while the pointer rests on the button is
+    * so placed at the pointer's next move.
     *
     * The coordinates are bound on the wrapper, which is not positioned, and
     * the box takes them over in CSS (`.blockable--viewport`), so the box keeps
@@ -176,7 +181,11 @@ object FormInputs:
         val hovered: Signal[Boolean] =
           EventStream.merge(entered.mapTo(true), wrapper.events(onMouseLeave).mapTo(false)).startWith(false)
         val placed: EventStream[(Double, Double)] =
-          EventStream.merge(entered.mapTo(()), Popover.documentScrolls.sample(hovered).filter(identity).mapTo(()))
+          EventStream.merge(
+            entered.mapTo(()),
+            wrapper.events(onMouseMove).mapTo(()),
+            Popover.documentScrolls.sample(hovered).filter(identity).mapTo(())
+          )
             .map(_ => Popover.anchorAbove(wrapper.ref, reasonBoxWidth(wrapper.ref)))
         Popover.fixedAt(placed)
       }
@@ -196,13 +205,13 @@ object FormInputs:
   private def reasonBox(reasons: Signal[List[String]]): Modifier[HtmlElement] =
     children <-- reasons.map {
       case Nil     => Nil
-      case present => List(div(cls := "blockable-reason", present.map(div(_))))
+      case present => List(div(cls := ReasonBoxCls, present.map(div(_))))
     }
 
   /** The width in pixels of the reason box inside `wrapper`, or 0 while it
     * holds none. */
   private def reasonBoxWidth(wrapper: dom.html.Element): Double =
-    Option(wrapper.querySelector(".blockable-reason")).fold(0.0) {
+    Option(wrapper.querySelector(s".$ReasonBoxCls")).fold(0.0) {
       case box: dom.html.Element => box.offsetWidth
       case _                     => 0.0
     }
@@ -369,9 +378,10 @@ object FormInputs:
       case `rootLabel`  => ParentSelection.Root
       case name         => ParentSelection.Under(name)
 
-    def correctedDisplay(sel: ParentSelection, opts: List[String]): String =
-      val display = toValue(sel)
-      if display == unsetValue || opts.contains(display) then display else unsetValue
+    // A selection the options do not hold is shown as the placeholder.
+    def correctedDisplay(sel: ParentSelection, opts: List[String]): String = sel match
+      case ParentSelection.Unset                           => unsetValue
+      case ParentSelection.Root | ParentSelection.Under(_) => Some(toValue(sel)).filter(opts.contains).getOrElse(unsetValue)
 
     div(
       cls := "form-field",

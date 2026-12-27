@@ -2,16 +2,14 @@ package app.state
 
 import com.raquo.laminar.api.L.*
 
-import scala.scalajs.js
-
 import app.chart.CardPalette
 import app.core.ZJS.*
 import app.core.RequestFailure
-import com.risquanter.register.domain.data.{MitigationSelection, RiskTree}
+import com.risquanter.register.domain.data.RiskTree
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId, UserId, WorkspaceKeySecret}
 import com.risquanter.register.http.endpoints.WorkspaceTreeEndpoints
 import com.risquanter.register.http.requests.LECCurvesMultiRequest
-import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries, TreeStructureResponse, TreeSummaryResponse}
+import com.risquanter.register.http.responses.{LECCurvesResponse, TreeStructureResponse, TreeSummaryResponse}
 
 /** Reactive state for viewing server-persisted risk trees.
   *
@@ -42,8 +40,7 @@ import com.risquanter.register.http.responses.{LECCurvesResponse, LECNodeSeries,
   * @param treeChoices        The tree chosen for the card from outside it, for a
   *                           comparison card: a tree to show, or none.
   * @param userPalette        The card's palette, passed through to
-  *                           `LECChartState` and read by the card for the
-  *                           colour of its mitigation rows' controls. A signal
+  *                           `LECChartState`. A signal
   *                           so it follows this slot's own palette
   *                           (`CompareSlotState.palette` /
   *                           `CompareState.baselinePalette`).
@@ -61,7 +58,7 @@ final class TreeViewState(
   activeBranchSignal: StrictSignal[BranchChoice],
   atSignal:           StrictSignal[Option[CommitHash]],
   treeChoices:        EventStream[Option[TreeId]],
-  val userPalette:    Signal[CardPalette],
+  userPalette:    Signal[CardPalette],
   branchDisplay:      Option[BranchChoice => String],
   sendStructure:      (WorkspaceKeySecret, TreeId, BranchChoice, Option[CommitHash])
                         => EventStream[Either[RequestFailure, TreeStructureResponse]],
@@ -282,14 +279,6 @@ final class TreeViewState(
           .toSet
       }
     }.distinct
-
-  // ── Convenience accessors ─────────────────────────────────────
-  // The grid and the colours change through `chartState`'s edits (ADR-019:
-  // the owner changes its state).
-  /** Each requested selection's curves as answered (read-only). Vega-Lite spec built client-side. */
-  def curveCache: Signal[LoadState[Map[MitigationSelection, Map[NodeId, LECNodeSeries]]]] = chartState.curveCache.signal
-  /** Vega-Lite spec lifecycle for the LEC chart (read-only). */
-  def specSignal: Signal[LoadState[js.Dynamic]] = chartState.specSignal
 
   // ── Actions ───────────────────────────────────────────────────
 

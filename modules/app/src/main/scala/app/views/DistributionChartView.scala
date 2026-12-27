@@ -1,6 +1,6 @@
 package app.views
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 
 import scala.scalajs.js
 
@@ -49,10 +49,8 @@ object DistributionChartView:
   private val LoadingPreview: String           = "Loading preview…"
   private val IdleIcon: String                 = "📊"
 
-  /** The class of a frame's container, and the class that hides the frames
-    * while Vega's failure is shown. */
-  private val ContainerCls: String    = "distribution-chart-canvas"
-  private val FramesFailedCls: String = "chart-frames--failed"
+  /** The class of a frame's container. */
+  private val ContainerCls: String = "distribution-chart-canvas"
 
   /** The options of one embed. */
   private def embedOptions(): js.Dynamic =
@@ -141,7 +139,7 @@ object DistributionChartView:
 
       ChartFramesView(chartState.frames, ContainerCls, () => embedOptions(), _ => (), _ => (),
         msg => renderError$.set(Some(msg)))
-        .amend(cls(FramesFailedCls) <-- renderError$.signal.map(_.nonEmpty)),
+        .amend(cls(ChartFramesView.FailedCls) <-- renderError$.signal.map(_.nonEmpty)),
 
       // Coherence echo caption: Exact/Smoothed fit summary from the server response.
       child.maybe <-- chartState.coherenceCaptionSignal.map(_.map { caption =>
