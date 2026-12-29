@@ -133,3 +133,9 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/state/LoadState.scala
 - modules/app/src/test/scala/app/state/LoadStateSpec.scala
 - modules/server/src/main/scala/com/risquanter/register/services/pipeline/InvalidationHandler.scala
+- modules/app/src/test/scala/app/views/AnalyzeViewArrivalSpec.scala
+- modules/app/src/test/scala/app/views/AnalyzeViewPanelChartsSpec.scala
+- modules/app/src/test/scala/app/core/ZJSSpec.scala
+- modules/app/src/main/scala/app/components/CssDisplay.scala
+- modules/app/src/main/scala/app/components/AppShell.scala
+- modules/app/src/main/scala/app/components/FormCard.scala

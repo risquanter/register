@@ -1,6 +1,6 @@
 package app.components
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 
 /** Collapsible card for a Design-view form: a header row with a chevron and the
   * form title, and a body that shows/hides by `expanded`. The body is always
@@ -24,7 +24,9 @@ object FormCard:
     onHeaderActivate: () => Unit
   ): HtmlElement =
     // Strict mirror of `expanded` so the click handler can sample it (a plain
-    // Signal has no `.now()`).
+    // Signal has no `.now()`). The click needs the state as it is at the
+    // click: a collapsed header activates its form, an expanded one does
+    // nothing.
     val expandedNow: Var[Boolean] = Var(false)
     div(
       cls := "slot-card form-card",
@@ -42,7 +44,7 @@ object FormCard:
       ),
       div(
         cls := "slot-card-body",
-        display <-- expanded.map(if _ then "flex" else "none"),
+        CssDisplay.when(expanded, CssDisplay.Flex),
         body
       )
     )

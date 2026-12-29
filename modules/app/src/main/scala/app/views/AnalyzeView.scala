@@ -6,8 +6,8 @@ import zio.NonEmptyChunk
 
 import scala.scalajs.js
 
-import app.components.{FormInputs, BranchBar, BranchCard, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel, Switch}
-import app.chart.{CardPalette, ChartSeries, LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, KeptChart, PinnedAxes}
+import app.components.{FormInputs, BranchBar, BranchCard, CssDisplay, SlotPalettePicker, Icons, HistorySlider, LecChartControls, FailureNotice, MitigationPanel, Switch}
+import app.chart.{CardPalette, ChartInputs, LECSpecBuilder, ColorAssigner, CompareColorAssigner, CurveKey, GridColumn, KeptChart, PinnedAxes}
 import app.state.{TreeViewState, TreeHistoryState, AnalyzeQueryState, LoadState, ChartFrames, ChartHoverBridge, ChartParamStore, ScenarioState, AppConfigState, CardLayout, CardSeed, CompareLayout, CompareState, CompareSlot, CompareTarget, CurveGrid, LECChartState, SideSnapshot, SlotCoordinate, toCoordinate}
 import com.risquanter.register.domain.data.{LECNodeCurve, RiskNode, RiskTree}
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, TreeId}
@@ -106,11 +106,6 @@ object AnalyzeView:
   /** The HTML `inert` attribute, a contract with the browser: an element
     * holding it, and everything in it, takes no click and no focus. */
   private val InertAttr: HtmlAttr[Boolean] = htmlAttr("inert", BooleanAsAttrPresenceCodec)
-
-  /** The CSS `display` of the baseline's scenario control with its hover box,
-    * shown and hidden. */
-  private val ShownPicker: String  = "flex"
-  private val HiddenPicker: String = "none"
 
   /** One comparand slot's Overlay-chart inputs, combined per emission: the
     * curves its card draws, the nodes its card holds a checked box for, those
@@ -229,7 +224,7 @@ object AnalyzeView:
       * screen stays and the next chart is drawn once. Sides that have all
       * arrived and draw no curve give no series, which is the chart with axes
       * and no curve. */
-    val combinedChart: Signal[Either[LoadState[js.Dynamic], OverlayChart]] =
+    val combinedChart: Signal[Either[LoadState[js.Dynamic], ChartInputs]] =
       // Every input is deduplicated: each emission builds a NEW js.Dynamic in
       // overlay, and LECChartView draws a new frame per emission.
       // specSignal, the drawn curves and the visible sets are distinct at
@@ -266,7 +261,7 @@ object AnalyzeView:
                 val shown =
                   Option.unless(baselineHidden)((thisCurves, thisVisible)).toVector ++
                     comparandSides.map((_, input) => (input.curves, input.visible))
-                Right(OverlayChart(
+                Right(ChartInputs(
                   shown.exists((_, checked) => checked.nonEmpty),
                   arrival(shown).map { _ =>
                     CompareColorAssigner.pairForOverlay(baselineSide.toVector ++ comparandSides.map { (pi, input) =>
@@ -919,12 +914,11 @@ object AnalyzeView:
     )
 
 
-  /** One side-by-side panel's spec: the panel's curves' own lifecycle carried
-    * over the built spec, on the axes every panel shares. A panel with no
-    * curve takes its legend entries from `kept`. */
-  private def panelSpec(chart: PanelChart, axes: Option[PinnedAxes], kept: Option[KeptChart]): LoadState[js.Dynamic] =
-    chart.curves.map(LECSpecBuilder.build(_, matched = chart.matched, origin = chart.origin,
-      width = PanelChartWidth, height = PanelChartHeight, pinned = axes, kept = kept))
+  /** One side-by-side panel's spec: the chart of the panel's series, in
+    * their state, on the axes every panel shares. A panel with no curve takes
+    * its legend entries from `kept`. */
+  private def panelSpec(chart: ChartInputs, axes: Option[PinnedAxes], kept: Option[KeptChart]): LoadState[js.Dynamic] =
+    chart.series.map(LECSpecBuilder.buildFromSeries(_, width = PanelChartWidth, height = PanelChartHeight, pinned = axes, kept = kept))
 
   /** Whether the Overlay chart can be built: `Loaded` when every side holding
     * a checked box has its answer, `Loading` while one has not, `Failed` with
@@ -959,19 +953,16 @@ object AnalyzeView:
       case (LoadState.Loaded(_), _) | (_, LoadState.Loaded(_))  => LoadState.Loaded(())
       case (LoadState.Idle, LoadState.Idle)                     => LoadState.Idle
 
-  /** The Overlay chart: whether a visible card holds a checked box, and the
-    * chart's series once every such card's answer has arrived. */
-  private[views] final case class OverlayChart(anyChecked: Boolean, series: LoadState[Vector[ChartSeries]])
-
   /** What the Overlay chart keeps after `chart`: `KeptChart.after` over the
-    * Overlay series, and nothing while the baseline card's own chart is
-    * shown. */
+    * Overlay chart's inputs, and nothing while the baseline card's own chart
+    * is shown. The inputs say whether a visible card holds a checked box, and
+    * hold the chart's series once every such card's answer has arrived. */
   private[views] def overlayKeptAfter(
     previous: Option[KeptChart],
-    chart:    Either[LoadState[js.Dynamic], OverlayChart]
+    chart:    Either[LoadState[js.Dynamic], ChartInputs]
   ): Option[KeptChart] = chart match
     case Left(_)        => None
-    case Right(overlay) => KeptChart.after(previous, overlay.anyChecked, overlay.series)
+    case Right(overlay) => KeptChart.after(previous, overlay)
 
   /** One Side by side panel's inputs: whether the panel is shown, and its
     * card's drawn curves, checked nodes, matched nodes, curve colours and
@@ -985,49 +976,32 @@ object AnalyzeView:
     origin:  Option[String]
   )
 
-  /** One Side by side panel's chart: its curves paired with their colours,
-    * with the matched nodes and the legend origin. The curves are `Idle` for
-    * a panel that is not shown, and for one whose card holds no checked
-    * box. */
-  private[views] final case class PanelChart(
-    curves:  LoadState[Vector[(LECNodeCurve, GridColumn, HexColor)]],
-    matched: Set[NodeId],
-    origin:  Option[String]
-  ):
-    /** Whether the panel keeps what it kept: false for an `Idle` panel, which
-      * has nothing to draw. */
-    def anyChecked: Boolean = curves match
-      case LoadState.Idle                                                => false
-      case LoadState.Loading | LoadState.Loaded(_) | LoadState.Failed(_) => true
-
-    /** The panel's series, in the state of its curves. */
-    def series: LoadState[Vector[ChartSeries]] = curves.map(LECSpecBuilder.series(_, matched, origin))
-
   /** The Side by side panels' charts, the baseline's and one per slot, with
     * the axes the shown panels' curves give. */
-  private[views] final case class PanelCharts(axes: Option[PinnedAxes], baseline: PanelChart, slots: Vector[PanelChart])
+  private[views] final case class PanelCharts(axes: Option[PinnedAxes], baseline: ChartInputs, slots: Vector[ChartInputs])
 
-  /** The panels' charts from their inputs. While a shown panel whose card
-    * holds a checked box has not arrived, every such panel is `Loading`,
-    * except a failed one, which is `Failed` at once. A panel drawn before the
-    * others' answers arrive would be drawn again on other axes once they do.
-    * A failed panel adds no curve to the axes, so it holds no panel back. A
-    * shown panel whose card holds no checked box draws no chart, so it is
-    * `Idle` throughout.
+  /** The panels' charts from their inputs. A panel's chart holds a checked
+    * box when the panel is shown and its card holds one. While such a panel
+    * has not arrived, the series of every such panel are `Loading`, except
+    * those of a failed one, which are `Failed` at once. A panel drawn before
+    * the others' answers arrive would be drawn again on other axes once they
+    * do. A failed panel adds no curve to the axes, so it holds no panel back.
+    * A panel that is not shown, and one whose card holds no checked box,
+    * draws no chart, so its series are `Idle` throughout.
     */
   private[views] def panelCharts(baseline: PanelInput, slots: Vector[PanelInput]): PanelCharts =
     val shown = (baseline +: slots).filter(_.shown)
     val awaited = shown.exists(panel => panel.visible.nonEmpty && askedSide(panel.curves) == LoadState.Loading)
     def pairsOf(panel: PanelInput): Vector[(LECNodeCurve, GridColumn, HexColor)] =
       ColorAssigner.pairWithColors(curvesOf(panel.curves), panel.visible, panel.colors)
-    def chartOf(panel: PanelInput): PanelChart =
-      PanelChart(
-        (panel.shown, panel.visible.nonEmpty, awaited, panel.curves) match
-          case (false, _, _, _) | (true, false, _, _)                                       => LoadState.Idle
-          case (true, true, true, LoadState.Failed(failure))                                => LoadState.Failed(failure)
-          case (true, true, true, LoadState.Idle | LoadState.Loading | LoadState.Loaded(_)) => LoadState.Loading
-          case (true, true, false, curves)                                                  => curves.map(_ => pairsOf(panel)),
-        panel.matched, panel.origin)
+    def chartOf(panel: PanelInput): ChartInputs =
+      val checked = panel.shown && panel.visible.nonEmpty
+      val pairs: LoadState[Vector[(LECNodeCurve, GridColumn, HexColor)]] = (checked, awaited, panel.curves) match
+        case (false, _, _)                                                          => LoadState.Idle
+        case (true, true, LoadState.Failed(failure))                                => LoadState.Failed(failure)
+        case (true, true, LoadState.Idle | LoadState.Loading | LoadState.Loaded(_)) => LoadState.Loading
+        case (true, false, curves)                                                  => curves.map(_ => pairsOf(panel))
+      ChartInputs(checked, pairs.map(LECSpecBuilder.series(_, panel.matched, panel.origin)))
     PanelCharts(PinnedAxes.fromCurves(shown.flatMap(pairsOf).map(_._1)), chartOf(baseline), slots.map(chartOf))
 
   /** What the Side by side panels keep of the last charts that had a curve:
@@ -1042,8 +1016,8 @@ object AnalyzeView:
       (charts.baseline +: charts.slots).exists(_.anyChecked) match
         case false => None
         case true  => charts.axes.orElse(previous.axes),
-      KeptChart.after(previous.baseline, charts.baseline.anyChecked, charts.baseline.series),
-      previous.slots.zip(charts.slots).map((kept, chart) => KeptChart.after(kept, chart.anyChecked, chart.series))
+      KeptChart.after(previous.baseline, charts.baseline),
+      previous.slots.zip(charts.slots).map((kept, chart) => KeptChart.after(kept, chart))
     )
 
   /** One tile of the side-by-side grid: swatch + branch name header over
@@ -1101,7 +1075,7 @@ object AnalyzeView:
                 scenarioState.switchTo
               ).amend(InertAttr <-- pickersBlockedBy.map(_.nonEmpty)),
               pickersBlockedBy
-            ).amend(display <-- appConfigState.scenariosEnabled.signal.map(if _ then ShownPicker else HiddenPicker))
+            ).amend(CssDisplay.when(appConfigState.scenariosEnabled.signal, CssDisplay.Flex))
           ),
           selectBlockedBy = pickersBlockedBy,
           bare = true
@@ -1210,7 +1184,7 @@ object AnalyzeView:
       PinCurvesLabel,
       chart.curvesPinned,
       disabledWhile,
-      chart.curvesPinned.map(if _ then NoticeMessages.CurvesPinned else NoTooltip),
+      chart.curvesPinned.map { case true => NoticeMessages.CurvesPinned; case false => NoTooltip },
       chart.setCurvesPinned
     ).amend(cls := "form-preview-toggle")
 

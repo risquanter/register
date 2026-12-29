@@ -4,7 +4,7 @@ import com.raquo.laminar.api.L.*
 
 import app.chart.{ColorAssigner, CurveKey, GridColumn}
 import app.state.{TreeViewState, LoadState, ChartHoverBridge, CoverageBadge, LECChartState, MitigationReadout, MitigationToggle, SelectionEdit}
-import app.components.{Icons, ColorSwatchPicker, CurveSampleToggle, FailureNotice, FormInputs, MitigationPanel, TreeNodeRow}
+import app.components.{Icons, ColorSwatchPicker, CssDisplay, CurveSampleToggle, FailureNotice, FormInputs, MitigationPanel, TreeNodeRow}
 import com.risquanter.register.domain.data.{Mitigation, MitigationSpec, RiskTree, RiskNode, RiskLeaf, RiskPortfolio}
 import com.risquanter.register.domain.data.iron.{MitigationId, NodeId, SafeName}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
@@ -98,10 +98,6 @@ object TreeDetailView:
   /** The grid's columns that are not selections: the name column and the
     * column holding the add button. */
   private val FixedColumns: Int = 2
-
-  /** The CSS `display` of a shown table row and of a hidden one. */
-  private val ShownRow: String  = "table-row"
-  private val HiddenRow: String = "none"
 
   /** How many leading characters of a commit hash the pinned banner shows.
     * Chosen by this project; the history slider's tooltip shows as many. */
@@ -264,7 +260,7 @@ object TreeDetailView:
 
   /** Shows a table row while `shown` holds. */
   private def rowDisplay(shown: Signal[Boolean]): Modifier[HtmlElement] =
-    display <-- shown.map(if _ then ShownRow else HiddenRow)
+    CssDisplay.when(shown, CssDisplay.TableRow)
 
   /** The loaded card: one table whose columns are the grid's. */
   private def renderGrid(

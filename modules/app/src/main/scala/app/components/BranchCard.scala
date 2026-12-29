@@ -50,7 +50,7 @@ object BranchCard:
       ),
       div(
         cls := "slot-card-body",
-        display <-- open.signal.map(if _ then "flex" else "none"),
+        CssDisplay.when(open.signal, CssDisplay.Flex),
         body
       )
     )

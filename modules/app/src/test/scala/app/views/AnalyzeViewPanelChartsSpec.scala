@@ -3,10 +3,10 @@ package app.views
 import zio.test.*
 import io.github.iltotore.iron.{autoRefine, refineUnsafe}
 
-import app.chart.{CurveKey, GridColumn, KeptChart, LECSpecBuilder, PinnedAxes}
+import app.chart.{ChartInputs, ChartSeries, CurveKey, GridColumn, KeptChart, LECSpecBuilder, PinnedAxes}
 import app.core.{LocalProblem, ViewFailure}
 import app.state.LoadState
-import app.views.AnalyzeView.{DrawnCurves, OverlayChart, PanelChart, PanelInput, PanelsKept}
+import app.views.AnalyzeView.{DrawnCurves, PanelInput, PanelsKept}
 import com.risquanter.register.domain.data.{LECNodeCurve, LECPoint}
 import com.risquanter.register.domain.data.iron.{NodeId, ProbabilityConstraint, SafeName}
 import com.risquanter.register.domain.data.iron.HexColor.HexColor
@@ -62,68 +62,73 @@ object AnalyzeViewPanelChartsSpec extends ZIOSpecDefault:
   /** A shown panel whose card holds no checked box. */
   private val unchecked: PanelInput = panel(shown = true, LoadState.Idle, Set.empty)
 
-  private val firstPairs  = Vector((firstCurve, GridColumn.Inherent, firstColor))
-  private val secondPairs = Vector((secondCurve, GridColumn.Inherent, secondColor))
+  /** The series of one node's Inherent curve in `color`, as a panel with no
+    * matched node and no legend origin draws it. */
+  private def seriesOf(nodeCurve: LECNodeCurve, color: HexColor): Vector[ChartSeries] =
+    LECSpecBuilder.series(Vector((nodeCurve, GridColumn.Inherent, color)), matched = Set.empty, origin = None)
+
+  private val firstSeries  = seriesOf(firstCurve, firstColor)
+  private val secondSeries = seriesOf(secondCurve, secondColor)
 
   /** Two panels that have kept nothing yet. */
   private val nothingKept: PanelsKept = PanelsKept(None, None, Vector(None))
 
   /** An Overlay chart kept from the first curve. */
   private val overlayKept: KeptChart =
-    KeptChart(PinnedAxes(lossMax = 200.0, probabilityMax = 0.5), LECSpecBuilder.series(firstPairs, Set.empty, None))
+    KeptChart(PinnedAxes(lossMax = 200.0, probabilityMax = 0.5), firstSeries)
 
   def spec = suite("AnalyzeView.panelCharts")(
 
     test("when every shown panel has its answer, each draws its own curves in its own colours") {
       val charts = AnalyzeView.panelCharts(firstLoaded, Vector(secondLoaded))
       assertTrue(
-        charts.baseline.curves == LoadState.Loaded(firstPairs),
-        charts.slots.map(_.curves) == Vector(LoadState.Loaded(secondPairs))
+        charts.baseline.series == LoadState.Loaded(firstSeries),
+        charts.slots.map(_.series) == Vector(LoadState.Loaded(secondSeries))
       )
     },
 
     test("a panel that has its answer is Loading while another shown panel's request is in flight") {
       val charts = AnalyzeView.panelCharts(firstLoaded, Vector(secondLoading))
       assertTrue(
-        charts.baseline.curves == LoadState.Loading,
-        charts.slots.map(_.curves) == Vector(LoadState.Loading)
+        charts.baseline.series == LoadState.Loading,
+        charts.slots.map(_.series) == Vector(LoadState.Loading)
       )
     },
 
     test("a shown panel whose card holds no checked box is Idle while another panel loads") {
       val charts = AnalyzeView.panelCharts(unchecked, Vector(secondLoading))
       assertTrue(
-        charts.baseline.curves == LoadState.Idle,
-        charts.slots.map(_.curves) == Vector(LoadState.Loading)
+        charts.baseline.series == LoadState.Idle,
+        charts.slots.map(_.series) == Vector(LoadState.Loading)
       )
     },
 
     test("a shown panel whose card holds no checked box is Idle once the others have their answers") {
       val charts = AnalyzeView.panelCharts(firstLoaded, Vector(unchecked))
       assertTrue(
-        charts.baseline.curves == LoadState.Loaded(firstPairs),
-        charts.slots.map(_.curves) == Vector(LoadState.Idle)
+        charts.baseline.series == LoadState.Loaded(firstSeries),
+        charts.slots.map(_.series) == Vector(LoadState.Idle)
       )
     },
 
     test("a panel that is not shown is Idle, whatever its curves and checked boxes") {
       val hidden = secondLoaded.copy(shown = false)
       val charts = AnalyzeView.panelCharts(firstLoaded, Vector(hidden))
-      assertTrue(charts.slots.map(_.curves) == Vector(LoadState.Idle))
+      assertTrue(charts.slots.map(_.series) == Vector(LoadState.Idle))
     },
 
     test("a panel that is not shown does not hold the shown panels at Loading") {
       val hidden = secondLoading.copy(shown = false)
       val charts = AnalyzeView.panelCharts(firstLoaded, Vector(hidden))
-      assertTrue(charts.baseline.curves == LoadState.Loaded(firstPairs))
+      assertTrue(charts.baseline.series == LoadState.Loaded(firstSeries))
     },
 
     test("a failed panel is Failed, and a panel that has its answer beside it draws its curves") {
       val failed = panel(shown = true, LoadState.Failed(failure), Set(nid(2)))
       val charts = AnalyzeView.panelCharts(firstLoaded, Vector(failed))
       assertTrue(
-        charts.baseline.curves == LoadState.Loaded(firstPairs),
-        charts.slots.map(_.curves) == Vector(LoadState.Failed(failure))
+        charts.baseline.series == LoadState.Loaded(firstSeries),
+        charts.slots.map(_.series) == Vector(LoadState.Failed(failure))
       )
     },
 
@@ -131,8 +136,8 @@ object AnalyzeViewPanelChartsSpec extends ZIOSpecDefault:
       val failed = panel(shown = true, LoadState.Failed(failure), Set(nid(2)))
       val charts = AnalyzeView.panelCharts(firstLoaded, Vector(failed, secondLoading))
       assertTrue(
-        charts.baseline.curves == LoadState.Loading,
-        charts.slots.map(_.curves) == Vector(LoadState.Failed(failure), LoadState.Loading)
+        charts.baseline.series == LoadState.Loading,
+        charts.slots.map(_.series) == Vector(LoadState.Failed(failure), LoadState.Loading)
       )
     },
 
@@ -140,14 +145,14 @@ object AnalyzeViewPanelChartsSpec extends ZIOSpecDefault:
       val due = panel(shown = true, LoadState.Idle, Set(nid(2)))
       val charts = AnalyzeView.panelCharts(firstLoaded, Vector(due))
       assertTrue(
-        charts.baseline.curves == LoadState.Loading,
-        charts.slots.map(_.curves) == Vector(LoadState.Loading)
+        charts.baseline.series == LoadState.Loading,
+        charts.slots.map(_.series) == Vector(LoadState.Loading)
       )
     },
 
     test("an answer with no curve for the checked box is Loaded with nothing to draw") {
       val empty = panel(shown = true, LoadState.Loaded(Map.empty), Set(nid(1)))
-      assertTrue(AnalyzeView.panelCharts(empty, Vector.empty).baseline.curves == LoadState.Loaded(Vector.empty))
+      assertTrue(AnalyzeView.panelCharts(empty, Vector.empty).baseline.series == LoadState.Loaded(Vector.empty))
     },
 
     test("the axes span the curves of every shown panel") {
@@ -198,19 +203,20 @@ object AnalyzeViewPanelChartsSpec extends ZIOSpecDefault:
 
     test("the Overlay keeps its chart while its series have not arrived, and drops it once no box is checked") {
       assertTrue(
-        AnalyzeView.overlayKeptAfter(Some(overlayKept), Right(OverlayChart(anyChecked = true, LoadState.Loading))) == Some(overlayKept),
-        AnalyzeView.overlayKeptAfter(Some(overlayKept), Right(OverlayChart(anyChecked = false, LoadState.Idle))).isEmpty
+        AnalyzeView.overlayKeptAfter(Some(overlayKept), Right(ChartInputs(anyChecked = true, LoadState.Loading))) == Some(overlayKept),
+        AnalyzeView.overlayKeptAfter(Some(overlayKept), Right(ChartInputs(anyChecked = false, LoadState.Idle))).isEmpty
       )
     },
 
-    test("an Idle panel keeps nothing, and a Loading, Loaded or Failed panel keeps what it kept") {
-      def chart(curves: LoadState[Vector[(LECNodeCurve, GridColumn, HexColor)]]): PanelChart =
-        PanelChart(curves, matched = Set.empty, origin = None)
+    test("a panel's chart holds a checked box when the panel is shown and its card holds one, whatever the state of its curves") {
+      def chart(input: PanelInput): ChartInputs = AnalyzeView.panelCharts(input, Vector.empty).baseline
       assertTrue(
-        !chart(LoadState.Idle).anyChecked,
-        chart(LoadState.Loading).anyChecked,
-        chart(LoadState.Loaded(Vector.empty)).anyChecked,
-        chart(LoadState.Failed(failure)).anyChecked
+        !chart(unchecked).anyChecked,
+        !chart(firstLoaded.copy(shown = false)).anyChecked,
+        chart(secondLoading).anyChecked,
+        chart(panel(shown = true, LoadState.Loaded(Map.empty), Set(nid(1)))).anyChecked,
+        chart(panel(shown = true, LoadState.Failed(failure), Set(nid(1)))).anyChecked,
+        chart(panel(shown = true, LoadState.Idle, Set(nid(1)))).anyChecked
       )
     }
   )

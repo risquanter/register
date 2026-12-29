@@ -122,6 +122,10 @@ object PinnedAxes:
       PinnedAxes(lossMax, probabilityCeiling(withData))
     }
 
+/** What a chart is drawn from: whether a card it draws holds a checked box,
+  * and its series in the state of their curves. */
+final case class ChartInputs(anyChecked: Boolean, series: LoadState[Vector[ChartSeries]])
+
 /** The last chart that had a curve: its axes, and its series, whose legend
   * entries a chart with no curve keeps. */
 final case class KeptChart(axes: PinnedAxes, series: Vector[ChartSeries])
@@ -140,11 +144,11 @@ object KeptChart:
       case (true, Some(axes)) => Some(KeptChart(axes, series))
       case (true, None)       => previous
 
-  /** What a chart keeps after `series`: `next` over them once loaded. Series
-    * that have not loaded leave the chart kept as it is, or drop it when no
-    * box is checked. */
-  def after(previous: Option[KeptChart], anyChecked: Boolean, series: LoadState[Vector[ChartSeries]]): Option[KeptChart] =
-    next(previous, anyChecked, series.toOption.getOrElse(Vector.empty))
+  /** What a chart keeps after `inputs`: `next` over their series once
+    * loaded. Series that have not loaded leave the chart kept as it is, or
+    * drop it when no box is checked. */
+  def after(previous: Option[KeptChart], inputs: ChartInputs): Option[KeptChart] =
+    next(previous, inputs.anyChecked, inputs.series.toOption.getOrElse(Vector.empty))
 
 /** Client-side Vega-Lite v6 specification builder for LEC curves.
   *
@@ -258,69 +262,50 @@ object LECSpecBuilder:
   def labelOf(curve: LECNodeCurve, column: GridColumn): String =
     s"${curve.name.value} (${GridColumn.label(column)})"
 
-  /** Build a Vega-Lite spec from paired curve data and colours.
+  /** The series of one card's `curves`, each with the series id and the
+    * label its node and column give.
     *
-    * The interpolation mode and annotation-toggle visibility are driven live
-    * off the Vega view's signals by `ChartParams.applyTo` — the spec only
-    * declares those signals at their defaults (`Interpolation.default`, and
-    * every switch off), so no initial-value parameter is taken here.
-    *
-    * @param curves        Ordered triples of (curve data, the column it is
-    *                      under, assigned colour)
-    * @param matched       The nodes whose curves the matches highlight keeps
-    *                      at full strength
-    * @param origin        Second legend line for every series ("branch ·
-    *                      tree") — the legend format is the same in every
-    *                      mode, so single-tree and compare read alike
-    * @param width         Chart width in pixels
-    * @param height        Chart height in pixels
-    * @param pinned        Explicit axis extents; `None` keeps the automatic
-    *                      per-spec extents
-    * @param kept          The last chart that had a curve, whose axes and
-    *                      legend entries a chart with no curve takes
-    * @param responsive    When true, `width`/`height` become `"container"` so
-    *                      the chart fills its box (single/overlay Analyze
-    *                      chart); false keeps the fixed pixel size (side-by-side
-    *                      panels, Design preview)
-    * @param zoomable      When true, adds a `bind:"scales"` interval param so
-    *                      the two continuous axes pan/zoom in place
-    * @return Vega-Lite spec as `js.Dynamic`, ready for `vegaEmbed`
+    * @param curves  Ordered triples of (curve data, the column it is under,
+    *                assigned colour)
+    * @param matched The nodes whose curves the matches highlight keeps at
+    *                full strength
+    * @param origin  Second legend line for every series ("branch · tree")
     */
-  def build(
-    curves: Vector[(LECNodeCurve, GridColumn, HexColor)],
-    matched: Set[NodeId],
-    origin: Option[String],
-    width: Int = VegaSpecShared.DefaultChartWidth,
-    height: Int = DefaultHeight,
-    pinned: Option[PinnedAxes],
-    kept: Option[KeptChart],
-    responsive: Boolean = false,
-    zoomable: Boolean = false
-  ): js.Dynamic =
-    buildFromSeries(series(curves, matched, origin), width, height, pinned, kept, responsive, zoomable)
-
-  /** The series of `curves`, each with its default series id and label. */
   def series(curves: Vector[(LECNodeCurve, GridColumn, HexColor)], matched: Set[NodeId], origin: Option[String]): Vector[ChartSeries] =
     curves.map { case (nc, column, color) =>
       ChartSeries(nc, column, color, seriesIdOf(CurveKey(nc.id, column)), labelOf(nc, column), origin,
         matched.contains(nc.id))
     }
 
-  /** Same as `build`, but each curve's series identity (`seriesId` — the
-    * data points, colour-scale domain, and legend match) AND its legend
-    * label are given explicitly instead of the defaults (`nc.id.value` /
-    * `nc.name`). Needed when two curves share the same `NodeId` (e.g. the
-    * same node's curve fetched from two different branches for an Overlay
-    * comparison) — `NodeId` alone can't disambiguate them, and it can't be
-    * faked with a synthetic string since it's Iron-refined to a real ULID;
-    * the caller likewise says how the legend names each side
-    * ("Root — main · Tree A"). `build` delegates here with those defaults.
+  /** Builds a Vega-Lite spec from `series`, ready for `vegaEmbed`. Each
+    * series carries its own identity (`seriesId`: the data points, the
+    * colour-scale domain and the legend match) and its own legend label, so
+    * two curves of one node, such as one node's curve on two branches of an
+    * Overlay comparison, stay apart.
     *
     * With a point on some series, the chart is drawn. With no series, the
     * axes of `pinned`, or else of `kept`, are drawn with no curve, and the
     * legend entries of `kept` take their space and are not visible, so the
     * plot keeps its size. With neither, and with series that hold no point,
     * `NoDataMessage` is drawn.
+    *
+    * The interpolation mode and the visibility of the annotations are driven
+    * off the Vega view's signals by `ChartParams.applyTo`. The spec declares
+    * those signals at their defaults (`Interpolation.default`, and every
+    * switch off), so no initial value is taken here.
+    *
+    * @param width      Chart width in pixels
+    * @param height     Chart height in pixels
+    * @param pinned     Explicit axis extents; `None` keeps the automatic
+    *                   per-spec extents
+    * @param kept       The last chart that had a curve, whose axes and legend
+    *                   entries a chart with no curve takes
+    * @param responsive When true, `width`/`height` become `"container"` so
+    *                   the chart fills its box (the single and Overlay Analyze
+    *                   chart); false keeps the fixed pixel size (the Side by
+    *                   side panels)
+    * @param zoomable   When true, adds a `bind:"scales"` interval param so
+    *                   the two continuous axes pan/zoom in place
     */
   def buildFromSeries(
     series: Vector[ChartSeries],

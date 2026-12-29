@@ -15,8 +15,9 @@ BATS green on 2026-12-26, and their browser checks are outstanding. The
 changes to MTR-D-45 and MTR-D-57 that the user ruled on 2026-12-27, and
 MTR-D-58, are implemented, with every test tier but BATS green on
 2026-12-27, and their browser checks are outstanding. The change to MTR-D-57
-that the user ruled on 2026-12-29, and MTR-D-59, are implemented, with
-`app/test` green on 2026-12-29.
+that the user ruled on 2026-12-29, and MTR-D-59, are implemented, with every
+test tier but BATS green on 2026-12-29, and their browser checks are
+outstanding.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`.
@@ -947,7 +948,7 @@ object GridColumn:
 ```
 
 `ChartSeries` holds `column: GridColumn`.
-`LECSpecBuilder.build` takes `curves: Vector[(LECNodeCurve, GridColumn, HexColor)]`.
+`LECSpecBuilder.series` takes `curves: Vector[(LECNodeCurve, GridColumn, HexColor)]`.
 `seriesIdOf(node: NodeId, column: GridColumn): String` gives the bare node id
 for Inherent and the node id followed by `~` and the column's label otherwise.
 `labelOf(curve: LECNodeCurve, column: GridColumn): String` gives the node's
@@ -3096,8 +3097,8 @@ val matchedDrawn: Signal[Set[NodeId]]
 ```
 
 `curveColorMap` reads the grid, the picked colours, the preview and the
-card's palette, and no longer the matches. `specSignal` passes `matchedDrawn`
-to `build`. `queryColoured` goes.
+card's palette, and no longer the matches. `chartInputs` passes `matchedDrawn`
+to `LECSpecBuilder.series`. `queryColoured` goes.
 
 `modules/app/src/main/scala/app/state/CompareState.scala`:
 
@@ -4048,7 +4049,7 @@ of each column drawn. The user ruled that it goes, and that each entry of the
 curve legend shows the marker of its column, in the curve's colour, in front
 of the curve's name.
 
-In `LECSpecBuilder.build`, the marker layer's `shape` encoding takes the colour
+In `LECSpecBuilder`'s chart, the marker layer's `shape` encoding takes the colour
 encoding's field, title and legend, so that Vega-Lite draws the two channels as
 one legend:
 
@@ -5197,8 +5198,8 @@ have their answers stay `Loading` until every loading panel arrives. The
 failed panel is `Failed` at once, and it adds no curve to the axes. A shown
 panel whose card holds no checked box draws no chart, so it stays on its hint
 throughout. The function `panelCharts` in the `AnalyzeView` object holds this
-rule, visible to the `views` package with its types `PanelInput`, `PanelChart`
-and `PanelCharts`, and
+rule, visible to the `views` package with its types `PanelInput` and
+`PanelCharts`, and
 `modules/app/src/test/scala/app/views/AnalyzeViewPanelChartsSpec.scala` tests
 it.
 
@@ -5292,18 +5293,19 @@ object KeptChart:
   def next(previous: Option[KeptChart], anyChecked: Boolean, series: Vector[ChartSeries]): Option[KeptChart]
 ```
 
-`LECSpecBuilder.build` and `LECSpecBuilder.buildFromSeries` take one more
-parameter after `pinned`, with no default:
+`LECSpecBuilder.buildFromSeries` takes one more parameter after `pinned`, with
+no default:
 
 ```scala
     kept: Option[KeptChart],
 ```
 
-`LECSpecBuilder.series` is taken out of `build`, which calls it, so a caller
-of `build` can hand its series to `KeptChart.next`:
+`LECSpecBuilder.series` gives the series of one card's curves. A caller hands
+them to `buildFromSeries` and to the scan that keeps the chart:
 
 ```scala
-  /** The series of `curves`, each with its default series id and label. */
+  /** The series of one card's `curves`, each with the series id and the
+    * label its node and column give. */
   def series(curves: Vector[(LECNodeCurve, GridColumn, HexColor)], matched: Set[NodeId], origin: Option[String]): Vector[ChartSeries]
 ```
 
@@ -5320,10 +5322,10 @@ keeps the Overlay chart's, and one for each Side by side panel. A Side by side
 panel with no curve takes the axes the panels share through `pinned`. Where no
 panel has a curve, `pinned` is the shared axes last computed, kept the same
 way. The Overlay chart keeps nothing while the baseline card's own chart is
-shown, which keeps its own. The scans carry these types: `ChartInputs`,
-private in the `LECChartState` object, and `OverlayChart`, `PanelInput`,
-`PanelChart`, `PanelCharts` and `PanelsKept` in the `AnalyzeView` object,
-visible to the `views` package for their tests. The scan steps
+shown, which keeps its own. The scans carry these types: `ChartInputs` of
+MTR-D-59, in the `app.chart` package, and `PanelInput`, `PanelCharts` and
+`PanelsKept` in the `AnalyzeView` object, visible to the `views` package for
+their tests. The scan steps
 `overlayKeptAfter` and `panelsKeptAfter` in the `AnalyzeView` object are
 visible to that package too.
 
@@ -5357,11 +5359,8 @@ For a `Loading` state after a `Loaded` one, its step
 no test of its own. No action (none): `withoutPoints` and the third case of
 `buildFromSeries` are plain functions.
 
-Family search, for the same members. No action (keep): `ChartInputs` stays a
-type. The nearest member is `PanelChart`, which holds the same curves, matched
-nodes and origin, and derives whether a box is checked from its curves, where
-`ChartInputs` is told. No action (keep): `OverlayChart` holds series and no
-curves, because the Overlay's series come from `CompareColorAssigner`. No
+Family search, for the same members. Action (generalise), taken by MTR-D-59:
+one type, `ChartInputs`, holds what each of the three charts is drawn from. No
 action (keep): `PanelInput`, `PanelCharts` and `PanelsKept` each hold what one
 step of the panel scan reads or writes, and
 `grep -rnE "case class [A-Za-z]+\(axes: Option\[PinnedAxes\]" modules/app/src/main/scala`
@@ -5376,10 +5375,11 @@ three inputs of `KeptChart.next`, and its two calls of the builder pass
 `kept = None`. `AnalyzeViewPanelChartsSpec` tests `panelsKeptAfter` and
 `overlayKeptAfter`.
 
-### MTR-D-59 — four duplicates the routine review found are removed
+### MTR-D-59 — five duplicates the routine reviews found are removed
 
-The routine review of 2026-12-29 found four jobs written at more than one
-site. The user approved their removal on 2026-12-29.
+The first routine review of 2026-12-29 found four jobs written at more than
+one site. The second found a fifth: three types held what a chart is drawn
+from. The user approved each removal on 2026-12-29.
 
 `modules/app/src/main/scala/app/chart/VegaSpecShared.scala` gets a chart's
 size, which `emptyMessageSpec` and `LECSpecBuilder`'s chart both wrote:
@@ -5390,20 +5390,37 @@ size, which `emptyMessageSpec` and `LECSpecBuilder`'s chart both wrote:
   def sizeField(responsive: Boolean, pixels: Int): js.Any
 ```
 
-The `KeptChart` companion in
-`modules/app/src/main/scala/app/chart/LECSpecBuilder.scala` gets the step that
+`modules/app/src/main/scala/app/chart/LECSpecBuilder.scala` gets one type for
+what a chart is drawn from, and the `KeptChart` companion gets the step that
 three scans wrote:
 
 ```scala
-  /** What a chart keeps after `series`: `next` over them once loaded. Series
-    * that have not loaded leave the chart kept as it is, or drop it when no
-    * box is checked. */
-  def after(previous: Option[KeptChart], anyChecked: Boolean, series: LoadState[Vector[ChartSeries]]): Option[KeptChart]
+/** What a chart is drawn from: whether a card it draws holds a checked box,
+  * and its series in the state of their curves. */
+final case class ChartInputs(anyChecked: Boolean, series: LoadState[Vector[ChartSeries]])
+
+object KeptChart:
+  /** What a chart keeps after `inputs`: `next` over their series once
+    * loaded. Series that have not loaded leave the chart kept as it is, or
+    * drop it when no box is checked. */
+  def after(previous: Option[KeptChart], inputs: ChartInputs): Option[KeptChart]
 ```
 
 `LECChartState.keptAfter` and `AnalyzeView.panelKeptAfter` are deleted.
-`ChartInputs` and `PanelChart` each get `def series: LoadState[Vector[ChartSeries]]`,
-which the scans pass to `after`.
+`ChartInputs` replaces three types: the private `ChartInputs` of the
+`LECChartState` object, and `OverlayChart` and `PanelChart` of the
+`AnalyzeView` object. Each site builds its series once, where it builds its
+`ChartInputs`, and the three charts call `LECSpecBuilder.buildFromSeries` on
+them. `LECSpecBuilder.build` is deleted, because no site calls it. These
+signatures in the `AnalyzeView` object change with the type:
+
+```scala
+  private[views] final case class PanelCharts(axes: Option[PinnedAxes], baseline: ChartInputs, slots: Vector[ChartInputs])
+  private[views] def overlayKeptAfter(previous: Option[KeptChart], chart: Either[LoadState[js.Dynamic], ChartInputs]): Option[KeptChart]
+```
+
+`panelCharts` sets `anyChecked` to "the panel is shown and its card holds a
+checked box". No behaviour changes.
 
 `modules/app/src/main/scala/app/core/ZJS.scala` gets the write that five sites
 wrote, in `ScenarioListState` twice, `TreeHistoryState`, `LECChartState` and
@@ -5423,7 +5440,11 @@ wrote, in `ScenarioListState` twice, `TreeHistoryState`, `LECChartState` and
 
 Structure check. No action (none): `sizeField` is a plain function. No action
 (none): `after` is the step of a scan. Tested with `Loading` series and a box
-checked, which gives `previous`. No action (none): `writeChangedInto`
+checked, which gives `previous`. No action (holds, representable against
+meaningful): `ChartInputs` holds two times four value shapes. With
+`anyChecked` false the chart draws nothing and keeps nothing, whatever the
+state of the series. With it true, each of the four states has its own
+meaning. No action (none): `writeChangedInto`
 subscribes and writes. Tested with the events 1, 1, 2, 2, 1 into a `Var`
 holding 0, which writes 1, 2, 1.
 
@@ -5431,13 +5452,17 @@ Family search. Action (generalise), taken: `sizeField` covers the two lines of
 `emptyMessageSpec` and the local function of `LECSpecBuilder`.
 `grep -rn '"container"' modules/app/src/main/scala` returned those sites
 alone. Action (replace), taken: `after` replaces the bodies of `keptAfter`,
-`panelKeptAfter` and one arm of `overlayKeptAfter`. Action (replace), taken:
-`writeChangedInto` replaces the five copies. No action (keep): the two writes
+`panelKeptAfter` and one arm of `overlayKeptAfter`. Action (generalise),
+taken: `OverlayChart`, which held a checked flag and series in their state,
+becomes `ChartInputs` and covers the single chart and the panels. Action
+(replace), taken: `writeChangedInto` replaces the five copies. No action (keep): the two writes
 in `TreeViewState`'s refresh stay, because one event there writes two `Var`s.
 
 Tests. `VegaSpecSharedSpec` tests `sizeField`, `LECSpecBuilderSpec` tests
 `after`, and a new spec, `modules/app/src/test/scala/app/core/ZJSSpec.scala`,
-tests `writeChangedInto`.
+tests `writeChangedInto`. The panel tests of `AnalyzeViewPanelChartsSpec`
+compare each panel's series, where they compared its curves paired with
+colours, and one test states `anyChecked` for a panel in each state.
 
 ### Files
 
@@ -5474,10 +5499,19 @@ Every file below is on the inventory.
   `modules/app/src/main/scala/app/components/SlotPalettePicker.scala`,
   `modules/common/src/main/scala/com/risquanter/register/domain/data/RiskTree.scala`,
   `modules/server/src/main/scala/com/risquanter/register/services/QueryServiceLive.scala`,
-  `modules/server/src/main/scala/com/risquanter/register/services/cache/MitigationScopeResolver.scala`
-  and
+  `modules/server/src/main/scala/com/risquanter/register/services/cache/MitigationScopeResolver.scala`,
   `modules/server/src/main/scala/com/risquanter/register/services/pipeline/InvalidationHandler.scala`
+  and
+  `modules/server/src/main/scala/com/risquanter/register/foladapter/RiskTreeKnowledgeBase.scala`
   (MTR-D-56)
+- `modules/app/src/test/scala/app/views/AnalyzeViewArrivalSpec.scala` and
+  `modules/app/src/test/scala/app/views/AnalyzeViewPanelChartsSpec.scala`
+  (MTR-D-57, MTR-D-58)
+- `modules/app/src/main/scala/app/chart/VegaSpecShared.scala`,
+  `modules/app/src/test/scala/app/chart/VegaSpecSharedSpec.scala`,
+  `modules/app/src/main/scala/app/core/ZJS.scala`,
+  `modules/app/src/test/scala/app/core/ZJSSpec.scala` and
+  `modules/app/src/main/scala/app/state/ChangedNodesState.scala` (MTR-D-59)
 
 ### Verification
 

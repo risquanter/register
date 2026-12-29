@@ -5,7 +5,7 @@ import com.raquo.laminar.api.L.*
 import scala.scalajs.js
 import zio.prelude.Validation
 
-import app.chart.{CardPalette, ChartSeries, ColorAssigner, CurveKey, GridColumn, KeptChart, LECSpecBuilder, UserColumn}
+import app.chart.{CardPalette, ChartInputs, ColorAssigner, CurveKey, GridColumn, KeptChart, LECSpecBuilder, UserColumn}
 import app.chart.ColorAssigner.CurveColorKey
 import app.core.ZJS.*
 import app.core.{LocalProblem, RequestFailure, ViewFailure}
@@ -263,36 +263,33 @@ final class LECChartState(
       // lastHeld re-emits on every tree state; an equal result is not passed on.
       .distinct
 
-  /** What the chart is built from: the drawn curves paired with their
-    * colours, whether a box is checked, the matched nodes and the legend
-    * origin. */
+  /** What the chart is built from: whether a box is checked, and the series
+    * of the drawn curves, each with its colour, its matches highlight and
+    * the legend origin. */
   // All inputs are deduplicated (structural equality on LoadState/Set/Map — at
   // their definitions above): every emission builds a NEW js.Dynamic in
   // `specSignal`, and LECChartView draws a new frame for it. Without the
   // dedup, any no-op Var write upstream (e.g. TreeDetailView's
   // close-picker-on-any-click → clearPreview chain) drew the chart again on
   // every plain tree click.
-  private val chartInputs: Signal[LECChartState.ChartInputs] =
+  private val chartInputs: Signal[ChartInputs] =
     drawnCurves
       .combineWith(visibleCurves, curveColorMap, matchedDrawn, origin)
       .map { (drawnState, visible, colorMap, matched, o) =>
-        LECChartState.ChartInputs(visible.nonEmpty, drawnState.map(ColorAssigner.pairWithColors(_, visible, colorMap)), matched, o)
+        ChartInputs(
+          visible.nonEmpty,
+          drawnState.map(drawn => LECSpecBuilder.series(ColorAssigner.pairWithColors(drawn, visible, colorMap), matched, o)))
       }
 
   /** The last chart that had a curve, which a chart with checked boxes and no
     * curve takes its axes and its legend entries from. Nothing while no box
     * is checked. */
   private val keptChart: Signal[Option[KeptChart]] =
-    chartInputs.scanLeft(inputs => KeptChart.after(None, inputs.anyChecked, inputs.series))((previous, inputs) =>
-      KeptChart.after(previous, inputs.anyChecked, inputs.series))
+    chartInputs.scanLeft(KeptChart.after(None, _))(KeptChart.after)
 
-  /** Complete Vega-Lite spec ready for `vegaEmbed`, derived reactively from
-    * the drawn curves, visible node set, colour assignments and matched
-    * nodes.
-    *
-    * Composes `ColorAssigner.pairWithColors` → `LECSpecBuilder.build`
-    * inside `LoadState.map`, eliminating manual Idle/Loading/Failed threading.
-    */
+  /** The Vega-Lite spec of the card's chart, ready for `vegaEmbed`: the
+    * chart of the card's series in the state of its drawn curves, and `Idle`
+    * while no box is checked. */
   val specSignal: Signal[LoadState[js.Dynamic]] =
     chartInputs.combineWith(keptChart).map { (inputs, kept) =>
       inputs.anyChecked match
@@ -302,17 +299,7 @@ final class LECChartState(
         // to Idle, and LECChartView would start drawing a chart for it.
         case false => LoadState.Idle
         case true  =>
-          inputs.curves.map { curves =>
-            LECSpecBuilder.build(
-              curves,
-              matched = inputs.matched,
-              origin = inputs.origin,
-              pinned = None,
-              kept = kept,
-              responsive = true,
-              zoomable = true
-            )
-          }
+          inputs.series.map(LECSpecBuilder.buildFromSeries(_, pinned = None, kept = kept, responsive = true, zoomable = true))
     }
 
   // ── Grid edits (ADR-019: the owner changes its state) ────────
@@ -488,18 +475,6 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
       getWorkspaceLECCurvesMultiEndpoint(
         (userIdAccessor(), key, treeId, IncludeProvenance, request, branch, at, OmitAbsent)
       ).toOutcomeEventStream
-
-  /** What a card's chart is built from: whether the card holds a checked box,
-    * its drawn curves paired with their colours, the matched nodes and the
-    * legend origin. */
-  private final case class ChartInputs(
-    anyChecked: Boolean,
-    curves:     LoadState[Vector[(LECNodeCurve, GridColumn, HexColor)]],
-    matched:    Set[NodeId],
-    origin:     Option[String]
-  ):
-    /** The chart's series, in the state of its curves. */
-    def series: LoadState[Vector[ChartSeries]] = curves.map(LECSpecBuilder.series(_, matched, origin))
 
   /** The value last loaded, kept while a reload is in flight and after a
     * failure. `None` until a first load. */

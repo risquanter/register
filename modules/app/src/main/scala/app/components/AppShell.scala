@@ -1,6 +1,6 @@
 package app.components
 
-import com.raquo.laminar.api.L.{*, given}
+import com.raquo.laminar.api.L.*
 import app.state.{NavigationState, Section, GlobalError}
 import app.views.ErrorBanner
 
@@ -74,7 +74,7 @@ object AppShell:
   ): HtmlElement =
     div(
       cls := "view-container",
-      display <-- navState.isActive(section).map(if _ then "block" else "none"),
+      CssDisplay.when(navState.isActive(section), CssDisplay.Block),
       view
     )
 

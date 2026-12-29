@@ -38,7 +38,7 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
   )
 
   private def build(matched: Set[NodeId]): js.Dynamic =
-    LECSpecBuilder.build(curves, matched, origin = None, pinned = None, kept = None)
+    LECSpecBuilder.buildFromSeries(LECSpecBuilder.series(curves, matched, origin = None), pinned = None, kept = None)
 
   /** The series of `curves`, and the chart they leave kept. */
   private val series = LECSpecBuilder.series(curves, matched = Set.empty, origin = None)
@@ -134,9 +134,11 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
 
     test("a series with no point has no name row among the others") {
       val empty = curve(outage).copy(curve = Vector.empty)
-      val spec  = LECSpecBuilder.build(
-        Vector((curve(fraud), GridColumn.Inherent, colour), (empty, GridColumn.Residual, colour)),
-        Set.empty, origin = None, pinned = None, kept = None)
+      val spec  = LECSpecBuilder.buildFromSeries(
+        LECSpecBuilder.series(
+          Vector((curve(fraud), GridColumn.Inherent, colour), (empty, GridColumn.Residual, colour)),
+          Set.empty, origin = None),
+        pinned = None, kept = None)
       assertTrue(
         nameRows(spec).map(_.selectDynamic(VegaSpecShared.SeriesIdField).asInstanceOf[String]) ==
           List(LECSpecBuilder.seriesIdOf(CurveKey(fraud, GridColumn.Inherent)))
@@ -235,20 +237,21 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
 
     test("KeptChart.after, series that have not loaded: the previous chart stays kept while a box is checked") {
       assertTrue(
-        KeptChart.after(Some(kept), anyChecked = true, LoadState.Loading) == Some(kept),
-        KeptChart.after(Some(kept), anyChecked = true, LoadState.Idle) == Some(kept)
+        KeptChart.after(Some(kept), ChartInputs(anyChecked = true, LoadState.Loading)) == Some(kept),
+        KeptChart.after(Some(kept), ChartInputs(anyChecked = true, LoadState.Idle)) == Some(kept)
       )
     },
 
     test("KeptChart.after, series that have not loaded and no box checked: nothing is kept") {
-      assertTrue(KeptChart.after(Some(kept), anyChecked = false, LoadState.Loading).isEmpty)
+      assertTrue(KeptChart.after(Some(kept), ChartInputs(anyChecked = false, LoadState.Loading)).isEmpty)
     },
 
     test("KeptChart.after, loaded series: what KeptChart.next gives for them") {
       val one = series.take(1)
       assertTrue(
-        KeptChart.after(Some(kept), anyChecked = true, LoadState.Loaded(one)) == KeptChart.next(Some(kept), anyChecked = true, one),
-        KeptChart.after(Some(kept), anyChecked = true, LoadState.Loaded(Vector.empty)) == Some(kept)
+        KeptChart.after(Some(kept), ChartInputs(anyChecked = true, LoadState.Loaded(one))) ==
+          KeptChart.next(Some(kept), anyChecked = true, one),
+        KeptChart.after(Some(kept), ChartInputs(anyChecked = true, LoadState.Loaded(Vector.empty))) == Some(kept)
       )
     }
   )
