@@ -209,12 +209,12 @@ object AnalyzeView:
             slot.treeViewState.chartState.curveColorMap)(SlotOverlayInput.apply)
       }).map(_.toVector)
 
-    /** What the single chart surface draws (used for both layouts whenever
-      * the panel grid is not shown). No visible comparand side → the
-      * baseline's own single-branch spec, untouched (baseline hidden with no
-      * comparands → Idle). Overlay with visible comparands → the baseline
-      * (unless hidden) plus every visible comparand contributes its own
-      * grid's curves, coloured by branch family (`CompareColorAssigner`).
+    /** What the single chart surface draws whenever the panel grid is not
+      * shown. No visible comparand side → the baseline's own single-branch
+      * spec, untouched (baseline hidden with no comparands → Idle). A visible
+      * comparand → the Overlay chart's inputs, whichever layout is chosen: the
+      * baseline (unless hidden) plus every visible comparand contributes its
+      * own grid's curves, coloured by branch family (`CompareColorAssigner`).
       * Series ids carry a stable per-pool-slot label (`active`/`s1`/`s2`…),
       * so a slot keeps its chart identity regardless of row position; the
       * legend shows the side as "branch · tree" (baseline marked "(active)").
@@ -227,33 +227,32 @@ object AnalyzeView:
     val combinedChart: Signal[Either[LoadState[js.Dynamic], ChartInputs]] =
       // Every input is deduplicated: each emission builds a NEW js.Dynamic in
       // overlay, and LECChartView draws a new frame per emission.
-      // specSignal, the drawn curves and the visible sets are distinct at
-      // their producers; layout/rows/hidden/targets/activeBranch only change
-      // on genuine user action.
-      compareState.layout.signal
-        .combineWith(
-          treeViewState.chartState.specSignal
-            .combineWith(treeViewState.chartState.drawnCurves, visibleNodeIds, treeViewState.chartState.matchedDrawn,
-              treeViewState.chartOrigin,
-              treeViewState.chartState.curveColorMap),
+      // The spec, the drawn curves and the visible sets are distinct at
+      // their producers. The rows, hidden flags, targets and active branch
+      // change only on a user action.
+      treeViewState.chartState.specSignal
+        .combineWith(treeViewState.chartState.drawnCurves, visibleNodeIds, treeViewState.chartState.matchedDrawn,
+          treeViewState.chartOrigin,
+          treeViewState.chartState.curveColorMap,
           compareState.rowTargets
             .combineWith(compareState.hiddenFlags, compareState.baselineHidden.signal)
-            .combineWith(slotOverlayInputs, scenarioState.activeBranch.signal)
-        )
+            .combineWith(slotOverlayInputs, scenarioState.activeBranch.signal))
         .map {
-          case (layout, (singleSpec, thisCurves, thisVisible, thisMatched, thisOrigin, thisColors),
+          case (singleSpec, thisCurves, thisVisible, thisMatched, thisOrigin, thisColors,
                 (rowTs, hidden, baselineHidden, slotInputs, activeBranch)) =>
             // Visible comparand sides: the engaged ones minus the eye-hidden
             // ones.
             val visibleComparands =
               engagedPoolSlots(rowTs).collect { case (pi, _) if !hidden(pi) => pi }
-            (layout, visibleComparands.isEmpty) match
-              // With comparands in side by side, the panel grid renders them and this signal isn't mounted.
-              case (_, true) | (CompareLayout.SideBySide, false) =>
+            visibleComparands.isEmpty match
+              case true =>
                 Left(baselineHidden match
                   case true  => LoadState.Idle
                   case false => singleSpec)
-              case (CompareLayout.Overlay, false) =>
+              // The Overlay chart's inputs, also while Side by side is chosen:
+              // the panel grid is shown then and the single chart is not
+              // mounted, so only the Overlay's kept chart reads them.
+              case false =>
                 val baselineSide =
                   Option.unless(baselineHidden)(CompareColorAssigner.OverlaySide(curvesOf(thisCurves), thisVisible, thisMatched, thisColors,
                     BaselineSlotLabel, thisOrigin.getOrElse(BranchBar.branchDisplayName(activeBranch)) + BaselineLegendMark))
@@ -424,15 +423,16 @@ object AnalyzeView:
                   .combineWith(baselineHistoryState.commits)
                   .map { (at, commits) => at.flatMap(h => commits.find(_.commitHash == h)) },
                 structure = treeViewState.structure,
-                staleAction = if atHead then
-                  MitigationPanel.StaleBadgeAction.OpensPopup(
-                    // The tree and branch as they are at the click on the
-                    // stale badge: the popup edits what the user saw.
-                    id => treeViewState.selectedTreeId.now().foreach(tree =>
-                      openOverride(scenarioState.activeBranch.now(), tree, id)),
-                    designUnsaved.map(Option.when(_)(BlockedMessages.DesignUnsavedWork).toList)
-                  )
-                else MitigationPanel.StaleBadgeAction.ReadOnly
+                staleAction = atHead match
+                  case true =>
+                    MitigationPanel.StaleBadgeAction.OpensPopup(
+                      // The tree and branch as they are at the click on the
+                      // stale badge: the popup edits what the user saw.
+                      id => treeViewState.selectedTreeId.now().foreach(tree =>
+                        openOverride(scenarioState.activeBranch.now(), tree, id)),
+                      designUnsaved.map(Option.when(_)(BlockedMessages.DesignUnsavedWork).toList)
+                    )
+                  case false => MitigationPanel.StaleBadgeAction.ReadOnly
               ).amend(cls := "tree-detail-view--in-card")
             }
           ),
@@ -865,6 +865,11 @@ object AnalyzeView:
 
     div(
       cls := "analyze-view",
+      // The kept charts are observed while the view is mounted, whichever
+      // chart is on screen: a scan stopped with its chart would miss the change
+      // that clears it, and the chart shown next would take stale axes.
+      overlayKept --> Observer.empty,
+      sideBySideKept --> Observer.empty,
       analyzePanel
     )
 

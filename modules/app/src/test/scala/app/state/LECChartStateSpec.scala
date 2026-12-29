@@ -8,11 +8,12 @@ import com.raquo.airstream.ownership.ManualOwner
 import io.github.iltotore.iron.*
 
 import scala.collection.mutable
+import scala.scalajs.js
 
 import app.chart.{CardPalette, ColorAssigner, CurveKey, GridColumn, PaletteData, UserColumn}
 import app.core.{LocalProblem, RequestFailure}
 import com.risquanter.register.domain.data.{
-  LECNodeCurve, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
+  LECNodeCurve, LECPoint, Mitigation, MitigationPrecedence, MitigationSelection, MitigationSpec, MitigationTarget,
   RelativeLikelihood, RelativeSeverity, RiskLeaf, RiskPortfolio, RiskTree, ScopeOutcome, ScopeRestriction, TargetingPredicate
 }
 import com.risquanter.register.domain.data.iron.{BranchChoice, CommitHash, MitigationId, NodeId, Probability, SafeName, ScenarioName, TreeId, WorkspaceKeySecret}
@@ -41,6 +42,16 @@ object LECChartStateSpec extends ZIOSpecDefault:
   /** A curve told apart from another by its average annual loss alone. */
   private def curve(id: NodeId, averageAnnualLoss: Double): LECNodeCurve =
     LECNodeCurve(id, SafeName.fromString("Node").toOption.get, Vector.empty, Map.empty, averageAnnualLoss, noLoss)
+
+  /** A curve of `id` whose points run from no loss to `lossMax`. */
+  private def curveTo(id: NodeId, lossMax: Long): LECNodeCurve =
+    LECNodeCurve(id, SafeName.fromString("Node").toOption.get,
+      Vector(LECPoint(0L, noLoss), LECPoint(lossMax, 0.01)), Map.empty, 1.0, noLoss)
+
+  /** Whether `spec` is a chart whose loss axis is pinned to run from 0 to
+    * `lossMax`. */
+  private def declaresLossDomain(spec: LoadState[js.Dynamic], lossMax: Long): Boolean =
+    spec.toOption.exists(s => js.JSON.stringify(s).contains(s"\"domain\":[0,$lossMax]"))
 
   /** A state with no workspace and no tree, on `tree`, which sends nothing. */
   private def newState(tree: StrictSignal[LoadState[RiskTree]]): LECChartState =
@@ -304,6 +315,33 @@ object LECChartStateSpec extends ZIOSpecDefault:
         inherentOf(n1) -> ColorAssigner.shade(CardPalette.OrangeAqua,inherentOf(n1)),
         residual       -> ColorAssigner.shade(CardPalette.OrangeAqua,residual)
       ))
+    },
+
+    test("a chart with checked boxes and no curve takes the axes of the last curve drawn while it was not observed") {
+      val first  = new ManualOwner
+      val state  = newState
+      val curves = LoadState.Loaded(Map[MitigationSelection, Map[NodeId, LECNodeSeries]](
+        MitigationSelection.Inherent -> Map(
+          n1 -> LECNodeSeries(curveTo(n1, 5000000L), Nil),
+          n2 -> LECNodeSeries(curveTo(n2, 200000L), Nil))))
+      var shown: LoadState[js.Dynamic] = LoadState.Idle
+      state.specSignal.foreach(shown = _)(using first)
+      state.setChecked(GridColumn.Inherent, n1, on = true)
+      state.curveCache.set(curves)
+      val drawnFirst = shown
+      // The chart leaves the screen while its boxes change.
+      first.killSubscriptions()
+      state.setChecked(GridColumn.Inherent, n1, on = false)
+      state.setChecked(GridColumn.Inherent, n2, on = true)
+      state.curveCache.set(curves)
+      state.toggleHidden(GridColumn.Inherent)
+      val again = new ManualOwner
+      state.specSignal.foreach(shown = _)(using again)
+      again.killSubscriptions()
+      assertTrue(
+        drawnFirst.toOption.nonEmpty,
+        declaresLossDomain(shown, 200000L)
+      )
     },
 
     test("matchedDrawn holds a match only while its box is checked") {

@@ -287,6 +287,11 @@ final class LECChartState(
   private val keptChart: Signal[Option[KeptChart]] =
     chartInputs.scanLeft(KeptChart.after(None, _))(KeptChart.after)
 
+  // Observed for the life of the state, as the curve cache's writer is. A scan
+  // stopped while its chart is off screen would miss the change that clears
+  // it, and the chart shown next would take axes from curves no longer drawn.
+  keptChart.addObserver(Observer.empty)(using unsafeWindowOwner)
+
   /** The Vega-Lite spec of the card's chart, ready for `vegaEmbed`: the
     * chart of the card's series in the state of its drawn curves, and `Idle`
     * while no box is checked. */

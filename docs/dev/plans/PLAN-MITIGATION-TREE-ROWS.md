@@ -5327,7 +5327,8 @@ MTR-D-59, in the `app.chart` package, and `PanelInput`, `PanelCharts` and
 `PanelsKept` in the `AnalyzeView` object, visible to the `views` package for
 their tests. The scan steps
 `overlayKeptAfter` and `panelsKeptAfter` in the `AnalyzeView` object are
-visible to that package too.
+visible to that package too. Each scan is observed for as long as its owner
+lives, so a kept chart follows the card's state whichever chart is on screen.
 
 The leaf form's preview in the Design view is not changed. It shows "Enter
 distribution parameters to see a preview" while no parameter is entered, which
@@ -5566,6 +5567,11 @@ check 10 sets up the mirrored card, and check 12 follows it. These are added:
   of the loss axis, the top label of the probability axis, and the size of the
   plot area. No legend entry is visible (MTR-D-58).
 - With no box checked, the chart area shows the hint and no axes (MTR-D-58).
+- On the baseline card, check `Cyber` under Inherent. Add a comparison card
+  and choose Side by side. Uncheck `Cyber`, check `Fraud` under Inherent, and
+  hide the Inherent column. Click the comparison card's eye. The single chart
+  shows axes and no curve, and its loss axis ends where `Fraud`'s curve ended,
+  not where `Cyber`'s did (MTR-D-58).
 
 The browser checks 1 to 13 passed in the earlier runs, and so did the four
 additions on the legend, the click on a name, the mirrored card's nodes and the
