@@ -154,6 +154,17 @@ object ZJS:
       }
       eventBus.events
 
+  extension [A](events: EventStream[A])
+
+    /** Writes each event into `target`, except an event equal to the value
+      * `target` holds, which would notify its observers for no change. The
+      * held value is sampled in the graph when the event arrives. */
+    def writeChangedInto(target: Var[A])(using Owner): Unit =
+      events.withCurrentValueOf(target.signal).foreach { (value, held) =>
+        if held != value then target.set(value)
+      }
+      ()
+
   // ---------------------------------------------------------------------------
   // Extensions on ZIO + LoadState — DRY the tap/tapError/runJs lifecycle
   // ---------------------------------------------------------------------------

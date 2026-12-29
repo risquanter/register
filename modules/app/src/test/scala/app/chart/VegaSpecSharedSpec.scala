@@ -5,7 +5,7 @@ import scala.scalajs.js
 import zio.test.*
 
 /** Pure tests for the opacity rules: text drawn for the hovered curve only,
-  * and the matches highlight. */
+  * and the matches highlight. Also for a chart's size. */
 object VegaSpecSharedSpec extends ZIOSpecDefault:
 
   private val HoverName = "hover"
@@ -78,6 +78,16 @@ object VegaSpecSharedSpec extends ZIOSpecDefault:
           ruleConditions(1).param.asInstanceOf[String] == HoverName,
           ruleConditions.last.test.asInstanceOf[String] == VegaSpecShared.restingTest(HoverName),
           ruleConditions.last.value.asInstanceOf[Int] == 1
+        )
+      }
+    ),
+
+    suite("sizeField")(
+
+      test("a responsive chart fills its box, and any other has its size in pixels") {
+        assertTrue(
+          VegaSpecShared.sizeField(responsive = true, pixels = 460).asInstanceOf[String] == "container",
+          VegaSpecShared.sizeField(responsive = false, pixels = 460).asInstanceOf[Int] == 460
         )
       }
     )

@@ -37,9 +37,7 @@ final class TreeHistoryState(
   // change that never happened. An ask with no key settles at Idle.
   ZJS.loadStatePipeline(
     historyAsks.events.withCurrentValueOf(keySignal).map((ask, key) => ask.zip(key).map((a, k) => a(k)))
-  ).withCurrentValueOf(history.signal).foreach { (v, held) =>
-    if held != v then history.set(v)
-  }(using unsafeWindowOwner)
+  ).writeChangedInto(history)(using unsafeWindowOwner)
 
   /** Fetch `treeId`'s commit history on `branch` (oldest-first, most recent `n`). */
   def loadHistory(treeId: TreeId, branch: BranchChoice, n: PositiveInt): Unit =

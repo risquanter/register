@@ -5,7 +5,7 @@ import com.raquo.laminar.api.L.*
 import scala.scalajs.js
 import zio.prelude.Validation
 
-import app.chart.{CardPalette, ColorAssigner, CurveKey, GridColumn, KeptChart, LECSpecBuilder, UserColumn}
+import app.chart.{CardPalette, ChartSeries, ColorAssigner, CurveKey, GridColumn, KeptChart, LECSpecBuilder, UserColumn}
 import app.chart.ColorAssigner.CurveColorKey
 import app.core.ZJS.*
 import app.core.{LocalProblem, RequestFailure, ViewFailure}
@@ -244,9 +244,7 @@ final class LECChartState(
       case Right(curves) => LoadState.Loaded(curves)
       case Left(failure) => LoadState.Failed(failure)
     }
-  ).withCurrentValueOf(curveCache.signal).foreach { (v, held) =>
-    if held != v then curveCache.set(v)
-  }(using unsafeWindowOwner)
+  ).writeChangedInto(curveCache)(using unsafeWindowOwner)
 
   /** The mitigations of the tree last loaded. Kept while a reload is in
     * flight, because the curves held were asked with them. */
@@ -285,7 +283,8 @@ final class LECChartState(
     * curve takes its axes and its legend entries from. Nothing while no box
     * is checked. */
   private val keptChart: Signal[Option[KeptChart]] =
-    chartInputs.scanLeft(LECChartState.keptAfter(None, _))(LECChartState.keptAfter)
+    chartInputs.scanLeft(inputs => KeptChart.after(None, inputs.anyChecked, inputs.series))((previous, inputs) =>
+      KeptChart.after(previous, inputs.anyChecked, inputs.series))
 
   /** Complete Vega-Lite spec ready for `vegaEmbed`, derived reactively from
     * the drawn curves, visible node set, colour assignments and matched
@@ -498,13 +497,9 @@ object LECChartState extends WorkspaceAnalysisEndpoints:
     curves:     LoadState[Vector[(LECNodeCurve, GridColumn, HexColor)]],
     matched:    Set[NodeId],
     origin:     Option[String]
-  )
-
-  /** What the chart keeps after `inputs`: `KeptChart.next` over their series.
-    * Curves that have not loaded give no series, so the chart kept stays. */
-  private def keptAfter(previous: Option[KeptChart], inputs: ChartInputs): Option[KeptChart] =
-    KeptChart.next(previous, inputs.anyChecked,
-      inputs.curves.toOption.fold(Vector.empty)(LECSpecBuilder.series(_, inputs.matched, inputs.origin)))
+  ):
+    /** The chart's series, in the state of its curves. */
+    def series: LoadState[Vector[ChartSeries]] = curves.map(LECSpecBuilder.series(_, matched, origin))
 
   /** The value last loaded, kept while a reload is in flight and after a
     * failure. `None` until a first load. */

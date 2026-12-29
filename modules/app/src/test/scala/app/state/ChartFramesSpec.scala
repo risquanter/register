@@ -11,7 +11,7 @@ import app.core.LocalProblem
   * to them, and what a drawn frame leaves on screen. */
 object ChartFramesSpec extends ZIOSpecDefault:
 
-  /** Two specifications, told apart by identity. */
+  /** Three specifications, told apart by identity. */
   private val specA: js.Dynamic = js.Dynamic.literal("name" -> "a")
   private val specB: js.Dynamic = js.Dynamic.literal("name" -> "b")
   private val specC: js.Dynamic = js.Dynamic.literal("name" -> "c")

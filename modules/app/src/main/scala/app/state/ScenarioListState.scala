@@ -45,11 +45,10 @@ final class ScenarioListState(
     * `Loaded`. */
   val lastLoadedScenarios: StrictSignal[List[ScenarioSummaryResponse]] = {
     val v: Var[List[ScenarioSummaryResponse]] = Var(Nil)
-    // The sole writer samples the Var it wrote, to skip an equal write: the
-    // branch selects rebuild their options on every set.
+    // An equal write is skipped: the branch selects rebuild their options on
+    // every set.
     scenariosVar.signal.changes.map(_.toOption).collect { case Some(list) => list }
-      .withCurrentValueOf(v.signal)
-      .foreach { (list, held) => if held != list then v.set(list) }(using unsafeWindowOwner)
+      .writeChangedInto(v)(using unsafeWindowOwner)
     v.signal
   }
 
@@ -73,9 +72,7 @@ final class ScenarioListState(
     refreshAsks.events.withCurrentValueOf(keySignal).collect { case Some(key) =>
       Some(() => listScenariosEndpoint((userIdAccessor(), key)).map(_.scenarios).toOutcomeEventStream)
     }
-  ).withCurrentValueOf(scenariosVar.signal).foreach { (v, held) =>
-    if held != v then scenariosVar.set(v)
-  }(using unsafeWindowOwner)
+  ).writeChangedInto(scenariosVar)(using unsafeWindowOwner)
 
   /** Fetch the workspace's scenario list. No-op if no workspace is active.
     * A newer refresh supersedes any still-running one. */

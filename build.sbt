@@ -1,4 +1,4 @@
-ThisBuild / version      := "0.29.9"
+ThisBuild / version      := "0.29.10"
 ThisBuild / scalaVersion := "3.10.1"  // the version vql-engine 0.24.0 is built with
 
 ThisBuild / scalacOptions ++= Seq(

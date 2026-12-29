@@ -5,6 +5,7 @@ import scala.scalajs.js
 import zio.test.*
 import io.github.iltotore.iron.{autoRefine, refineUnsafe}
 
+import app.state.LoadState
 import com.risquanter.register.domain.data.{LECNodeCurve, LECPoint}
 import com.risquanter.register.domain.data.iron.{NodeId, ProbabilityConstraint, SafeName}
 
@@ -229,6 +230,25 @@ object LECSpecBuilderSpec extends ZIOSpecDefault:
         KeptChart.next(Some(kept), anyChecked = true, one) ==
           PinnedAxes.fromCurves(one.map(_.curve)).map(KeptChart(_, one)),
         KeptChart.next(None, anyChecked = true, one).map(_.series) == Some(one)
+      )
+    },
+
+    test("KeptChart.after, series that have not loaded: the previous chart stays kept while a box is checked") {
+      assertTrue(
+        KeptChart.after(Some(kept), anyChecked = true, LoadState.Loading) == Some(kept),
+        KeptChart.after(Some(kept), anyChecked = true, LoadState.Idle) == Some(kept)
+      )
+    },
+
+    test("KeptChart.after, series that have not loaded and no box checked: nothing is kept") {
+      assertTrue(KeptChart.after(Some(kept), anyChecked = false, LoadState.Loading).isEmpty)
+    },
+
+    test("KeptChart.after, loaded series: what KeptChart.next gives for them") {
+      val one = series.take(1)
+      assertTrue(
+        KeptChart.after(Some(kept), anyChecked = true, LoadState.Loaded(one)) == KeptChart.next(Some(kept), anyChecked = true, one),
+        KeptChart.after(Some(kept), anyChecked = true, LoadState.Loaded(Vector.empty)) == Some(kept)
       )
     }
   )

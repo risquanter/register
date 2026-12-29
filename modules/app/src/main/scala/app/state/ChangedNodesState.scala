@@ -40,9 +40,7 @@ final class ChangedNodesState(
   // Idle.
   ZJS.loadStatePipeline(
     diffAsks.events.withCurrentValueOf(keySignal).map((ask, key) => ask.zip(key).map((a, k) => a(k)))
-  ).withCurrentValueOf(diffResult.signal).foreach { (v, held) =>
-    if held != v then diffResult.set(v)
-  }(using unsafeWindowOwner)
+  ).writeChangedInto(diffResult)(using unsafeWindowOwner)
 
   /** Fetch the changed nodes for `treeId` between `activeBranch@activeAt` and
     * `compareBranch@compareAt`. Each `at` is `None` at the live head and

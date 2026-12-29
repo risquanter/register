@@ -93,14 +93,14 @@ object BranchBar:
   private def deleteConfirm(name: ScenarioName.ScenarioName): String =
     s"Delete scenario '${name.value}'? This cannot be undone."
 
-  /** The CSS `display` of the open menu and of the closed one. */
-  private val ShownMenu: String  = "block"
-  private val HiddenMenu: String = "none"
+  /** The CSS `display` of an element that is not shown. */
+  private val Hidden: String = "none"
 
-  /** The CSS `display` of the toolbar while scenarios are on and while they
-    * are off. */
-  private val ShownToolbar: String  = "flex"
-  private val HiddenToolbar: String = "none"
+  /** The CSS `display` of the open menu. */
+  private val ShownMenu: String = "block"
+
+  /** The CSS `display` of the toolbar while scenarios are on. */
+  private val ShownToolbar: String = "flex"
 
   /** The scenario dropdown of both views: a button showing `text`, and under
     * it `menu` while `open`. The menu is positioned in the viewport and
@@ -126,7 +126,7 @@ object BranchBar:
       ),
       div(
         cls := "scenario-menu",
-        display <-- open.signal.map(if _ then ShownMenu else HiddenMenu),
+        display <-- open.signal.map { case true => ShownMenu; case false => Hidden },
         Popover.fixedAt(anchor.signal),
         onClick.stopPropagation --> { _ => () },
         child <-- menu
@@ -201,7 +201,7 @@ object BranchBar:
 
     div(
       cls := "scenario-toolbar",
-      display <-- scenariosEnabled.map(if _ then ShownToolbar else HiddenToolbar),
+      display <-- scenariosEnabled.map { case true => ShownToolbar; case false => Hidden },
       onMountCallback(_ => scenarioState.refresh()),
       span(cls := "scenario-toolbar-label", ToolbarLabel),
       dropdown(

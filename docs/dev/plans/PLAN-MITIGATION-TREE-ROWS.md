@@ -14,7 +14,9 @@ outstanding. MTR-D-52 to MTR-D-57 are implemented, with every test tier but
 BATS green on 2026-12-26, and their browser checks are outstanding. The
 changes to MTR-D-45 and MTR-D-57 that the user ruled on 2026-12-27, and
 MTR-D-58, are implemented, with every test tier but BATS green on
-2026-12-27, and their browser checks are outstanding.
+2026-12-27, and their browser checks are outstanding. The change to MTR-D-57
+that the user ruled on 2026-12-29, and MTR-D-59, are implemented, with
+`app/test` green on 2026-12-29.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`.
@@ -4317,8 +4319,10 @@ A frame's container embeds its specification when it mounts. When the embed
 resolves into a mounted container, `onDrawn` receives the view and then
 `frames.drawn` is called. A frame that unmounts passes its view to
 `onReleased` and finalizes it. An embed that resolves into an unmounted
-container is finalized at once. A rejected embed calls `onError` with the
-"Vega render failed" sentence. In `LECChartView`, `onDrawn` detaches the view
+container is finalized at once. A rejected embed in a mounted container calls
+`onError` with the "Vega render failed" sentence. A rejected embed in an
+unmounted container reports nothing, because its frame was dropped and the
+chart shows a later one. In `LECChartView`, `onDrawn` detaches the view
 that was current before it attaches the new one, because `ChartHoverBridge`
 holds one view's listener. `onReleased` detaches a view only while it is
 current. `DistributionChartState` holds `val frames: ChartFrames`, and
@@ -4648,15 +4652,18 @@ The new function:
   /** `button` with its reason box drawn in the viewport, above the button and
     * running right from its left edge. A button inside a scrolling box needs
     * it, because that box cuts off a reason box positioned inside it. The box
-    * is placed, measured at its own width, when the pointer enters the button
-    * and on every scroll while the button is hovered. */
+    * is placed, measured at its own width, when the pointer enters the button,
+    * when it moves over the button, and on every scroll while the button is
+    * hovered. A reason that appears while the pointer rests on the button is
+    * so placed at the pointer's next move. */
   def blockableInViewport(button: HtmlElement, blockedBy: Signal[List[String]]): HtmlElement
 ```
 
 Its body is `blockable(button, blockedBy)` amended with the placement. It
 holds no `Var`: the box's coordinates are a stream of `anchorAbove`, taken
-when the pointer enters and on each `Popover.documentScrolls` event until it
-leaves, and bound through `Popover.fixedAt` of MTR-D-56.
+when the pointer enters, on each pointer move over the button, and on each
+`Popover.documentScrolls` event until it leaves, and bound through
+`Popover.fixedAt` of MTR-D-56.
 
 In `TreeDetailView` the add button and the `×` of a user column call
 `blockableInViewport`. In `app.css` the rule `.tree-grid thead
@@ -5078,7 +5085,8 @@ title and its absent selections, `TreeHistoryState`'s entries,
 
 The sites that wrote `tree.index.nodes.keySet` call it: `deriveDropped`,
 `TreeViewState`'s refresh, two sites in `AnalyzeView`, `QueryServiceLive`,
-`MitigationScopeResolver` and `InvalidationHandler`.
+`MitigationScopeResolver`, four sites in `InvalidationHandler`, and
+`RiskTreeKnowledgeBase`'s node domain.
 
 `Popover` gets the binding of a fixed box's coordinates:
 
@@ -5091,7 +5099,7 @@ The sites that wrote `tree.index.nodes.keySet` call it: `deriveDropped`,
 `FormInputs.blockableInViewport` bind their box through it.
 
 Family search. Action (generalise): `toOption` covers the eleven sites.
-Action (replace): `nodeIds` covers the seven sites, as `mitigationIds` does
+Action (replace): `nodeIds` covers the eleven sites, as `mitigationIds` does
 for mitigations. Action (replace): `fixedAt` covers the three boxes.
 
 Structure check. No action (none): `toOption` is a projection, `nodeIds` a
@@ -5180,12 +5188,25 @@ flight. A card with nothing checked whose tree read failed no longer fails the
 chart.
 
 In Side by side, `sideBySideSpecs` gives every shown panel whose card holds a
-checked box `Loading` while `arrival` over the shown panels is `Loading`.
+checked box `Loading` while one such panel has not arrived. A panel has not
+arrived while its curves are `Loading` or `Idle`, as for a side of `arrival`.
 Otherwise a panel whose curves are `Loading` leaves the shared axes, and every
-other panel is drawn again on other axes until its answer arrives. A shown
+other panel is drawn again on other axes until its answer arrives. The user
+ruled on 2026-12-29 that a failed panel does not end the wait: the panels that
+have their answers stay `Loading` until every loading panel arrives. The
+failed panel is `Failed` at once, and it adds no curve to the axes. A shown
 panel whose card holds no checked box draws no chart, so it stays on its hint
-throughout. The private function `panelCharts` in the `AnalyzeView` object
-holds this rule.
+throughout. The function `panelCharts` in the `AnalyzeView` object holds this
+rule, visible to the `views` package with its types `PanelInput`, `PanelChart`
+and `PanelCharts`, and
+`modules/app/src/test/scala/app/views/AnalyzeViewPanelChartsSpec.scala` tests
+it.
+
+Structure check. No action (none): `panelCharts` is a plain function of the
+panels' inputs. Its wait is a predicate over the shown panels, and it does not
+read `arrival`, whose order puts `Failed` after `Loading`. Tested with a
+loaded, a failed and a loading panel, which give `Loading`, `Failed` and
+`Loading`.
 
 Structure check. No action (holds, aggregation): each side maps to one state,
 and the states combine by the highest in the order `Idle`, `Loaded`,
@@ -5292,15 +5313,19 @@ series, it builds the chart as now. With no series, it draws the axes
 invisible, and with neither it draws "No data available". With series that
 hold no point, it draws "No data available".
 
-Each chart keeps its own value through a signal scan with `KeptChart.next`.
-`LECChartState` keeps the single chart's. `AnalyzeView` keeps the Overlay
-chart's, and one for each Side by side panel. A Side by side panel with no
-curve takes the axes the panels share through `pinned`. Where no panel has a
-curve, `pinned` is the shared axes last computed, kept the same way. The
-Overlay chart keeps nothing while the baseline card's own chart is shown,
-which keeps its own. The scans carry private types: `ChartInputs` in the
-`LECChartState` object, and `OverlayChart`, `PanelInput`, `PanelChart`,
-`PanelCharts` and `PanelsKept` in the `AnalyzeView` object.
+Each chart keeps its own value through a signal scan. The step of every scan
+is `KeptChart.after` of MTR-D-59, which is `KeptChart.next` over series that
+may not have loaded. `LECChartState` keeps the single chart's. `AnalyzeView`
+keeps the Overlay chart's, and one for each Side by side panel. A Side by side
+panel with no curve takes the axes the panels share through `pinned`. Where no
+panel has a curve, `pinned` is the shared axes last computed, kept the same
+way. The Overlay chart keeps nothing while the baseline card's own chart is
+shown, which keeps its own. The scans carry these types: `ChartInputs`,
+private in the `LECChartState` object, and `OverlayChart`, `PanelInput`,
+`PanelChart`, `PanelCharts` and `PanelsKept` in the `AnalyzeView` object,
+visible to the `views` package for their tests. The scan steps
+`overlayKeptAfter` and `panelsKeptAfter` in the `AnalyzeView` object are
+visible to that package too.
 
 The leaf form's preview in the Design view is not changed. It shows "Enter
 distribution parameters to see a preview" while no parameter is entered, which
@@ -5319,9 +5344,100 @@ computes axes or resets when no box is checked. No action (keep): `kept` stays
 a parameter beside `pinned`, because the kept axes passed as `pinned` would
 fix the axes of a chart with curves.
 
+Structure check, for the members the scans add. No action (none):
+`overlayKeptAfter` and `panelsKeptAfter` are steps of a scan, plain functions.
+`panelsKeptAfter` was tested with panels that draw a curve and then draw none,
+which keeps the axes and both charts, and with no checked box on any shown
+panel, which gives nothing kept. `overlayKeptAfter` was tested with the
+baseline card's own chart shown, which gives `None`. No action (holds,
+aggregation): `lastLoaded` in the `LECChartState` object folds the states of a
+signal under "the last loaded value wins", with `None` as the neutral element.
+For a `Loading` state after a `Loaded` one, its step
+`read.toOption.orElse(previous)` gives the loaded value. It is private and has
+no test of its own. No action (none): `withoutPoints` and the third case of
+`buildFromSeries` are plain functions.
+
+Family search, for the same members. No action (keep): `ChartInputs` stays a
+type. The nearest member is `PanelChart`, which holds the same curves, matched
+nodes and origin, and derives whether a box is checked from its curves, where
+`ChartInputs` is told. No action (keep): `OverlayChart` holds series and no
+curves, because the Overlay's series come from `CompareColorAssigner`. No
+action (keep): `PanelInput`, `PanelCharts` and `PanelsKept` each hold what one
+step of the panel scan reads or writes, and
+`grep -rnE "case class [A-Za-z]+\(axes: Option\[PinnedAxes\]" modules/app/src/main/scala`
+returned those two alone. No action (keep): `LegendOpacity` is a closed set of
+two cases, and
+`grep -rn "enum .*Opacity" modules/app/src/main/scala` returned it alone.
+Action (replace), taken: `lastLoaded` replaces the two scans `lastStructure`
+and `lastHeld` wrote out.
+
 Tests. `LECSpecBuilderSpec` gains the three cases of `buildFromSeries` and the
 three inputs of `KeptChart.next`, and its two calls of the builder pass
-`kept = None`.
+`kept = None`. `AnalyzeViewPanelChartsSpec` tests `panelsKeptAfter` and
+`overlayKeptAfter`.
+
+### MTR-D-59 — four duplicates the routine review found are removed
+
+The routine review of 2026-12-29 found four jobs written at more than one
+site. The user approved their removal on 2026-12-29.
+
+`modules/app/src/main/scala/app/chart/VegaSpecShared.scala` gets a chart's
+size, which `emptyMessageSpec` and `LECSpecBuilder`'s chart both wrote:
+
+```scala
+  /** A chart dimension: the Vega value that fills the chart's box when
+    * `responsive`, else `pixels`. */
+  def sizeField(responsive: Boolean, pixels: Int): js.Any
+```
+
+The `KeptChart` companion in
+`modules/app/src/main/scala/app/chart/LECSpecBuilder.scala` gets the step that
+three scans wrote:
+
+```scala
+  /** What a chart keeps after `series`: `next` over them once loaded. Series
+    * that have not loaded leave the chart kept as it is, or drop it when no
+    * box is checked. */
+  def after(previous: Option[KeptChart], anyChecked: Boolean, series: LoadState[Vector[ChartSeries]]): Option[KeptChart]
+```
+
+`LECChartState.keptAfter` and `AnalyzeView.panelKeptAfter` are deleted.
+`ChartInputs` and `PanelChart` each get `def series: LoadState[Vector[ChartSeries]]`,
+which the scans pass to `after`.
+
+`modules/app/src/main/scala/app/core/ZJS.scala` gets the write that five sites
+wrote, in `ScenarioListState` twice, `TreeHistoryState`, `LECChartState` and
+`ChangedNodesState`:
+
+```scala
+  extension [A](events: EventStream[A])
+    /** Writes each event into `target`, except an event equal to the value
+      * `target` holds, which would notify its observers for no change. The
+      * held value is sampled in the graph when the event arrives. */
+    def writeChangedInto(target: Var[A])(using Owner): Unit
+```
+
+`modules/app/src/main/scala/app/components/BranchBar.scala` has one constant,
+`Hidden`, for the CSS `display` value `"none"`, where `HiddenMenu` and
+`HiddenToolbar` both held it.
+
+Structure check. No action (none): `sizeField` is a plain function. No action
+(none): `after` is the step of a scan. Tested with `Loading` series and a box
+checked, which gives `previous`. No action (none): `writeChangedInto`
+subscribes and writes. Tested with the events 1, 1, 2, 2, 1 into a `Var`
+holding 0, which writes 1, 2, 1.
+
+Family search. Action (generalise), taken: `sizeField` covers the two lines of
+`emptyMessageSpec` and the local function of `LECSpecBuilder`.
+`grep -rn '"container"' modules/app/src/main/scala` returned those sites
+alone. Action (replace), taken: `after` replaces the bodies of `keptAfter`,
+`panelKeptAfter` and one arm of `overlayKeptAfter`. Action (replace), taken:
+`writeChangedInto` replaces the five copies. No action (keep): the two writes
+in `TreeViewState`'s refresh stay, because one event there writes two `Var`s.
+
+Tests. `VegaSpecSharedSpec` tests `sizeField`, `LECSpecBuilderSpec` tests
+`after`, and a new spec, `modules/app/src/test/scala/app/core/ZJSSpec.scala`,
+tests `writeChangedInto`.
 
 ### Files
 

@@ -366,6 +366,16 @@ object VegaSpecShared:
         )
       )
 
+  /** The Vega-Lite size that makes a chart fill its box, a contract with
+    * Vega-Lite. */
+  private val ContainerSize: String = "container"
+
+  /** A chart dimension: the Vega value that fills the chart's box when
+    * `responsive`, else `pixels`. */
+  def sizeField(responsive: Boolean, pixels: Int): js.Any = responsive match
+    case true  => ContainerSize
+    case false => pixels
+
   /** Text-only spec for the no-data state. */
   def emptyMessageSpec(
       width: Int,
@@ -376,8 +386,8 @@ object VegaSpecShared:
   ): js.Dynamic =
     js.Dynamic.literal(
       "$schema"    -> SchemaUrl,
-      "width"      -> (if responsive then ("container": js.Any) else (width: js.Any)),
-      "height"     -> (if responsive then ("container": js.Any) else (height: js.Any)),
+      "width"      -> sizeField(responsive, width),
+      "height"     -> sizeField(responsive, height),
       "background" -> "transparent",
       "data"       -> js.Dynamic.literal("values" -> js.Array[js.Any]()),
       "mark"       -> js.Dynamic.literal("type" -> "text", "color" -> (EmptyMessageColor.value: String), "fontSize" -> fontSize),

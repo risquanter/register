@@ -961,17 +961,17 @@ object AnalyzeView:
 
   /** The Overlay chart: whether a visible card holds a checked box, and the
     * chart's series once every such card's answer has arrived. */
-  private final case class OverlayChart(anyChecked: Boolean, series: LoadState[Vector[ChartSeries]])
+  private[views] final case class OverlayChart(anyChecked: Boolean, series: LoadState[Vector[ChartSeries]])
 
-  /** What the Overlay chart keeps after `chart`: `KeptChart.next` over the
+  /** What the Overlay chart keeps after `chart`: `KeptChart.after` over the
     * Overlay series, and nothing while the baseline card's own chart is
-    * shown. Series that have not arrived leave the chart kept as it is. */
-  private def overlayKeptAfter(
+    * shown. */
+  private[views] def overlayKeptAfter(
     previous: Option[KeptChart],
     chart:    Either[LoadState[js.Dynamic], OverlayChart]
   ): Option[KeptChart] = chart match
     case Left(_)        => None
-    case Right(overlay) => KeptChart.next(previous, overlay.anyChecked, overlay.series.toOption.getOrElse(Vector.empty))
+    case Right(overlay) => KeptChart.after(previous, overlay.anyChecked, overlay.series)
 
   /** One Side by side panel's inputs: whether the panel is shown, and its
     * card's drawn curves, checked nodes, matched nodes, curve colours and
@@ -1000,50 +1000,51 @@ object AnalyzeView:
       case LoadState.Idle                                                => false
       case LoadState.Loading | LoadState.Loaded(_) | LoadState.Failed(_) => true
 
+    /** The panel's series, in the state of its curves. */
+    def series: LoadState[Vector[ChartSeries]] = curves.map(LECSpecBuilder.series(_, matched, origin))
+
   /** The Side by side panels' charts, the baseline's and one per slot, with
     * the axes the shown panels' curves give. */
   private[views] final case class PanelCharts(axes: Option[PinnedAxes], baseline: PanelChart, slots: Vector[PanelChart])
 
-  /** The panels' charts from their inputs. Every shown panel whose card holds
-    * a checked box is `Loading` while `arrival` over the shown panels is
-    * `Loading`. A panel drawn before the others' answers arrive would be
-    * drawn again on other axes once they do. A shown panel whose card holds
-    * no checked box draws no chart, so it is `Idle` throughout.
+  /** The panels' charts from their inputs. While a shown panel whose card
+    * holds a checked box has not arrived, every such panel is `Loading`,
+    * except a failed one, which is `Failed` at once. A panel drawn before the
+    * others' answers arrive would be drawn again on other axes once they do.
+    * A failed panel adds no curve to the axes, so it holds no panel back. A
+    * shown panel whose card holds no checked box draws no chart, so it is
+    * `Idle` throughout.
     */
   private[views] def panelCharts(baseline: PanelInput, slots: Vector[PanelInput]): PanelCharts =
     val shown = (baseline +: slots).filter(_.shown)
-    val shownArrival = arrival(shown.map(panel => (panel.curves, panel.visible)))
+    val awaited = shown.exists(panel => panel.visible.nonEmpty && askedSide(panel.curves) == LoadState.Loading)
     def pairsOf(panel: PanelInput): Vector[(LECNodeCurve, GridColumn, HexColor)] =
       ColorAssigner.pairWithColors(curvesOf(panel.curves), panel.visible, panel.colors)
     def chartOf(panel: PanelInput): PanelChart =
       PanelChart(
-        (panel.shown, shownArrival, panel.visible.nonEmpty) match
-          case (false, _, _)                   => LoadState.Idle
-          case (true, _, false)                => LoadState.Idle
-          case (true, LoadState.Loading, true) => LoadState.Loading
-          case (true, _, true)                 => panel.curves.map(_ => pairsOf(panel)),
+        (panel.shown, panel.visible.nonEmpty, awaited, panel.curves) match
+          case (false, _, _, _) | (true, false, _, _)                                       => LoadState.Idle
+          case (true, true, true, LoadState.Failed(failure))                                => LoadState.Failed(failure)
+          case (true, true, true, LoadState.Idle | LoadState.Loading | LoadState.Loaded(_)) => LoadState.Loading
+          case (true, true, false, curves)                                                  => curves.map(_ => pairsOf(panel)),
         panel.matched, panel.origin)
     PanelCharts(PinnedAxes.fromCurves(shown.flatMap(pairsOf).map(_._1)), chartOf(baseline), slots.map(chartOf))
 
   /** What the Side by side panels keep of the last charts that had a curve:
     * the axes the panels shared, and each panel's own chart. */
-  private final case class PanelsKept(axes: Option[PinnedAxes], baseline: Option[KeptChart], slots: Vector[Option[KeptChart]])
+  private[views] final case class PanelsKept(axes: Option[PinnedAxes], baseline: Option[KeptChart], slots: Vector[Option[KeptChart]])
 
   /** What the panels keep after `charts`. The axes are those the charts
     * give, or else the axes kept, and nothing while no shown panel's card
-    * holds a checked box. Each panel's chart follows `KeptChart.next`. */
-  private def panelsKeptAfter(previous: PanelsKept, charts: PanelCharts): PanelsKept =
+    * holds a checked box. Each panel's chart follows `KeptChart.after`. */
+  private[views] def panelsKeptAfter(previous: PanelsKept, charts: PanelCharts): PanelsKept =
     PanelsKept(
       (charts.baseline +: charts.slots).exists(_.anyChecked) match
         case false => None
         case true  => charts.axes.orElse(previous.axes),
-      panelKeptAfter(previous.baseline, charts.baseline),
-      previous.slots.zip(charts.slots).map((kept, chart) => panelKeptAfter(kept, chart))
+      KeptChart.after(previous.baseline, charts.baseline.anyChecked, charts.baseline.series),
+      previous.slots.zip(charts.slots).map((kept, chart) => KeptChart.after(kept, chart.anyChecked, chart.series))
     )
-
-  private def panelKeptAfter(previous: Option[KeptChart], chart: PanelChart): Option[KeptChart] =
-    KeptChart.next(previous, chart.anyChecked,
-      chart.curves.toOption.fold(Vector.empty)(LECSpecBuilder.series(_, chart.matched, chart.origin)))
 
   /** One tile of the side-by-side grid: swatch + branch name header over
     * that branch's own chart. */

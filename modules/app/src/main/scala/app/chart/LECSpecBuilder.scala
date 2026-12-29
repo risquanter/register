@@ -3,6 +3,7 @@ package app.chart
 import scala.scalajs.js
 
 import app.core.NumberFormat
+import app.state.LoadState
 import com.risquanter.register.domain.data.{LECNodeCurve, LECPoint}
 import com.risquanter.register.domain.data.LECNodeCurve.QuantileLevel
 import com.risquanter.register.domain.data.iron.{NodeId, Probability}
@@ -139,6 +140,12 @@ object KeptChart:
       case (true, Some(axes)) => Some(KeptChart(axes, series))
       case (true, None)       => previous
 
+  /** What a chart keeps after `series`: `next` over them once loaded. Series
+    * that have not loaded leave the chart kept as it is, or drop it when no
+    * box is checked. */
+  def after(previous: Option[KeptChart], anyChecked: Boolean, series: LoadState[Vector[ChartSeries]]): Option[KeptChart] =
+    next(previous, anyChecked, series.toOption.getOrElse(Vector.empty))
+
 /** Client-side Vega-Lite v6 specification builder for LEC curves.
   *
   * Produces a `js.Dynamic` spec ready for `vegaEmbed`.
@@ -212,10 +219,6 @@ object LECSpecBuilder:
   /** The height in pixels of a chart given a fixed size and no height. Chosen
     * by this project. */
   private val DefaultHeight: Int = 400
-
-  /** The Vega-Lite size that makes a chart fill its box, a contract with
-    * Vega-Lite. */
-  private val ContainerSize: String = "container"
 
   /** The series id of `curve`. The Inherent column's is the bare node id. The
     * result is a Vega data key, which is text.
@@ -638,13 +641,6 @@ object LECSpecBuilder:
     allLayers.push(nameLayer(ordered, yCeiling))
     allLayers.push(pointLayer)
 
-    // Responsive sizing: "container" lets vega-embed's ResizeObserver size the
-    // chart to its box (the single/overlay Analyze chart); the fixed pixel size
-    // otherwise (side-by-side panels, Design preview).
-    def sizeField(pixels: Int): js.Any = responsive match
-      case true  => ContainerSize
-      case false => pixels
-
     // Named signals the chart's `expr`s read (the line's `interpolate`, each
     // annotation's opacity). No Vega `bind` inputs — these are driven live by
     // `ChartParams.applyTo` from the native `LecChartControls` panel; the spec
@@ -665,8 +661,11 @@ object LECSpecBuilder:
 
     js.Dynamic.literal(
       "$schema"    -> VegaSpecShared.SchemaUrl,
-      "width"      -> sizeField(width),
-      "height"     -> sizeField(height),
+      // A responsive chart is sized to its box by vega-embed's ResizeObserver
+      // (the single and Overlay Analyze chart). The others have a fixed pixel
+      // size (the Side by side panels).
+      "width"      -> VegaSpecShared.sizeField(responsive, width),
+      "height"     -> VegaSpecShared.sizeField(responsive, height),
       "background" -> "transparent",
       "config"     -> VegaSpecShared.darkConfig,
       "params" -> paramsArr,
