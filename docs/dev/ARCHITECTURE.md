@@ -56,8 +56,8 @@ roadmap, no future sections and no status markers.
 #### 1. **Type Safety with Iron Refinement Types**
 ```scala
 // Compile-time validation with zero runtime overhead
-opaque type SafeIdStr = String :| Match["^[0-9A-HJKMNP-TV-Z]{26}$"]  // ULID (Crockford base32)
-type Probability = Double :| (Greater[0.0] & Less[1.0])
+type SafeIdStr = String :| Match["^[0-9A-HJKMNP-TV-Z]{26}$"]  // ULID (Crockford base32)
+type Probability = Double :| (GreaterEqual[0.0] & LessEqual[1.0])
 ```
 
 **Benefits:**
@@ -477,54 +477,52 @@ diagnosing a decode failure on a leaf, the reported error is not the real one.
 
 ### **Layer 1: Iron Refinement Types (Compile-Time)**
 ```scala
-type SafeId = String :| (Not[Blank] & MinLength[3] & MaxLength[30] & Match["^[a-zA-Z0-9_-]+$"])
+type SafeIdStr = String :| Match["^[0-9A-HJKMNP-TV-Z]{26}$"]
 ```
 - **When:** Compile time (if literal) or smart constructor call
 - **What:** Primitive validation (length, format, range)
-- **Error:** Compile error or `Validation[String, T]`
+- **Error:** Compile error, or a located `ValidationError`
 
-### **Layer 2: Smart Constructors (Business Rules)**
+### **Layer 2: Smart Constructors**
 ```scala
+// RiskLeaf.create, in RiskNode.scala
 def create(
   id: String,
-  distributionType: String,
-  minLoss: Option[Long],
-  maxLoss: Option[Long]
-): Validation[String, RiskLeaf] = {
-  // Cross-field validation
-  if (distributionType == "lognormal" && minLoss.exists(_ >= maxLoss.getOrElse(0L)))
-    Validation.fail("minLoss must be < maxLoss")
-  else
-    // ... refine and construct
+  name: String,
+  probability: Double,
+  shape: DistributionShape,
+  parentId: Option[NodeId],
+  seedVarId: Long,
+  subject: ErrorSubject
+): Validation[ValidationError, RiskLeaf] = {
+  val idV        = toValidation(ValidationUtil.refineId(id, ErrorLocation.Field(subject, FieldName.Id)))
+  val nameV      = toValidation(ValidationUtil.refineName(name, ErrorLocation.Field(subject, FieldName.Name)))
+  val probV      = toValidation(ValidationUtil.refineProbability(probability, ErrorLocation.Field(subject, FieldName.Probability)))
+  val seedVarIdV = toValidation(ValidationUtil.refineSeedVarId(seedVarId, ErrorLocation.Field(subject, FieldName.SeedVarId)))
+
+  Validation.validateWith(idV, nameV, probV, seedVarIdV) { … }
 }
 ```
 - **When:** Domain object creation
-- **What:** Business rules, cross-field validation
-- **Error:** Accumulated via `Validation`
+- **What:** Every field refined, each refusal carrying its location. The loss
+  distribution arrives as a `DistributionShape`, which its own constructor has
+  already checked.
+- **Error:** Accumulated via `Validation.validateWith`, so one answer reports
+  every refused field
 
 ### **Layer 3: Service Layer (Orchestration)**
 ```scala
-override def create(req: RiskTreeDefinitionRequest): Task[RiskTree] = {
-  for {
-    _ <- ZIO.fromEither(ValidationUtil.refinePositiveInt(req.nTrials, "nTrials"))
-    safeName <- ZIO.fromEither(ValidationUtil.refineName(req.name))
-    // req.root already validated by smart constructors during JSON deserialization
-    persisted <- repo.create(riskTree)
-  } yield persisted
-}
+// RiskTreeServiceLive.create
+_        <- RiskTreeDefinitionRequest.requireWithinCeilings(req).toZIOValidation(TrustZone.Client)
+…
+resolved <- RiskTreeDefinitionRequest.resolve(req, idGeneratorFrom(ids)).toZIOValidation(TrustZone.Client)
 ```
-- **When:** Request processing
-- **What:** Coordinate validation, handle errors, orchestrate
-- **Error:** `Task[A]` (ZIO effect type)
-
-**Error Accumulation:**
-```scala
-// Parallel validation accumulates ALL errors
-idValidation.zipPar(nameValidation).zipPar(probValidation)
-
-// Result: Either success OR list of ALL validation failures
-Left(Chunk("id too short", "name blank", "probability out of range"))
-```
+- **When:** The service's entry step
+- **What:** The size ceilings are checked before the request's size drives any
+  work. `resolve` then refines the whole command, so every refused entry of the
+  request is reported together.
+- **Error:** `IO[Failure, A]`, with the refusals as a `Rejected` at the
+  `Client` zone
 
 ---
 
@@ -576,8 +574,8 @@ ZIO.foreachPar(successfulTrials.grouped(batchSize).toVector) { batch =>
 ## Testing Strategy
 
 ### **Current Test Coverage**
-- **Common Module:** 289 tests (domain model, validation, Iron types, tree operations)
-- **Server Module:** 223 tests (service, simulation, HTTP, cache, SSE, provenance)
+- **Common Module:** domain model, validation, Iron types, tree operations
+- **Server Module:** service, simulation, HTTP, cache, SSE, provenance
 - **Focus:** Simulation determinism, parallel execution, tree aggregation, content-addressed cache transparency
 
 ### **Test Pyramid**
@@ -611,14 +609,14 @@ test("Commutativity: a + b = b + a") { ... }
 
 #### **2. Smart Constructor Tests**
 ```scala
-test("rejects id too short (< 3 chars)") {
+test("rejects an id that is not a ULID") {
   val result = RiskLeaf.create(id = "ab", ...)
   assertTrue(result.isFailure)
 }
 
 test("accumulates all field validation errors") {
   val result = RiskLeaf.create(
-    id = "x",              // Too short
+    id = "x",              // Not a ULID
     name = "",             // Empty
     probability = 2.0      // Out of range
   )

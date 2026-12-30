@@ -206,7 +206,7 @@ Authorization layers beyond workspace capability are documented in [AUTHORIZATIO
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
 | Tree visualization | Laminar HTML (expandable hierarchy) | Stays within Vega-Lite, no Vega tree transform |
-| LEC chart | Vega-Lite via vega-embed | BCG-style multi-curve diagram |
+| LEC chart | Vega-Lite via vega-embed | Multi-curve diagram in the style of the business-case-generator reference project |
 | Split panes | Fixed proportions first, draggable later | CSS Flexbox, simplicity |
 | Subtree LEC fetch | Use `getLECCurvesMultiEndpoint` | Existing multi-fetch endpoint, no new `depth` param needed |
 | Session/Auth | Skip for now | No session handling needed initially |
@@ -469,7 +469,7 @@ modules/app/src/main/scala/app/core/
 └── BackendClient.scala # Tapir client with FetchBackend
 ```
 
-**ZJS pattern** (based on BCG reference — simpler, no session):
+**ZJS pattern** (based on the business-case-generator reference project — simpler, no session):
 ```scala
 extension [E <: Throwable, A](zio: ZIO[BackendClient, E, A])
   def emitTo(eventBus: EventBus[A]): Unit = ...
@@ -599,7 +599,7 @@ class LECChartState(
 
 #### Architecture (DP-12: Server-side chart generation)
 
-Follows the BCG `VegaLiteLossDiagramm` pattern: server constructs a complete Vega-Lite JSON spec using a typed DSL, client renders it with VegaEmbed. This keeps tick recalculation, quantile annotation, and spec assembly as a single server-side concern, testable on the JVM.
+Follows the `VegaLiteLossDiagramm` pattern of the business-case-generator reference project: server constructs a complete Vega-Lite JSON spec using a typed DSL, client renders it with VegaEmbed. This keeps tick recalculation, quantile annotation, and spec assembly as a single server-side concern, testable on the JVM.
 
 ```
 Server:                                    Client:
@@ -683,7 +683,7 @@ Note: Vega-Lite v6 — uses `params` API (not deprecated `selection` from v4/v5)
 - **Y-axis:** Exceedance probability (0–1 or %).
 - **Interpolation:** `"monotone"` default (Hermite spline — preserves monotonicity of LEC curves). `"basis"` and `"cardinal"` can overshoot. Toggleable via Vega-Lite `params` bind (no server round trip — client-side spec parameter).
 - **Multi-curve:** Color-encoded by node name, legend auto-generated from sorted risk names.
-- **Data format:** Flattened `Vector[Map[String, String]]` with `symbol`/`x`/`y` keys (BCG pattern).
+- **Data format:** Flattened `Vector[Map[String, String]]` with `symbol`/`x`/`y` keys (the business-case-generator project's pattern).
 - **Quantile annotations:** Vertical rules at key quantiles (P50, P90, P95, P99) from `LECNodeCurve.quantiles`.
 
 #### Subtask: Migrate prototype from `selection` to `params` API
@@ -2927,7 +2927,7 @@ All other routes remain protected per ADR-012.
 
 ## Reference Resources
 
-### BCG Implementation (for frontend patterns)
+### The business-case-generator reference project (for frontend patterns)
 
 ```
 temp/business-case-generator/modules/app/src/main/scala/com/promon/bca/core/
@@ -3074,7 +3074,7 @@ The theoretical underpinning for these patterns is documented in `TREE-OPS.md` (
 | DP-8 | Reaping strategy | Combined (lazy check + reaper fiber) | 2026-02-13 | Lazy TTL check on access → "expired" UX. Background ZIO fiber → storage hygiene. Admin endpoint for external CronJob. |
 | DP-9 | Workspace persistence | PostgreSQL (planned) | 2026-02-13 | In-memory TrieMap initially. PG implementation follows cheleb demo patterns. Config-selectable. |
 | DP-11 | URL scheme consistency | Same workspace key URL everywhere | 2026-02-13 | URL `/#/{workspaceKey}/...` is identical across free-tier and enterprise. Enterprise adds JWT as additional gate — leaked URL alone insufficient. No URL scheme change between layers. |
-| DP-12 | Chart generation strategy | Server-side (BCG pattern) | 2026-02-13 | Server constructs complete Vega-Lite JSON spec via `zio.json.ast.Json` AST (intermediate step; typed DSL deferred — see W.11). Client only renders via VegaEmbed. Tick recalculation + quantile annotation = single server concern. JVM-testable. |
+| DP-12 | Chart generation strategy | Server-side (the business-case-generator project's pattern) | 2026-02-13 | Server constructs complete Vega-Lite JSON spec via `zio.json.ast.Json` AST (intermediate step; typed DSL deferred — see W.11). Client only renders via VegaEmbed. Tick recalculation + quantile annotation = single server concern. JVM-testable. |
 | DP-13 | `lec-multi` vs `lec-chart` coexistence | Both endpoints coexist | 2026-02-13 | `lec-multi` = data API (raw curves + quantiles, for API consumers/tests). `lec-chart` = presentation API (render-ready Vega-Lite spec, for GUI). `lec-chart` composes on same service method — no duplication. |
 | DP-14 | X-axis scale | Linear default (not log) | 2026-02-13 | Linear scale with `labelExpr` B/M formatting. Log scale may be added as toggle in future phase. |
 | DP-15 | Interpolation method | `monotone` default, toggleable | 2026-02-13 | Hermite spline preserves monotonicity of LEC curves. `basis`/`cardinal` can overshoot. Toggle via Vega-Lite `params` bind (client-side, no server round trip). |

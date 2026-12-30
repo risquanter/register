@@ -3106,3 +3106,51 @@ scales. Three questions:
 
 **Status.** Not routed to a plan. A change would amend ADR-034 §6 and the type
 `RetentionFactor`.
+
+## 78. A workspace on the persistent stores expires by default — should it
+
+**What happens today.** Expiry is not limited to the in-memory stores.
+`WorkspaceStorePostgres.evictExpired` deletes every workspace row whose
+absolute lifetime or idle timeout has passed. `WorkspaceReaper` runs it every
+`REGISTER_WORKSPACE_REAPER_INTERVAL` and then calls `CascadeDelete.workspace`,
+which deletes the workspace's trees and scenario branches in Irmin. The
+defaults in `application.conf` are a lifetime of 72 hours and an idle timeout
+of 1 hour, both chosen by this project. `.env.irmin.example` raises both to
+120 hours. A value of `0` for both switches the reaper off, which its own
+comment calls the "Enterprise no-op".
+
+**A limit belongs to the workspace, not to the server.** Both stores copy the
+two configured limits into the workspace's record when the workspace is
+created, and `WorkspaceRecord.expiry` reads them from the record. A changed
+setting therefore reaches only the workspaces created after the restart. A
+workspace created under a 120-hour limit keeps it when the server is restarted
+with both limits at `0`. The reaper is then off, so that workspace answers
+`410 Gone` once its limit passes and its data stays until
+`DELETE /admin/workspaces/expired` is called.
+
+**The reason on record.** ADR-021 states it in its context: "Workspaces must be
+**time-bounded** and **abuse-resistant** without adding operational
+complexity." Its anti-pattern section adds: "Workspaces live forever — resource
+leak, data accumulation". The reason belongs to the `capability-only` mode,
+where anyone who reaches the server can create a workspace with no sign-in. An
+expiry then bounds how much storage an anonymous caller can hold, and how long
+a leaked key stays useful.
+
+**Why it sits badly with the persistent stores.** A reader chooses the
+persistent stores to keep history, scenarios and an audit trail. With the
+template's values, a workspace nobody calls for five days is removed, and its
+trees with it. No decision record states a reason for expiry where the
+workspace has a known owner, which is the `identity` and `fine-grained` modes.
+
+**What to decide.**
+
+- Whether the default should depend on the stores or on the authorization
+  mode: for example no expiry unless the mode is `capability-only`.
+- Whether `.env.irmin.example` should set both limits to `0`, with the
+  120-hour values offered as the choice for a shared demo host.
+- Whether expiry on the persistent stores should delete the data at all, or
+  only stop the key from reaching it. Item 75 asks what the deletion removes
+  from Irmin's history.
+
+**Status.** Not routed to a plan. A change to the defaults changes behaviour
+and would amend ADR-021 §2. Related: items 63 and 75.

@@ -17,14 +17,14 @@ choose, which shows what one control is worth.
 
 Risquanter's query language admits only expressions that are sound over a
 simulation. The loss that two risks exceed together once in 20 years is not the
-sum of their once-in-20-years losses. So a query that adds them is refused,
-where a spreadsheet or a database adds them without complaint. The language
-also asks about losses under controls you have modelled but not bought. No
-table holds those rows.
+sum of their once-in-20-years losses. So the language has no way to express
+that sum, where a spreadsheet or a database adds the two figures without
+complaint. The language also asks about losses under controls you have modelled
+but not bought. No table holds those rows.
 
-Every version of a risk hierarchy is kept. Any historical state can be read
-again and compared with today's, or with a scenario that is still under
-consideration.
+Every version of a risk hierarchy is kept, in persistent mode and for as long
+as its workspace lives. Any historical state can be read again and compared
+with today's, or with a scenario that is still under consideration.
 
 Risquanter is work in progress. Today its risks come from experts' estimates,
 which model risk top down. The next step is to derive risks bottom up from the
@@ -38,10 +38,11 @@ quantitative model. The [roadmap](docs/ROADMAP.md) describes these features.
   such as a business unit, a region or a category of threat, and its loss is
   the sum of the losses below it.
 - Risks stated from expert judgement. A risk is a likelihood for the year and a
-  loss distribution. The expert states the loss as a 90% range, or as quantiles
-  drawn from experience: "one time in ten the loss is under $1M, half the time
-  under $5M, one time in ten above $25M". Risquanter fits a metalog
-  distribution through the stated points.
+  loss distribution. The expert states the loss as a 90% range, and Risquanter
+  fits a lognormal distribution to it. Or the expert states quantiles drawn
+  from experience: "one time in ten the loss is under $1M, half the time under
+  $5M, one time in ten above $25M". Risquanter then fits a metalog distribution
+  through the stated points.
 - Monte Carlo simulation that returns a loss distribution at every node, not
   only a point estimate. Each trial is one possible year. The number of trials
   is configurable, and the default is ten thousand.
@@ -49,8 +50,9 @@ quantitative model. The [roadmap](docs/ROADMAP.md) describes these features.
   given amount in a year. Each node also shows its average annual loss and its
   1-in-20 years and 1-in-100 years losses.
 - Mitigations.
-  - A mitigation acts on one risk's likelihood or loss, or on a portfolio's
-    total as a cap, a deductible, a scale or an insurance policy.
+  - A mitigation changes a risk's likelihood or loss before the simulation. Or
+    it changes the simulated losses of any node, a portfolio's total included,
+    as a cap, a deductible, a scale, a threshold filter or an insurance policy.
   - A mitigation specifies the risks it covers by a user-defined rule, such as
     "every risk under Cyber". A risk added there later is covered.
   - A portfolio's mitigated loss is computed from its children's mitigated
@@ -61,9 +63,11 @@ quantitative model. The [roadmap](docs/ROADMAP.md) describes these features.
   be compared on one chart.
 - Queries, written in Risquanter's query language, VQL. A query answers whether
   a stated share of nodes meets a condition, and returns the nodes that do. The
-  chart marks them. For example:
-  - "Which business units hold a risk whose 1-in-20 years loss is above $8M?
-    Are they about half of all units?"
+  chart marks them. A share is met within a tolerance, which is 0.1 unless the
+  query states another, so "every" and "at least a third" are exact only where
+  the query states a tolerance of 0. For example:
+  - "Which portfolios have a direct child whose 1-in-20 years loss is above
+    $8M? Are they about half of all portfolios?"
   - "Which risks outside Technology and Cyber carry a 1-in-20 years loss above
     $1M?"
   - "Which risks does MFA and awareness training alone improve? Are they at
@@ -83,7 +87,9 @@ quantitative model. The [roadmap](docs/ROADMAP.md) describes these features.
   see how the risk landscape changed.
 - Reproducible figures. A workspace gives the same figures on every read.
   Editing one risk leaves every other risk's simulated losses unchanged.
-- A browser app, and an HTTP API with an interactive reference.
+- A browser app, and an HTTP API with an interactive reference. A mitigation is
+  currently created through the API. The browser app shows mitigations, applies
+  them and compares their figures.
 
 ## Try it
 
@@ -108,6 +114,12 @@ with `docker compose --profile frontend down`.
 This stack keeps its data in memory. History, scenarios and the audit trail need
 the persistent stack, described in
 [Persistent setup](docs/operate/PERSISTENT-SETUP.md).
+
+A workspace expires, on either stack. By default that is 72 hours after it was
+created, or one hour after its last request, whichever comes first. Its key
+then no longer reaches its trees or their history. The persistent setup raises both limits to
+120 hours, and setting a limit to `0` disables it, as
+[Configuration](docs/operate/CONFIGURATION.md) describes.
 
 ## Where to go next
 

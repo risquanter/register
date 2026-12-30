@@ -10,7 +10,8 @@ design.
 ## Short term: writing mitigations in the browser
 
 Today a [mitigation](user/TERMINOLOGY.md#21-mitigation) is written through the
-HTTP API, and the browser shows what it does. A third section of the app would
+HTTP API. The browser shows what it does, and edits the figures of an absolute
+statement, but creates no mitigation. A third section of the app would
 list a tree's mitigations and let you write, change and delete them. A form
 would state what a mitigation changes and which nodes it targets, and show how
 many nodes the target holds before you save. The risks and their mitigations

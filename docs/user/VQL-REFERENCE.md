@@ -113,15 +113,15 @@ The `examples/` directory contains ready-to-run scripts that bootstrap a tree an
 
 ## Basic leaf queries
 
-The simplest queries check each individual risk against a single condition — for example, whether its P95 loss exceeds a threshold. The P95 is the loss you'd expect to see exceeded only once in twenty occurrences. The operator and fraction then ask: how many pass that check, and is that enough?
+The simplest queries check each individual risk against a single condition — for example, whether its P95 loss exceeds a threshold. The P95 is the loss a node exceeds in only one year in twenty. It is taken over every trial, including the trials in which the event did not happen and the loss is zero. So for a risk with a likelihood of 10%, the P95 is the median loss of the years in which the event happens, and not the loss exceeded in one event in twenty. The operator and fraction then ask: how many pass that check, and is that enough?
 
-*"Do at least half of all leaves carry a loss above $2M in 1-in-20 occurrences?"* — only 1 of 4 qualifies in the simple tree, so this is **not satisfied**:
+*"Do at least half of all leaves carry a loss above $2M in 1 year in 20?"* — only 1 of 4 qualifies in the simple tree, so this is **not satisfied**:
 
 ```
 Q[>=]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 2000000))
 ```
 
-Relaxing the proportion to 1/3 and targeting the more extreme 1-in-100 tail — *"Do at least a third of all leaves carry a loss above $5M in 1-in-100 occurrences?"* — is **satisfied** (2 of 4):
+Relaxing the proportion to 1/3 and targeting the more extreme 1-in-100 tail — *"Do at least a third of all leaves carry a loss above $5M in 1 year in 100?"* — is **satisfied** (2 of 4):
 
 ```
 Q[>=]^{1/3} x (leaf(x), gt_loss(p99(x, "inherent"), 5000000))
@@ -141,7 +141,7 @@ The `<=` operator tests whether a proportion stays *below* a ceiling — useful 
 Q[<=]^{1/2} x (leaf(x), gt_prob(lec(x, 2000000, "inherent"), 0.05))
 ```
 
-`lec(x, threshold, "inherent")` returns the Loss Exceedance Curve probability — the unconditional annual probability that node x generates a loss exceeding the threshold.
+`lec(x, threshold, "inherent")` returns the Loss Exceedance Curve probability — the unconditional annual probability that node x generates a loss at or above the threshold.
 
 ---
 
@@ -149,13 +149,13 @@ Q[<=]^{1/2} x (leaf(x), gt_prob(lec(x, 2000000, "inherent"), 0.05))
 
 The `~` operator matches proportions that are roughly equal to the stated fraction — think "about half" rather than "at least half". How close counts as roughly equal is [the tolerance](#the-tolerance).
 
-*"Do about half of all leaves carry a loss above $8M in 1-in-20 occurrences?"* — 2 of the 21 leaves of the enterprise tree qualify, about 10%, so this is **not satisfied** even with the tolerance:
+*"Do about half of all leaves carry a loss above $8M in 1 year in 20?"* — 2 of the 21 leaves of the enterprise tree qualify, about 10%, so this is **not satisfied** even with the tolerance:
 
 ```
 Q[~]^{1/2} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))
 ```
 
-Restating the same question at the proportion the data actually supports — *"Do about a tenth of all leaves carry a loss above $8M in 1-in-20 occurrences?"* — is **satisfied**:
+Restating the same question at the proportion the data actually supports — *"Do about a tenth of all leaves carry a loss above $8M in 1 year in 20?"* — is **satisfied**:
 
 ```
 Q[~]^{1/10} x (leaf(x), gt_loss(p95(x, "inherent"), 8000000))
@@ -169,7 +169,7 @@ This pair shows the key distinction from `>=`: `~` expects the proportion to be 
 
 Replacing `leaf(x)` with `portfolio(x)` shifts the quantifier range to aggregated portfolio nodes, each of which already incorporates the simulation of all its descendants.
 
-*"Do at most a third of portfolio nodes carry an aggregate loss above $50M in 1-in-20 occurrences?"*:
+*"Do at most a third of portfolio nodes carry an aggregate loss above $50M in 1 year in 20?"*:
 
 ```
 Q[<=]^{1/3} x (portfolio(x), gt_loss(p95(x, "inherent"), 50000000))
@@ -191,7 +191,7 @@ The margin comes from the paper the language follows. There a proportion is esti
 
 The pair below uses the simple tree, and the simple scripts run it as Q-T1 and Q-T2. Two of the three portfolios, Operations and IT Risk, carry a P95 above $2M. That is a proportion of 0.667, which lies below 3/4 and above 3/4 minus 0.1.
 
-*"Do at least three quarters of the portfolios carry a loss above $2M in 1-in-20 occurrences?"* — **satisfied** at 2 of 3, because 0.667 is at least 0.65:
+*"Do at least three quarters of the portfolios carry a loss above $2M in 1 year in 20?"* — **satisfied** at 2 of 3, because 0.667 is at least 0.65:
 
 ```
 Q[>=]^{3/4} x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))
@@ -202,6 +202,8 @@ Q[>=]^{3/4} x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))
 ```
 Q[>=]^{3/4}[0] x (portfolio(x), gt_loss(p95(x, "inherent"), 2000000))
 ```
+
+The default matters most for a question about every node. `Q[>=]^{1/1}` with no tolerance stated is satisfied from a proportion of 0.9. On a range of three nodes that is still all three, because two of three is 0.667. On a range of ten nodes, nine are enough. Write `Q[>=]^{1/1}[0]` where "every" must mean every node.
 
 Every other verdict in this document is given under the default tolerance.
 
@@ -218,10 +220,10 @@ A query names a node through one of two functions, and either one may stand wher
 
 A quoted name on its own, as in `child_of(x, "IT Risk")`, is rejected, because a node position takes only a variable or one of these two functions.
 
-The following pair applies the same 1-in-20 loss bar and the same quantifier to IT Risk (heavy-tailed) and Third Party Risk (lighter-tailed) — one satisfies, the other does not:
+The following pair applies the same 1-in-20 years loss bar and the same quantifier to IT Risk (heavy-tailed) and Third Party Risk (lighter-tailed) — one satisfies, the other does not:
 
-*"Do at least half of IT Risk's leaves carry a loss above $2M in 1-in-20 occurrences?"*
-*"Do at least half of Third Party Risk's leaves carry a loss above $2M in 1-in-20 occurrences?"*
+*"Do at least half of IT Risk's leaves carry a loss above $2M in 1 year in 20?"*
+*"Do at least half of Third Party Risk's leaves carry a loss above $2M in 1 year in 20?"*
 
 ```
 Q[>=]^{1/2} x (leaf_descendant_of(x, node_named("IT Risk")),          gt_loss(p95(x, "inherent"), 2000000))
@@ -242,13 +244,13 @@ Swapping the named scope while holding the quantifier and predicate constant is 
 
 The predicate position can contain a second quantified formula over a second variable, enabling structural questions about children of portfolio nodes.
 
-**Existential** — *"Do at least two-thirds of portfolio nodes have at least one direct child carrying a loss above $500K in 1-in-20 occurrences?"*:
+**Existential** — *"Do at least two-thirds of portfolio nodes have at least one direct child carrying a loss above $500K in 1 year in 20?"*:
 
 ```
 Q[>=]^{2/3} x (portfolio(x), exists y . (child_of(y, x) /\ gt_loss(p95(y, "inherent"), 500000)))
 ```
 
-**Universal** — *"Do at least half of portfolio nodes have ALL their direct children carrying a loss above $500K in 1-in-20 occurrences?"*:
+**Universal** — *"Do at least half of portfolio nodes have ALL their direct children carrying a loss above $500K in 1 year in 20?"*:
 
 ```
 Q[>=]^{1/2} x (portfolio(x), forall y . (child_of(y, x) ==> gt_loss(p95(y, "inherent"), 500000)))
@@ -264,11 +266,13 @@ The `exists` / `forall` forms are particularly useful for asserting structural p
 
 The predicate can include a negation (`~`) to exclude nodes matching a named branch, enabling queries that scope to everything *outside* a named cluster.
 
-*"Do about half of the non-Cyber leaves carry a loss above $1M in 1-in-20 occurrences?"*:
+*"Are about half of all leaves outside Technology and Cyber and carrying a loss above $1M in 1 year in 20?"*:
 
 ```
 Q[~]^{1/2} x (leaf(x), ~descendant_of(x, node_named("Technology and Cyber")) /\ gt_loss(p95(x, "inherent"), 1000000))
 ```
+
+The range here is `leaf(x)`, every leaf of the tree, and the exclusion is part of the condition. The proportion is therefore counted against all 21 leaves, and not against the leaves outside Technology and Cyber. To count against those leaves only, move the exclusion into the range: `Q[~]^{1/2} x (leaf(x) /\ ~descendant_of(x, node_named("Technology and Cyber")), gt_loss(p95(x, "inherent"), 1000000))`.
 
 ---
 
@@ -278,7 +282,7 @@ The scoping predicates above each select a group: the children of a node, or eve
 
 Used as the range, either one leaves a single node in it. The proportion is then 0 or 1, so the query is a yes/no question about that risk. The examples below use the enterprise tree, and the enterprise scripts run them as Q-E to Q-H.
 
-*"Does Ransomware Attack carry a loss above $10M in 1-in-100 occurrences?"*:
+*"Does Ransomware Attack carry a loss above $10M in 1 year in 100?"*:
 
 ```
 Q[>=]^{1/1} x (eq(x, node_named("Ransomware Attack")), gt_loss(p99(x, "inherent"), 10000000))
@@ -286,7 +290,7 @@ Q[>=]^{1/1} x (eq(x, node_named("Ransomware Attack")), gt_loss(p99(x, "inherent"
 
 Joining two of them with `\/` ("or") picks a set by hand. Ransomware Attack and Data Breach - PII share a parent with two other leaves, so no scoping predicate selects exactly this pair. With two nodes in the range, "at least half" means "at least one of them".
 
-*"Does at least one of Ransomware Attack and Data Breach - PII carry a loss above $5M in 1-in-100 occurrences?"*:
+*"Does at least one of Ransomware Attack and Data Breach - PII carry a loss above $5M in 1 year in 100?"*:
 
 ```
 Q[>=]^{1/2} x (eq(x, node_named("Ransomware Attack")) \/ eq(x, node_named("Data Breach - PII")), gt_loss(p99(x, "inherent"), 5000000))
@@ -294,7 +298,7 @@ Q[>=]^{1/2} x (eq(x, node_named("Ransomware Attack")) \/ eq(x, node_named("Data 
 
 Negating one takes a single node out of a larger range. Here the range is 20 of the 21 leaves.
 
-*"Do at least half of all leaves other than Internal Fraud carry a loss above $1M in 1-in-100 occurrences?"*:
+*"Do at least half of all leaves other than Internal Fraud carry a loss above $1M in 1 year in 100?"*:
 
 ```
 Q[>=]^{1/2} x (leaf(x) /\ ~eq(x, node_named("Internal Fraud")), gt_loss(p99(x, "inherent"), 1000000))
@@ -397,7 +401,7 @@ Three predicates ask about scope and use no simulated figure:
 - `mitigated(x)` holds when `x` is in the resolved scope of one mitigation or more.
 - `unmitigated(x)` holds when `x` is in no mitigation's resolved scope.
 
-*"Does MFA and awareness training reach every leaf under Cyber?"* — it reaches 3 of 3, so this is **satisfied**:
+*"Does MFA and awareness training reach every leaf under Cyber?"* — it reaches 3 of 3, so this is **satisfied**. The query states no tolerance, so the default applies, and [the tolerance](#the-tolerance) says what that means for "every":
 
 ```
 Q[>=]^{1/1} x (leaf_descendant_of(x, node_named("Cyber")), exists m . (mitigation_named(m, "MFA and awareness training") /\ mitigate(x, m)))
@@ -415,7 +419,7 @@ All three read the scope itself, and not the nodes above it. Enterprise sits abo
 
 ## Targeting predicates
 
-A mitigation's `target` is written in this language too, as a [targeting predicate](TERMINOLOGY.md#28-targeting-predicate). It is a condition over one node, `x`, with no quantifier around it: the server finds every node it holds for, and that set is the mitigation's [resolved scope](TERMINOLOGY.md#29-resolved-scope). [API-TUTORIAL.md](API-TUTORIAL.md) section 4 shows where the target goes in a request.
+A mitigation's `target` is written in this language too, as a [targeting predicate](TERMINOLOGY.md#28-targeting-predicate). It is a condition over one node, `x`, with no quantifier around it: the server finds every node it holds for, and that set is the mitigation's [resolved scope](TERMINOLOGY.md#29-resolved-scope). The [API guide](API-GUIDE.md#4-mitigations), section 4, shows where the target goes in a request.
 
 The examples below use the simple 4-leaf tree. Each was saved as a mitigation's target, and the scope shown is the one the structure read returned. `<IT Risk id>` and the like stand for the node identifiers the structure read gives.
 

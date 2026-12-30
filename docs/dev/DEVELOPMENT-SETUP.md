@@ -138,7 +138,7 @@ To use either backend with the Vite dev server, add `REGISTER_CORS_ORIGINS=http:
 
 ## Backend in Docker, frontend in watch mode
 
-The fastest local development loop runs the backend container from a pre-built production image while recompiling the frontend with Vite HMR:
+The fastest local development loop runs the backend container from the production image, which the first `docker compose up` builds, while recompiling the frontend with Vite HMR:
 
 ```bash
 # Terminal 1 — start the backend (in-memory storage, no Irmin needed)
@@ -169,7 +169,7 @@ To use the persistent backends during development, first build the Irmin images 
 docker compose --env-file .env.irmin --profile persistence up -d register-server irmin postgres
 ```
 
-`--profile persistence` alone starts the `irmin` and `postgres` containers but does **not** switch the server onto them (a profile cannot change another service's environment). The `--env-file` supplies the four overrides that do. To enable only the Irmin tree store without Postgres, remove `REGISTER_WORKSPACE_STORE_BACKEND=postgres` from your `.env.irmin`.
+`--profile persistence` alone starts the `irmin` and `postgres` containers but does **not** switch the server onto them (a profile cannot change another service's environment). The `--env-file` supplies the overrides that do. To enable only the Irmin tree store without Postgres, remove `REGISTER_WORKSPACE_STORE_BACKEND=postgres` from your `.env.irmin`.
 
 ---
 
