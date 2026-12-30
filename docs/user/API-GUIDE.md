@@ -128,16 +128,17 @@ matching nodes:
   ],
   "rangeSize": 4,
   "satisfyingCount": 2,
-  "sampleSize": 4,
   "queryEcho": "Q[>=]^{1/3} x (leaf(x), gt_loss(p99(x, \"inherent\"), 5000000))"
 }
 ```
 
 The matches are ordered by `cappedMeanLoss`, largest first. That figure is the
 node's mean inherent loss with each trial's loss capped at the node's own 99.5th
-percentile, and the two figures above are illustrations. The query runs against
-the head of the branch the `X-Branch` header names. Add `?at=<commit hash>` to
-run it against an earlier commit of that branch.
+percentile, and the two figures above are illustrations. `rangeSize` is the
+number of nodes in the query's range, and `satisfyingCount` is how many of them
+meet the condition. The query runs against the head of the branch the
+`X-Branch` header names. Add `?at=<commit hash>` to run it against an earlier
+commit of that branch.
 
 The `query` field holds at most 2 048 characters, a limit chosen by this
 project, and a longer one is refused with `400`. The language is described in

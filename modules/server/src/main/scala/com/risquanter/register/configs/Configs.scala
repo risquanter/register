@@ -6,7 +6,7 @@ import zio.config.typesafe.*
 import zio.config.magnolia.*
 
 /** 
- * Configuration layer factory utilities following BCG pattern.
+ * Configuration layer factory utilities.
  * 
  * Provides generic helper to create ZIO layers from HOCON config paths.
  */

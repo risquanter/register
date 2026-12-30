@@ -218,11 +218,12 @@ object DistributionShape:
     terms:   Option[MetalogTermCount]
   ) extends DistributionShape
 
-  /** Lognormal: the BCG method fitted to a 90% confidence interval. */
+  /** Lognormal: a lognormal curve fitted through the two bounds of a 90%
+    * confidence interval. */
   final case class Lognormal(bounds: LossRange) extends DistributionShape
 
-  /** The confidence level the lognormal bounds are read at. Fixed by the BCG
-    * method rather than configurable. */
+  /** The confidence level the lognormal bounds are read at. Fixed by the
+    * fitting method rather than configurable. */
   val LognormalConfidenceInterval: Double = 0.90
 
   /** Wire form: primitives only, one case per mode (ADR-038 §1). The metalog
@@ -359,8 +360,8 @@ object DistributionShape:
 
   /** The parameters a fit will actually run with: the author's shape, with every
     * value the system supplies filled in. Total, because every absence has a
-    * derivation — `termsToFit` for the term count, and the BCG confidence level
-    * for a lognormal, which no author states.
+    * derivation — `termsToFit` for the term count, and
+    * `LognormalConfidenceInterval` for a lognormal, which no author states.
     */
   def resolve(shape: DistributionShape): DistributionParams = shape match
     case Metalog(anchors, terms) =>

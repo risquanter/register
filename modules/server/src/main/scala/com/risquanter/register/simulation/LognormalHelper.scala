@@ -2,20 +2,19 @@ package com.risquanter.register.simulation
 
 /** Helper for creating LognormalDistribution from confidence interval bounds.
   * 
-  * BCG Implementation Note:
   * Uses 90% confidence interval (minLoss = P05, maxLoss = P95) to parameterize lognormal:
   * - meanLog = (log(max) + log(min)) / 2
   * - stdLog = (log(max) - log(min)) / 3.29
   * 
   * where 3.29 = 2 * 1.645 (z-scores for 90% CI: P05 to P95)
   * 
-  * Returns LognormalDistribution directly (BCG approach), not Metalog approximation.
+  * Returns a `LognormalDistribution` directly, not a metalog approximation.
   */
 object LognormalHelper {
   
   /** Create LognormalDistribution from 90% confidence interval bounds.
     * 
-    * Matches BCG's implementation using 90% CI (5th to 95th percentile).
+    * Reads the bounds as a 90% CI (5th to 95th percentile).
     * 
     * Formula:
     * ```

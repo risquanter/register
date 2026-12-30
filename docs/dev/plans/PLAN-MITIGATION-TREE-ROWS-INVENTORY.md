@@ -139,3 +139,8 @@ Only the user writes this file, through `.claude/bin/approve-inventory`.
 - modules/app/src/main/scala/app/components/CssDisplay.scala
 - modules/app/src/main/scala/app/components/AppShell.scala
 - modules/app/src/main/scala/app/components/FormCard.scala
+- modules/app/src/main/scala/app/state/DistributionMode.scala
+- modules/common/src/main/scala/com/risquanter/register/domain/data/DistributionShape.scala
+- modules/common/src/main/scala/com/risquanter/register/domain/data/Provenance.scala
+- modules/server/src/main/scala/com/risquanter/register/simulation/LognormalDistribution.scala
+- modules/server/src/main/scala/com/risquanter/register/configs/Configs.scala

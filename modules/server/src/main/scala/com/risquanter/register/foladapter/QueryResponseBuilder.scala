@@ -60,7 +60,6 @@ object QueryResponseBuilder:
       satisfied       = output.satisfied,
       proportion      = output.proportion,
       rangeSize       = output.rangeElements.size,
-      sampleSize      = output.rangeElements.size,
       satisfyingCount = output.satisfyingElements.size,
       matches         = matches,
       queryEcho       = queryEcho

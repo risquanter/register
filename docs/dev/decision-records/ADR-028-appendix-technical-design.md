@@ -245,7 +245,6 @@ parameters.
   "satisfied": true,
   "proportion": 0.72,
   "rangeSize": 25,
-  "sampleSize": 25,
   "satisfyingCount": 18,
   "matches": [
     { "nodeId": "01HX…", "cappedMeanLoss": 912000 },

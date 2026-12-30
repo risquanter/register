@@ -389,7 +389,7 @@ object DistributionShapeSpec extends ZIOSpecDefault:
           case other                                 => assertTrue(false).label(s"expected metalog params, got $other")
       },
 
-      test("a lognormal resolves to its two bounds and the BCG confidence level") {
+      test("a lognormal resolves to its two bounds and the 90% confidence level") {
         val shape = lognormal(1000L, 50000L).toEither.toOption.get
         DistributionShape.resolve(shape) match
           case DistributionParams.Lognormal(min, max, confidence) =>

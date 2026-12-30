@@ -37,7 +37,8 @@ case class NodeProvenance(
 )
 
 /** Distribution-specific parameters for loss modeling, as the simulator consumed
-  * them. Two variants: metalog (quantile fit) and lognormal (BCG 90% CI).
+  * them. Two variants: metalog (quantile fit) and lognormal (the two bounds of
+  * a 90% confidence interval).
   *
   * The tag field is the payload's only discriminator: the two cases are
   * distinguished by it rather than by which fields are present. Discriminating
@@ -56,7 +57,8 @@ object DistributionParams {
     terms: MetalogTermCount
   ) extends DistributionParams
 
-  /** Lognormal distribution parameters using the BCG 90% CI approach. */
+  /** Lognormal distribution parameters: the two bounds and the confidence level
+    * they are read at. */
   final case class Lognormal(
     minLoss: PositiveLong,
     maxLoss: PositiveLong,

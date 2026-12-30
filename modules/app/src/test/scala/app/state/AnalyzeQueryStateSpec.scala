@@ -35,11 +35,11 @@ object AnalyzeQueryStateSpec extends ZIOSpecDefault:
   private val echo: QueryText.QueryText = QueryText.fromString("query").toOption.get
 
   private def answer(satisfied: Boolean): QueryResponse =
-    QueryResponse(satisfied, 1.0, 1, 1, 0, Nil, echo)
+    QueryResponse(satisfied, 1.0, 1, 0, Nil, echo)
 
   /** An answer whose one match is `matched`. */
   private val oneMatch: QueryResponse =
-    QueryResponse(true, 1.0, 1, 1, 1, List(QueryMatch(matched, 5L)), echo)
+    QueryResponse(true, 1.0, 1, 1, List(QueryMatch(matched, 5L)), echo)
 
   /** A quoted literal left open, found at character 7. */
   private val unparseable: QueryProblem =

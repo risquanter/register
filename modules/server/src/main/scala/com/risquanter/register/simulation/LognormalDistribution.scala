@@ -15,8 +15,7 @@ import scala.math.log
   *   Q(p) = exp(μ + σ * Φ⁻¹(p))
   * where Φ⁻¹ is the inverse standard normal CDF.
   * 
-  * BCG Implementation Reference:
-  * BCG uses the formula for 90% CI (5th to 95th percentile):
+  * The parameters are fitted to a 90% CI (5th to 95th percentile):
   * ```
   * meanLog = (log(ub) + log(lb)) / 2
   * varLog = (log(ub) - log(lb)) / 3.29
@@ -56,7 +55,7 @@ object LognormalDistribution {
   
   /** Create LognormalDistribution from confidence interval bounds.
     * 
-    * Matches BCG's implementation using 90% CI (5th to 95th percentile).
+    * Reads the bounds as a 90% CI (5th to 95th percentile).
     * The formula assumes:
     * - lowerBound is the 5th percentile (P05)
     * - upperBound is the 95th percentile (P95)

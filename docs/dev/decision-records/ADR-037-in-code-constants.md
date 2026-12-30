@@ -58,8 +58,8 @@ A value that is not one of a set becomes a named value in the companion of the t
 
 ```scala
 object DistributionShape:
-  /** The confidence level the lognormal bounds are read at. Fixed by the BCG
-    * method rather than configurable. */
+  /** The confidence level the lognormal bounds are read at. Fixed by the
+    * fitting method rather than configurable. */
   val LognormalConfidenceInterval: Double = 0.90
 ```
 

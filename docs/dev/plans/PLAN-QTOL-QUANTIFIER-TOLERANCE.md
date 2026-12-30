@@ -76,7 +76,7 @@ The query pane shows a badge reading `SATISFIED` or `NOT SATISFIED`
 proportion and the count. It names no tolerance.
 
 The answer carries the figures. `QueryResponse` holds `satisfied`,
-`proportion`, `rangeSize`, `sampleSize`, `satisfyingCount`, `matches` and
+`proportion`, `rangeSize`, `satisfyingCount`, `matches` and
 `queryEcho`. So 0.4 is visible, and the outcome word is what misleads.
 
 ## 4. The requirement on the engine

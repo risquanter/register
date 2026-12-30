@@ -20,7 +20,6 @@ object QueryMatch:
   * @param satisfied       true when the actual proportion meets the quantifier threshold
   * @param proportion      fraction of in-scope nodes that satisfy the condition (0.0–1.0)
   * @param rangeSize       total number of nodes the quantifier ranges over
-  * @param sampleSize      number of nodes actually evaluated (equals rangeSize for exact mode)
   * @param satisfyingCount how many of those nodes satisfy the scope condition
   * @param matches         the nodes that satisfied the condition, largest figure
   *                        first, equal figures by node id
@@ -30,7 +29,6 @@ final case class QueryResponse(
   satisfied: Boolean,
   proportion: Double,
   rangeSize: Int,
-  sampleSize: Int,
   satisfyingCount: Int,
   matches: List[QueryMatch],
   queryEcho: QueryText.QueryText

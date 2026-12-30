@@ -94,7 +94,7 @@ object DistributionMathSpec extends ZIOSpecDefault {
     
     suite("Phase 4: Lognormal Math Validation")(
       
-      test("BCG formula - P05 matches lower bound") {
+      test("lognormal fit - P05 matches lower bound") {
         val lowerBound = 1000L
         val upperBound = 50000L
         
@@ -110,7 +110,7 @@ object DistributionMathSpec extends ZIOSpecDefault {
         }
       },
       
-      test("BCG formula - P95 matches upper bound") {
+      test("lognormal fit - P95 matches upper bound") {
         val lowerBound = 1000L
         val upperBound = 50000L
         

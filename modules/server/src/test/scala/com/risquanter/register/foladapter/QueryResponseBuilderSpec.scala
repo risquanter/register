@@ -123,15 +123,6 @@ object QueryResponseBuilderSpec extends ZIOSpecDefault with TestHelpers:
           response.matches.isEmpty,
           response.queryEcho == queryText("empty")
         )
-      },
-      test("sampleSize equals rangeSize in exact mode") {
-        val output = EvaluationOutput(
-          result = makeResult(rangeSize = 4, satisfyingCount = 2),
-          rangeElements = Vector(nodeVal(cyberId), nodeVal(hardwareId), nodeVal(aId), nodeVal(bId)),
-          satisfyingElements = Vector(nodeVal(cyberId), nodeVal(hardwareId))
-        )
-        val response = QueryResponseBuilder.from(output, queryText("q"), Nil)
-        assertTrue(response.sampleSize == response.rangeSize)
       }
     )
 

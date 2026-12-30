@@ -17,7 +17,9 @@ MTR-D-58, are implemented, with every test tier but BATS green on
 2026-12-27, and their browser checks are outstanding. The change to MTR-D-57
 that the user ruled on 2026-12-29, and MTR-D-59, are implemented, with every
 test tier but BATS green on 2026-12-29, and their browser checks are
-outstanding.
+outstanding. MTR-D-60 and MTR-D-61, in the section "The query answer has no
+`sampleSize`, and no text says "BCG"", are implemented, with every test tier
+but BATS green on 2026-12-30, and their browser check is outstanding.
 **Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`.
@@ -5578,6 +5580,228 @@ additions on the legend, the click on a name, the mirrored card's nodes and the
 action row, and the addition on the text above the chart's title. The checks of the 13-node limit, 14 and 15, are carried out in the
 enterprise workspace: the walkthrough's tree holds 11 nodes. Checks 16 onward
 are outstanding.
+
+---
+
+## The query answer has no `sampleSize`, and no text says "BCG"
+
+A review of the user documentation on 2026-12-29 found two things in the code
+that a reader cannot interpret. The user ruled both the same day.
+
+- **MTR-D-60.** `QueryResponse` loses its field `sampleSize`.
+- **MTR-D-61.** The expression "BCG" goes from the form's label, from every
+  comment and from every test title. The form's lognormal option reads
+  "Lognormal (90% range)".
+
+### `sampleSize`
+
+`QueryResponse` is the answer of `POST /w/{key}/risk-trees/{treeId}/query`.
+`QueryResponseBuilder.from` fills two of its fields from one value:
+
+```scala
+      rangeSize       = output.rangeElements.size,
+      sampleSize      = output.rangeElements.size,
+```
+
+vql-engine, the query engine, can evaluate a query on a sample of its range,
+under `EvaluationMode.Sampled`. `sampleSize` was the place for that sample's
+size. `QueryServiceLive` passes `EvaluationMode.Exact`, so the two fields are
+equal in every answer. The browser reads `rangeSize` and never `sampleSize`. A
+field for sampled evaluation is added when sampled evaluation is.
+
+`modules/common/src/main/scala/com/risquanter/register/http/responses/QueryResponse.scala`.
+This replaces the `QueryResponse` block of Part C:
+
+```scala
+/** Result of evaluating a proportional query over a risk tree.
+  *
+  * A query such as "at least 2/3 of leaves have P95 above 5M" produces
+  * a boolean verdict together with the actual proportion and the specific
+  * nodes that matched, so the frontend can highlight them in the tree.
+  *
+  * @param satisfied       true when the actual proportion meets the quantifier threshold
+  * @param proportion      fraction of in-scope nodes that satisfy the condition (0.0–1.0)
+  * @param rangeSize       total number of nodes the quantifier ranges over
+  * @param satisfyingCount how many of those nodes satisfy the scope condition
+  * @param matches         the nodes that satisfied the condition, largest figure
+  *                        first, equal figures by node id
+  * @param queryEcho       the query's text as the request sent it
+  */
+final case class QueryResponse(
+  satisfied: Boolean,
+  proportion: Double,
+  rangeSize: Int,
+  satisfyingCount: Int,
+  matches: List[QueryMatch],
+  queryEcho: QueryText.QueryText
+)
+```
+
+`modules/server/src/main/scala/com/risquanter/register/foladapter/QueryResponseBuilder.scala`.
+The signature of `from` is unchanged, and its body loses one line:
+
+```scala
+  def from(output: EvaluationOutput[Value], queryEcho: QueryText.QueryText, matches: List[QueryMatch]): QueryResponse =
+    QueryResponse(
+      satisfied       = output.satisfied,
+      proportion      = output.proportion,
+      rangeSize       = output.rangeElements.size,
+      satisfyingCount = output.satisfyingElements.size,
+      matches         = matches,
+      queryEcho       = queryEcho
+    )
+```
+
+Structure: none. A field is removed, and `from` stays a plain function of its
+three arguments. Family search: no member is added.
+
+The tests:
+
+- `modules/server/src/test/scala/com/risquanter/register/foladapter/QueryResponseBuilderSpec.scala`:
+  the test "sampleSize equals rangeSize in exact mode" is deleted. Its one
+  assertion compares the removed field with `rangeSize`, so nothing is left for
+  it to state.
+- `modules/app/src/test/scala/app/state/AnalyzeQueryStateSpec.scala`: the two
+  constructions lose their fourth argument.
+
+```scala
+    QueryResponse(satisfied, 1.0, 1, 0, Nil, echo)
+```
+
+```scala
+    QueryResponse(true, 1.0, 1, 1, List(QueryMatch(matched, 5L)), echo)
+```
+
+On the wire, the answer loses the key `sampleSize`. No script under `examples/`
+and no suite under `tests/` reads it.
+
+### "BCG"
+
+"BCG" abbreviates business-case-generator, an earlier project the lognormal fit
+was taken from. The name states nothing about the fit.
+`docs/user/TERMINOLOGY.md` 1.4 states what the fit is: two loss bounds are read
+as the 5th and the 95th percentile, which is a 90% confidence interval, and a
+lognormal curve is fitted through them.
+
+`modules/app/src/main/scala/app/state/DistributionMode.scala`, in `label`:
+
+```scala
+    case Lognormal => "Lognormal (90% range)"
+```
+
+Each of these comments and test titles loses the expression and keeps its
+statement.
+
+- `modules/common/src/main/scala/com/risquanter/register/domain/data/DistributionShape.scala`:
+  - "Lognormal: the BCG method fitted to a 90% confidence interval." becomes
+    "Lognormal: a lognormal curve fitted through the two bounds of a 90%
+    confidence interval."
+  - "Fixed by the BCG method rather than configurable." becomes "Fixed by the
+    fitting method rather than configurable."
+  - In the scaladoc of `resolve`, "the BCG confidence level for a lognormal"
+    becomes "`LognormalConfidenceInterval` for a lognormal".
+- `modules/common/src/main/scala/com/risquanter/register/domain/data/Provenance.scala`:
+  - "lognormal (BCG 90% CI)" becomes "lognormal (the two bounds of a 90%
+    confidence interval)".
+  - "Lognormal distribution parameters using the BCG 90% CI approach." becomes
+    "Lognormal distribution parameters: the two bounds and the confidence level
+    they are read at."
+- `modules/server/src/main/scala/com/risquanter/register/simulation/LognormalDistribution.scala`:
+  - The two lines "BCG Implementation Reference:" and "BCG uses the formula for
+    90% CI (5th to 95th percentile):" become "The parameters are fitted to a
+    90% CI (5th to 95th percentile):".
+  - "Matches BCG's implementation using 90% CI (5th to 95th percentile)."
+    becomes "Reads the bounds as a 90% CI (5th to 95th percentile)."
+- `modules/server/src/main/scala/com/risquanter/register/simulation/LognormalHelper.scala`:
+  - The line "BCG Implementation Note:" is deleted.
+  - "Returns LognormalDistribution directly (BCG approach), not Metalog
+    approximation." becomes "Returns a `LognormalDistribution` directly, not a
+    metalog approximation."
+  - "Matches BCG's implementation using 90% CI (5th to 95th percentile)."
+    becomes "Reads the bounds as a 90% CI (5th to 95th percentile)."
+- `modules/server/src/main/scala/com/risquanter/register/configs/Configs.scala`:
+  "Configuration layer factory utilities following BCG pattern." becomes
+  "Configuration layer factory utilities."
+- `modules/common/src/test/scala/com/risquanter/register/domain/data/DistributionShapeSpec.scala`:
+  the title "a lognormal resolves to its two bounds and the BCG confidence
+  level" becomes "a lognormal resolves to its two bounds and the 90% confidence
+  level".
+- `modules/server/src/test/scala/com/risquanter/register/simulation/DistributionMathSpec.scala`:
+  the titles "BCG formula - P05 matches lower bound" and "BCG formula - P95
+  matches upper bound" become "lognormal fit - P05 matches lower bound" and
+  "lognormal fit - P95 matches upper bound".
+
+### Documents
+
+- `docs/user/API-GUIDE.md`: the example answer loses `"sampleSize": 4,`, and the
+  two sentences on `sampleSize` go.
+- `docs/user/UI-GUIDE.md`: the option is named "Lognormal (90% range)", and the
+  sentence on "BCG" goes.
+- `docs/dev/decision-records/ADR-028-appendix-technical-design.md`, the
+  response example: the line `"sampleSize": 25,` goes.
+- `docs/dev/decision-records/ADR-037-in-code-constants.md`: its code sample
+  quotes the comment on `LognormalConfidenceInterval`, and takes the new
+  wording.
+- `docs/dev/plans/PLAN-QTOL-QUANTIFIER-TOLERANCE.md`: its list of the answer's
+  fields loses `sampleSize`.
+
+The span attribute `query.sample_size` in the appendix's section 9 is not this
+section's. The service emits no such attribute, and
+`docs/dev/plans/PLAN-OBS-TELEMETRY-NAMING.md` owns that section.
+`docs/user/TERMINOLOGY.md` and `docs/dev/CONCEPTS.md` name neither `sampleSize`
+nor "BCG", so neither changes.
+
+### ADR alignment
+
+- **ADR-038** (response shapes). Compliant. The answer stays an object, and the
+  removal adds no field. Its §3, "No Raw Primitive Where a Refined Type
+  Exists", already bears on the fields that stay: `proportion`, `rangeSize` and
+  `satisfyingCount`.
+- **ADR-028** (query evaluation) and its appendix. Compliant. The record names
+  `QueryResponse` as the "Shared response type (JVM + JS)" and states no field.
+  The appendix's example is corrected, as listed above.
+- **ADR-040** (analysis read contract). Compliant. Its §1 states that a query's
+  "request body and its answer are ruled by ADR-028".
+- **ADR-017** (tree API). Compliant. Its HTTP surface table lists the route and
+  its request, and no answer shape.
+- **ADR-037** (constants and closed sets). Compliant. The label stays the one
+  spelling in `DistributionMode.label`, in the companion of the type that owns
+  it.
+- **ADR-036**, **ADR-035**, **ADR-010**, **ADR-001** (confidential identifiers,
+  error leakage, errors, validation). Compliant. The change removes one `Int`
+  from an answer and adds no identifier, error, input or type.
+
+### Open decisions
+
+None.
+
+### Files
+
+`QueryResponse.scala`, `QueryResponseBuilder.scala` and `LognormalHelper.scala`
+are on the inventory. `DistributionMode.scala`, `DistributionShape.scala`,
+`Provenance.scala`, `LognormalDistribution.scala` and `Configs.scala` are added
+to it. The four test files are reached through their modules' source files on
+the inventory.
+
+### Verification
+
+```bash
+sbt 'commonJVM/test; server/test; tmCheck/test'
+sbt app/test
+sbt "serverIt/test"
+```
+
+Expected: all pass. `serverIt/test` is in the list because its specs decode
+`QueryResponse`.
+
+```bash
+grep -rnI "BCG\|sampleSize" modules/*/src docs/user docs/dev/decision-records
+```
+
+Expected: no line.
+
+In the browser: the leaf form's distribution options read "Metalog (expert
+estimate)" and "Lognormal (90% range)".
 
 ---
 

@@ -29,8 +29,8 @@ Risk Leaf** opens the leaf form, which asks for:
 - **Probability**, the chance the event happens in a year, between 0 and 1;
 - **Distribution Type**, one of two ways to state the loss when the event
   happens:
-  - **Lognormal (BCG)** takes a **Minimum Loss** and a **Maximum Loss**, read
-    as a 90% range;
+  - **Lognormal (90% range)** takes a **Minimum Loss** and a **Maximum Loss**,
+    read as the 5th and the 95th percentile of the loss;
   - **Metalog (expert estimate)** takes a list of **Percentiles** with the loss
     at each, and optionally a number of **Terms**.
 
