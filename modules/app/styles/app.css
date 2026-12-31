@@ -2575,7 +2575,7 @@ button.summary-list-entry:hover {
   border: none;
   color: var(--foreground);
   font: inherit;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   cursor: pointer;
 }
 .tree-grid-col-title--hidden {
@@ -2594,6 +2594,8 @@ button.summary-list-entry:hover {
   border: none;
   color: var(--foreground-muted);
   font: inherit;
+  font-size: var(--text-lg);
+  line-height: 1;
   cursor: pointer;
 }
 .tree-grid-col-remove:hover,
