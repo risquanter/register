@@ -15,8 +15,15 @@ object FormInputs:
   /** The label of `parentSelect`'s placeholder option. */
   private val UnsetOptionLabel: String = "— none selected —"
 
-  /** The class of a reason box, which `reasonBoxWidth` looks the box up by. */
+  /** The class of a reason box. */
   private val ReasonBoxCls: String = "blockable-reason"
+
+  /** The class that makes a reason box visible. */
+  private val ReasonBoxShownCls: String = "blockable-reason--shown"
+
+  /** The class of `blockable`'s wrapper, which `lockable` looks a blocked
+    * control up by. */
+  private val BlockableCls: String = "blockable"
 
   /**
    * Text input with filtering and error display.
@@ -70,6 +77,7 @@ object FormInputs:
         // Guard: only mark touched if user actually typed something and then left.
         // Prevents showing "Name is required" when clicking into a pristine empty
         // field and clicking out — the field stays untouched until meaningful input.
+        // The value as it is when the field loses focus is the one to check.
         onBlur --> (_ => if valueVar.now().nonEmpty then onBlurCallback())
       ),
       errorLines(errorSignal)
@@ -152,68 +160,82 @@ object FormInputs:
    * disabled, hovering over it shows the reasons, one per line.
    *
    * The hover belongs to the wrapper rather than the button, because a browser
-   * dispatches no pointer events to a disabled button. CSS shows the reasons
-   * on hover, so the component holds no state of its own.
+   * dispatches no pointer events to a disabled button.
    */
   def blockable(button: HtmlElement, blockedBy: Signal[List[String]]): HtmlElement =
     div(
-      cls := "blockable",
+      cls := BlockableCls,
       button.amend(disabled <-- blockedBy.map(_.nonEmpty)),
-      reasonBox(blockedBy)
-    )
-
-  /** `button` with its reason box drawn in the viewport, above the button and
-    * running right from its left edge. A button inside a scrolling box needs
-    * it, because that box cuts off a reason box positioned inside it. The box
-    * is placed, measured at its own width, when the pointer enters the button,
-    * when it moves over the button, and on every scroll while the button is
-    * hovered. A reason that appears while the pointer rests on the button is
-    * so placed at the pointer's next move.
-    *
-    * The coordinates are bound on the wrapper, which is not positioned, and
-    * the box takes them over in CSS (`.blockable--viewport`), so the box keeps
-    * its place when its reasons change. */
-  def blockableInViewport(button: HtmlElement, blockedBy: Signal[List[String]]): HtmlElement =
-    blockable(button, blockedBy).amend(
-      cls := "blockable--viewport",
-      inContext { wrapper =>
-        val entered = wrapper.events(onMouseEnter)
-        val hovered: Signal[Boolean] =
-          EventStream.merge(entered.mapTo(true), wrapper.events(onMouseLeave).mapTo(false)).startWith(false)
-        val placed: EventStream[(Double, Double)] =
+      reasonBox(
+        blockedBy,
+        wrapper =>
           EventStream.merge(
-            entered.mapTo(()),
-            wrapper.events(onMouseMove).mapTo(()),
-            Popover.documentScrolls.sample(hovered).filter(identity).mapTo(())
+            wrapper.events(onMouseEnter).mapTo(true),
+            wrapper.events(onMouseLeave).mapTo(false)
           )
-            .map(_ => Popover.anchorAbove(wrapper.ref, reasonBoxWidth(wrapper.ref)))
-        Popover.fixedAt(placed)
-      }
+      )
     )
 
   /** `content` under one hover box: while `lockedBy` holds a reason, hovering
-    * anywhere over it shows the reasons. Locking the inputs is the caller's. */
+    * anywhere over it shows the reasons. A blocked control inside shows its
+    * own box, so the region's stays hidden while the pointer is over one.
+    * Locking the inputs is the caller's. */
   def lockable(content: HtmlElement, lockedBy: Signal[List[String]]): HtmlElement =
     div(
       cls := "lockable",
       content,
-      reasonBox(lockedBy)
+      reasonBox(
+        lockedBy,
+        wrapper =>
+          EventStream.merge(
+            wrapper.events(onMouseOver).map(event => !isInsideBlockable(event.target)),
+            wrapper.events(onMouseLeave).mapTo(false)
+          )
+      )
     )
 
-  /** The reason box under a control: one line per reason, and no box while
-    * there is none. */
-  private def reasonBox(reasons: Signal[List[String]]): Modifier[HtmlElement] =
-    children <-- reasons.map {
-      case Nil     => Nil
-      case present => List(div(cls := ReasonBoxCls, present.map(div(_))))
-    }
+  /** Whether `target` is a `blockable` wrapper or lies inside one. */
+  private def isInsideBlockable(target: dom.EventTarget): Boolean =
+    target match
+      case element: dom.Element => Option(element.closest(s".$BlockableCls")).isDefined
+      case _                    => false
 
-  /** The width in pixels of the reason box inside `wrapper`, or 0 while it
-    * holds none. */
-  private def reasonBoxWidth(wrapper: dom.html.Element): Double =
-    Option(wrapper.querySelector(s".$ReasonBoxCls")).fold(0.0) {
-      case box: dom.html.Element => box.offsetWidth
-      case _                     => 0.0
+  /** The reason box of a wrapper: one line per reason, shown while the
+    * wrapper is hovered and holds a reason. `hoverChanges` gives, for the
+    * wrapper, each change of whether the pointer is over it.
+    *
+    * The box is a child of the document body for as long as the wrapper is
+    * mounted, and is positioned in the viewport. A box inside the wrapper
+    * would be cut off by any card or scrolling area around the wrapper. The
+    * box is laid out while hidden, so its size is known when it is placed.
+    *
+    * It is placed beside the wrapper (`Popover.placeBeside`) when the pointer
+    * enters the wrapper, when it moves over the wrapper, and on every scroll
+    * while the wrapper is hovered. A reason that appears while the pointer
+    * rests on the wrapper is so placed at the pointer's next move. */
+  private def reasonBox(
+    reasons:      Signal[List[String]],
+    hoverChanges: HtmlElement => EventStream[Boolean]
+  ): Modifier[HtmlElement] =
+    inContext { wrapper =>
+      val hovered: Signal[Boolean] = hoverChanges(wrapper).startWith(false)
+      val box = div(cls := ReasonBoxCls)
+      val placed: EventStream[(Double, Double)] =
+        EventStream.merge(
+          hovered.changes.filter(identity).mapTo(()),
+          wrapper.events(onMouseMove).mapTo(()),
+          Popover.documentScrolls.sample(hovered).filter(identity).mapTo(())
+        )
+          .map(_ => Popover.placeBeside(Popover.rectOf(wrapper.ref), Popover.extentOf(box.ref), Popover.viewport))
+      box.amend(
+        children <-- reasons.map(_.map(div(_))),
+        cls(ReasonBoxShownCls) <-- hovered.combineWith(reasons).map((isHovered, present) => isHovered && present.nonEmpty),
+        Popover.fixedAt(placed)
+      )
+      onMountUnmountCallbackWithState[HtmlElement, RootNode](
+        mount = _ => render(dom.document.body, box),
+        unmount = (_, root) => root.foreach(_.unmount())
+      )
     }
 
   /**

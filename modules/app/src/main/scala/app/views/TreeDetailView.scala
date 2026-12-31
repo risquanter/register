@@ -306,7 +306,7 @@ object TreeDetailView:
       children <-- view.columns.split(identity)((column, _, _) => columnHeader(column, view)),
       th(
         cls := "tree-grid-add",
-        FormInputs.blockableInViewport(
+        FormInputs.blockable(
           button(
             cls := "tree-grid-add-btn",
             tpe := "button",
@@ -340,7 +340,7 @@ object TreeDetailView:
     val isHidden = chart.grid.map(_.isHidden(column)).distinct
     val removeButton: Option[HtmlElement] = column match
       case GridColumn.User(user) =>
-        Some(FormInputs.blockableInViewport(
+        Some(FormInputs.blockable(
           button(
             cls := "tree-grid-col-remove",
             tpe := "button",
