@@ -73,8 +73,8 @@ token.
 
 The user named these as the work that follows MTR:
 
-- the rework of the hover texts and the app's sizes, which MTR-D-47 names as
-  the next plan after MTR, and which is not written yet;
+- the rework of the hover texts, which MTR-D-47 names as the next plan after
+  MTR, and which is not written yet;
 - the close-out of the threat-model plans;
 - this plan;
 - the remaining mitigation interface work, whose written plan is

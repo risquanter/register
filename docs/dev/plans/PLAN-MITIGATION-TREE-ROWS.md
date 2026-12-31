@@ -4380,22 +4380,22 @@ node cell's own `title` therefore passes through `boxTooltip` as well.
 box of a cell opens above the cell, which is inside the scrolling box, so it
 needs no rule of its own.
 
-### MTR-D-47 — the next plan sets the app's sizes and its hover texts
+### MTR-D-47 — the next plan sets the app's hover texts, and no size plan follows
 
-Two findings concern every screen of the app, and the user ruled that they are
+One finding concerns every screen of the app, and the user ruled that it is
 the next plan after this one closes.
 
-- **One size scale.** The user chose one base size, with every text and icon
-  sized in proportion to it, and icons in `em` of the text beside them. The
-  user asked whether the base can be a parameter of the frontend container.
-  The container takes parameters through `docker-compose.yml`. Its entrypoint
-  writes them into `/config.json`, and `AppConfigState` reads that file once at
-  start-up, as it does for `REGISTER_DEBUG_UI`. Whether the base is such a
-  parameter, or follows the browser's own font size setting, is that plan's
-  first decision.
 - **One hover component.** Every native hover text in the app becomes the
   app's own box, in the information colour, with keyboard and screen-reader
   support.
+
+The user had also ruled one size scale for the app: one base size, with every
+text and icon sized in proportion to it. The user withdrew that ruling. The
+sizes had been judged in a browser zoomed to 60%. At 100% every text is
+readable, and two sizes of the tree's column headers were raised in
+`modules/app/styles/app.css` under this plan: the column titles from
+`--text-xs` to `--text-sm`, and the add and remove buttons to `--text-lg`.
+The browser checks of this plan are run at 100% zoom.
 
 ### MTR-D-48 — a mitigation row's control is a checkbox with no palette colour
 
