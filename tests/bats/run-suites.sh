@@ -12,7 +12,7 @@
 #   tests/bats/run-suites.sh all        every suite: D, then C, then B, then A
 #
 # Before a suite that needs the images, it clears leaked serverIt stacks and
-# the application images of earlier versions, since both accumulate on disk
+# the application images of other versions, since both accumulate on disk
 # across runs.
 #
 # `all` runs the suites in the order of how quickly each can fail: the file
