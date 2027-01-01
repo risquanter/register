@@ -2,8 +2,8 @@
 # ============================================================================
 # Suite D — The compose definition and the Dockerfiles
 # ============================================================================
-# Reads:   docker-compose.yml as compose resolves it, and the Dockerfiles
-#          under containers/prod/.
+# Reads:   docker-compose.yml as compose resolves it, the Dockerfiles under
+#          containers/, and tests/bats/run-suites.sh.
 # Purpose: The settings that decide who can reach a service and what a
 #          container may do. Every test reads files. None starts a container
 #          or builds an image, so the suite runs in seconds.
@@ -96,5 +96,23 @@ all_services() {
     for file in "${BATS_TEST_DIRNAME}"/../../containers/prod/Dockerfile.*; do
         last="$(grep -iE '^[[:space:]]*FROM[[:space:]]' "$file" | tail -n 1)"
         [[ "$last" =~ @sha256:[0-9a-f]{64} ]] || { echo "$file: $last" >&2; return 1; }
+    done
+}
+
+# A base named `local/<name>` carries no registry host, so Docker asks Docker
+# Hub for it when the machine does not hold the image. run-suites.sh stops the
+# run when an image it names in a `require_local_image` call is missing, so
+# every such base must be named there. The image is the first word after FROM
+# that is not an option such as `--platform`.
+@test "D08: run-suites.sh requires every local/ base a Dockerfile starts from" {
+    local root bases base
+    root="${BATS_TEST_DIRNAME}/../.."
+    bases="$(find "$root/containers" -name 'Dockerfile*' -exec awk \
+        'tolower($1) == "from" { image = ($2 ~ /^--/) ? $3 : $2; if (image ~ /^local\//) print image }' {} + \
+        | sort -u)"
+    [ -n "$bases" ] || { echo "no local/ base found under containers/" >&2; return 1; }
+    for base in $bases; do
+        grep -qF "require_local_image $base " "$root/tests/bats/run-suites.sh" \
+            || { echo "no require_local_image call names $base" >&2; return 1; }
     done
 }

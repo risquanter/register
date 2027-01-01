@@ -12,8 +12,9 @@
 #          Irmin's GraphQL endpoint directly.
 #
 # Run:     tests/bats/run-suites.sh A
-# Prereq:  local/irmin-prod:3.11-p2 built. run-suites.sh builds the server and
-#          frontend images first.
+# Prereq:  local/irmin-builder:3.11-p2 built. The stack builds the Irmin image
+#          on it, and run-suites.sh builds the server and frontend images
+#          first.
 # ============================================================================
 
 # How long nginx keeps a resolved backend address, plus one second. It matches

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Runs the named BATS suites. Suites A, B and C run against the built images:
+# Runs the named BATS suites. Suites A and C run against the built images:
 # the two application images are built first, one at a time, and each suite
-# starts from a freshly cleared `register` compose stack. Suite D reads the
-# compose definition and the Dockerfiles only, so it needs no image and leaves
-# the stack alone.
+# starts from a freshly cleared `register` compose stack. Suite B runs the
+# Irmin image by itself with `docker run`. Suite D reads the compose definition
+# and the Dockerfiles only. Neither B nor D needs an application image, and
+# both leave the stack alone.
 #
 #   tests/bats/run-suites.sh D          suite D only: no image is built
 #   tests/bats/run-suites.sh A          suite A only
@@ -50,14 +51,19 @@ if [ "${#suites[@]}" -eq 0 ]; then
   exit 2
 fi
 
-# Whether a suite starts containers from the built images. Suite D reads files
-# only.
+# Whether a suite starts the `register` compose stack from the built
+# application images. Suite B starts one Irmin container outside compose, and
+# suite D reads files only.
 starts_stack() {
   case "$1" in
-    "$SUITE_D") return 1 ;;
-    *)          return 0 ;;
+    "$SUITE_A"|"$SUITE_C") return 0 ;;
+    "$SUITE_B"|"$SUITE_D") return 1 ;;
   esac
 }
+
+# An unreachable daemon stops the run here with Docker's own error. The image
+# check below would report it as a missing image.
+docker info >/dev/null
 
 # The runner image, the two builder bases and the Irmin image are built on this
 # machine, and their names carry no registry host. Docker sends such a name to
@@ -73,9 +79,9 @@ require_local_image() {
 require_local_image local/bats-runner:1.14 \
   "docker build -f containers/dev/Dockerfile.bats-runner -t local/bats-runner:1.14 containers/dev/"
 
-# Whether any named suite runs against the built images. Suite A's stack builds
-# the Irmin image on the Irmin builder, and suite B runs the Irmin image as it
-# stands.
+# Whether any named suite runs against the built application images. Suite A's
+# stack builds the Irmin image on the Irmin builder, and suite B runs the Irmin
+# image as it stands.
 needs_images=no
 for suite in "${suites[@]}"; do
   if starts_stack "$suite"; then needs_images=yes; fi
@@ -136,7 +142,7 @@ case "$needs_images" in
     docker compose --profile frontend build frontend
     ;;
   no)
-    echo "==> no named suite needs an image: nothing is built"
+    echo "==> no named suite needs an application image: nothing is built"
     ;;
 esac
 
@@ -154,7 +160,8 @@ fi
 
 for suite in "${suites[@]}"; do
   echo "==> running $suite"
-  # A suite that starts nothing leaves a running stack as it is.
+  # A suite that does not start the `register` stack leaves a running one as
+  # it is.
   if starts_stack "$suite"; then
     docker compose -p register down -v --remove-orphans 2>/dev/null || true
   fi
