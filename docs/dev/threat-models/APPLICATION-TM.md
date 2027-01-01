@@ -292,7 +292,7 @@ each one exists. The solid box inside B2 is the register-server component, and
 its two ports are where the flows end. Who can reach a process without a drawn
 flow is read from §2.6.
 
-**System version:** 0.30.3
+**System version:** 0.31.0
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -905,7 +905,7 @@ mitigations:
   - control: Do not publish port 9080, or publish it on 127.0.0.1 only
     adr: null
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
   - control: A control that admits only register-server to Irmin's port
     adr: null
     implemented_in: null
@@ -937,7 +937,7 @@ todo: null
 
 Suite A reads Irmin on `http://localhost:9080/graphql` with no credential, which
 shows the read path as built. A write from outside register-server has not been
-exercised. Test C27 of BATS suite C asserts the loopback address in the
+exercised. Test D02 of BATS suite D asserts the loopback address in the
 resolved compose definition, and test A13 of suite A reads it from the running
 containers. The status stays `open`, because the second control does not exist.
 
@@ -973,7 +973,7 @@ mitigations:
   - control: Do not publish port 5432, or publish it on 127.0.0.1 only
     adr: null
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
   - control: Only the SHA-256 hash of a workspace key is stored
     adr: ADR-021 §1–2
     implemented_in: modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceKeyCrypto.scala
@@ -1037,7 +1037,7 @@ mitigations:
   - control: Do not publish 4317 and 4318, and publish 8888 and 8889 on 127.0.0.1 only
     adr: null
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
   - control: Receiver authentication, a memory limiter and a container resource limit
     adr: null
     implemented_in: null
@@ -1098,7 +1098,7 @@ the profile up: after `examples/demo-simple-curl.sh`,
 trial count labelled `node_name`, and the operation count labelled `operation`
 and `success`. The only other labels were `job` and `service`, both holding
 `risk-register`, and the histogram's `le`. Compose now runs collector 0.166.0,
-and the same command repeats the check there. Test C22 of BATS suite C reads
+and the same command repeats the check there. Test D01 of BATS suite D reads
 the resolved compose definition and asserts that no receiver is published and
 that the metrics ports bind 127.0.0.1. The status is `accepted` because the
 decision accepts what the first mitigation leaves.
@@ -1362,11 +1362,11 @@ mitigations:
   - control: A tag plus a digest on each image line that names a registry image
     adr: 'ADR-020 §1 ("A specific semver tag plus a digest. Never `:latest`, and never a tag alone.")'
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
   - control: A tag plus a digest on the base of each local image's runtime stage
     adr: 'ADR-020 §1 ("A specific semver tag plus a digest. Never `:latest`, and never a tag alone.")'
     implemented_in: containers/prod/
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
 status:
   compose-inmem: mitigated-tested
   compose-persistent: mitigated-tested
@@ -1390,8 +1390,8 @@ runs. The other three services start from `local/` images built from
 digest: `distroless/static-debian13` for register-server,
 `nginx:1.31.10-alpine-slim` for the frontend and `alpine:3.24.2` for Irmin.
 Their builder stages start from `local/` builder images, and building
-the images is outside this model. Test C26 of BATS suite C asserts that every
-compose image line outside `local/` carries a digest. Test C29 asserts it on
+the images is outside this model. Test D06 of BATS suite D asserts that every
+compose image line outside `local/` carries a digest. Test D07 asserts it on
 the last FROM line of every Dockerfile under `containers/prod/`. In
 `compose-inmem` only the collector's image applies, and only with the
 `observability` profile.
@@ -1425,7 +1425,7 @@ mitigations:
   - control: Drop the NET_RAW capability from every service
     adr: null
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
   - control: Encrypt the flows between containers
     adr: null
     implemented_in: null
@@ -1459,7 +1459,7 @@ todo: null
 ```
 
 Every service sets `cap_drop: ALL`, so no container holds `NET_RAW` in its
-bounding set, and test C23 of BATS suite C asserts the setting on every
+bounding set, and test D03 of BATS suite D asserts the setting on every
 service. The flows stay unencrypted, so the second mitigation is missing and
 the status stays `open`. The interception this entry describes needs `NET_RAW`.
 A process that reads the traffic another way, for example from inside one end
@@ -1496,7 +1496,7 @@ mitigations:
   - control: read_only, cap_drop ALL and no-new-privileges on the postgres service
     adr: null
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
   - control: A resource limit on the postgres service
     adr: null
     implemented_in: null
@@ -1552,7 +1552,7 @@ mitigations:
   - control: Mount the file read-only
     adr: null
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
 status:
   compose-inmem: mitigated-tested
   compose-persistent: mitigated-tested
@@ -1578,7 +1578,7 @@ related_code:
 todo: null
 ```
 
-Test C25 of BATS suite C asserts that every host path a compose service mounts
+Test D05 of BATS suite D asserts that every host path a compose service mounts
 is mounted read-only. It reads the resolved compose definition, so it holds
 for both compose deployments. The collector 0.166.0 image, which compose runs,
 names the user 10001 (`docker image inspect`, checked at version 0.28.16).
@@ -1716,7 +1716,7 @@ mitigations:
   - control: No service runs privileged, shares a host namespace, adds a capability, mounts the daemon's socket or a device, or replaces the daemon's seccomp or AppArmor profile
     adr: null
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
   - control: A non-root user on every service
     adr: ADR-026 §3
     implemented_in: docker-compose.yml
@@ -1724,7 +1724,7 @@ mitigations:
   - control: read_only, cap_drop ALL and no-new-privileges on every service
     adr: ADR-026 §3
     implemented_in: docker-compose.yml
-    test: tests/bats/suite-c-in-memory.bats
+    test: tests/bats/suite-d-definitions.bats
   - control: A daemon that maps container root to an unprivileged host uid, and a patched kernel and container runtime on the host
     adr: null
     implemented_in: null
@@ -1777,13 +1777,13 @@ The first mitigation is read from `docker-compose.yml`, which holds none of
 `privileged`, `pid:`, `ipc:`, `network_mode`, `cap_add`, `devices:`, a mount
 of `/var/run/docker.sock`, or a `seccomp` or `apparmor` entry under
 `security_opt`. The only host path mounted is `otel-collector-config.yaml`
-(T21), read-only. Test C24 of BATS suite C asserts each of those absences.
+(T21), read-only. Test D04 of BATS suite D asserts each of those absences.
 ADR-026 §3 states of the register-server and Irmin images: "Run as non-root
 (UID 65532)" and "Set `no-new-privileges` security option". The frontend's
 image runs as uid 101 and the collector's as uid 10001. The postgres image
 names no user, so compose starts that service as uid 70 with `user: "70:70"`.
-Test C23 asserts `read_only`, `cap_drop: ALL` and `no-new-privileges` on every
-service. C23 and C24 read the resolved compose definition, so a service added
+Test D03 asserts `read_only`, `cap_drop: ALL` and `no-new-privileges` on every
+service. D03 and D04 read the resolved compose definition, so a service added
 later is checked too. Test A12 of BATS suite A reads the user each running
 container of `compose-persistent` is configured to start as, and fails on root
 or on none. It does not run the collector. That the

@@ -37,7 +37,7 @@ of that name in the shell that runs `docker compose` replaces the default
 
 **Observation — every service is hardened alike, and none bounds its log.**
 `docker-compose.yml` sets `read_only`, `cap_drop: ALL` and `no-new-privileges`
-on all five services, and test C23 of BATS suite C asserts it. It sets no
+on all five services, and test D03 of BATS suite D asserts it. It sets no
 `logging:` on any service, and only register-server has a resource limit (T19,
 T23 and T24).
 
@@ -45,7 +45,7 @@ T23 and T24).
 `docker-compose.yml` holds no `privileged`, `pid:`, `ipc:`, `network_mode`,
 `cap_add` or `devices:`, mounts no `/var/run/docker.sock`, and sets no
 `seccomp` or `apparmor` entry under `security_opt`. The one host path it mounts
-is `otel-collector-config.yaml`, read-only. Tests C24 and C25 of BATS suite C
+is `otel-collector-config.yaml`, read-only. Tests D04 and D05 of BATS suite D
 assert both (T24 and T21).
 
 **Observation — compose names the user of the postgres service.**

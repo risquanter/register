@@ -3047,7 +3047,7 @@
     {
       "refId": "C22",
       "name": "Do not publish port 9080, or publish it on 127.0.0.1 only",
-      "description": "The Irmin service's ports list holds 127.0.0.1:9080:8080. The control removes the callers on the host's network. An element of B1 and a host process still reach Irmin. Test C27 of BATS suite C asserts the address in the resolved compose definition, and test A13 of suite A reads it from the running containers.",
+      "description": "The Irmin service's ports list holds 127.0.0.1:9080:8080. The control removes the callers on the host's network. An element of B1 and a host process still reach Irmin. Test D02 of BATS suite D asserts the address in the resolved compose definition, and test A13 of suite A reads it from the running containers.",
       "status": "verified",
       "appliesTo": [
         "B6"
@@ -3059,8 +3059,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C27"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D02"
         },
         {
           "type": "test-report",
@@ -3100,7 +3100,7 @@
     {
       "refId": "C25",
       "name": "Do not publish port 5432, or publish it on 127.0.0.1 only",
-      "description": "The postgres service's ports list holds 127.0.0.1:5432:5432. The control removes the callers on the host's network. An element of B1 and a host process still reach PostgreSQL. Test C27 of BATS suite C asserts the address in the resolved compose definition, and test A13 of suite A reads it from the running containers.",
+      "description": "The postgres service's ports list holds 127.0.0.1:5432:5432. The control removes the callers on the host's network. An element of B1 and a host process still reach PostgreSQL. Test D02 of BATS suite D asserts the address in the resolved compose definition, and test A13 of suite A reads it from the running containers.",
       "status": "verified",
       "appliesTo": [
         "B3"
@@ -3112,8 +3112,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C27"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D02"
         },
         {
           "type": "test-report",
@@ -3173,8 +3173,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C22"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D01"
         }
       ],
       "properties": [
@@ -3195,7 +3195,7 @@
     {
       "refId": "C29",
       "name": "The span name holds the route family and never the workspace key",
-      "description": "Its unit test runs in no deployment. Test A08 of BATS suite A sends requests with the key in their path through the frontend to register-server, and then finds the key nowhere in register-server's log.",
+      "description": "Its unit tests run in no deployment. DefectCatchAllInterceptorSpec sends a request with a key in its path through the options register-server is started with, and finds the route family in the server log and the key nowhere. Test A08 of BATS suite A sends requests with the key in their path through the frontend to register-server, and then finds the key nowhere in register-server's log. At the deployment's log level a served request writes no line there, so A08 shows the log of the built image and not the masking.",
       "status": "verified",
       "appliesTo": [
         "SRV"
@@ -3212,6 +3212,10 @@
         {
           "type": "test-report",
           "url": "modules/server/src/test/scala/com/risquanter/register/http/RequestSpanInterceptorSpec.scala"
+        },
+        {
+          "type": "test-report",
+          "url": "modules/server/src/test/scala/com/risquanter/register/http/DefectCatchAllInterceptorSpec.scala"
         },
         {
           "type": "test-report",
@@ -3366,7 +3370,7 @@
     {
       "refId": "C39",
       "name": "A tag plus a digest on each image line",
-      "description": "docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0, each with a digest. The runtime stage of each local image starts from a base named with a digest: distroless/static-debian13 for register-server, nginx:1.31.10-alpine-slim for the frontend and alpine:3.24.2 for Irmin. Test C26 of BATS suite C asserts the digest on every compose image line outside local/, and test C29 asserts it on the last FROM line of every Dockerfile under containers/prod.",
+      "description": "docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0, each with a digest. The runtime stage of each local image starts from a base named with a digest: distroless/static-debian13 for register-server, nginx:1.31.10-alpine-slim for the frontend and alpine:3.24.2 for Irmin. Test D06 of BATS suite D asserts the digest on every compose image line outside local/, and test D07 asserts it on the last FROM line of every Dockerfile under containers/prod.",
       "status": "verified",
       "appliesTo": [
         "IMG"
@@ -3395,13 +3399,13 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C26"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D06"
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C29"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D07"
         }
       ],
       "properties": [
@@ -3426,8 +3430,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C23"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D03"
         }
       ],
       "properties": [
@@ -3503,8 +3507,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C25"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D05"
         }
       ],
       "properties": [
@@ -3537,8 +3541,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C24"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D04"
         }
       ],
       "properties": [
@@ -3568,8 +3572,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C23"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D03"
         }
       ],
       "properties": [
@@ -3594,8 +3598,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C23"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D03"
         }
       ],
       "properties": [
@@ -3621,8 +3625,8 @@
         },
         {
           "type": "test-report",
-          "url": "tests/bats/suite-c-in-memory.bats",
-          "comment": "Test C23"
+          "url": "tests/bats/suite-d-definitions.bats",
+          "comment": "Test D03"
         }
       ],
       "properties": [
@@ -4229,7 +4233,7 @@
             "level": "very-low",
             "probability": 0.0005,
             "timeframe": "P1Y",
-            "rationale": "The control C39 fixes each image line by digest, so the daemon refuses any bytes a moved tag would serve. The remaining likelihood is a later edit that drops a digest. Test C26 of BATS suite C catches that on a compose image line, and test C29 catches it on a Dockerfile base. The figure is invented."
+            "rationale": "The control C39 fixes each image line by digest, so the daemon refuses any bytes a moved tag would serve. The remaining likelihood is a later edit that drops a digest. Test D06 of BATS suite D catches that on a compose image line, and test D07 catches it on a Dockerfile base. The figure is invented."
           },
           "impacts": [
             {
@@ -4253,7 +4257,7 @@
             "controls": [
               "C39"
             ],
-            "description": "The control exists as built. Test C26 of BATS suite C proves it for the compose image lines, and test C29 proves it for the Dockerfile bases.",
+            "description": "The control exists as built. Test D06 of BATS suite D proves it for the compose image lines, and test D07 proves it for the Dockerfile bases.",
             "effectiveness": {
               "percentage": 0.9
             }
@@ -4377,7 +4381,7 @@
             "level": "very-low",
             "probability": 0.0001,
             "timeframe": "P1Y",
-            "rationale": "The control C45 mounts the file read-only, and test C25 of BATS suite C asserts it on every host path a service mounts. The remaining likelihood is a later edit that drops the flag and passes that test. The figure is invented."
+            "rationale": "The control C45 mounts the file read-only, and test D05 of BATS suite D asserts it on every host path a service mounts. The remaining likelihood is a later edit that drops the flag and passes that test. The figure is invented."
           },
           "impacts": [
             {

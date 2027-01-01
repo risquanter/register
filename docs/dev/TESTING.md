@@ -42,19 +42,22 @@ docker network ls --filter name=register_it_ --format '{{.ID}}' | xargs -r docke
 
 ## BATS suites
 
-Three [BATS](https://github.com/bats-core/bats-core) suites test the built
+Four [BATS](https://github.com/bats-core/bats-core) suites test the built
 images, the compose topology, nginx routing and end-to-end persistence. They run
 inside a runner image, `local/bats-runner:1.14`, which holds bash, bats-core
 1.14, curl, jq, httpie, and the Docker command line with its compose and buildx
-plugins. Each suite starts its own stack. The application services are
-`pull_policy: build`, so compose builds their images on every run, and buildx is
-what makes those builds use BuildKit, which these Dockerfiles need.
+plugins. Suites A, B and C each start their own stack. The application services
+are `pull_policy: build`, so compose builds their images on every run, and
+buildx is what makes those builds use BuildKit, which these Dockerfiles need.
+Suite D starts nothing and needs no application image: it reads the compose
+definition and the Dockerfiles.
 
 | Suite | File | Services | Tests | What it covers |
 |-------|------|----------|-------|---------|
-| **A** | `tests/bats/suite-a-full-prod.bats` | server, frontend, irmin | 11 | Data flows from nginx to the server to Irmin. The history-staging and mitigation example scripts run in both client variants. The frontend log holds no workspace key. |
+| **A** | `tests/bats/suite-a-full-prod.bats` | server, frontend, irmin | 13 | Data flows from nginx to the server to Irmin. The history-staging and mitigation example scripts run in both client variants. The frontend log holds no workspace key. The running containers' users and published ports. |
 | **B** | `tests/bats/suite-b-irmin-prod.bats` | irmin alone | 5 | The Irmin image's security settings, and a GraphQL write and read. |
-| **C** | `tests/bats/suite-c-in-memory.bats` | server, frontend | 21 | The in-memory stack: nginx routing, the rules of ADR-027, and the demo example scripts in both client variants. |
+| **C** | `tests/bats/suite-c-in-memory.bats` | server, frontend | 22 | The in-memory stack: nginx routing, the rules of ADR-027, the admin route, and the demo example scripts in both client variants. |
+| **D** | `tests/bats/suite-d-definitions.bats` | none | 7 | The resolved compose definition and the Dockerfiles: published ports, container hardening, and image digests. It runs in seconds, after any edit to `docker-compose.yml` or a Dockerfile. |
 
 Every example script under `examples/` that comes as a curl and an httpie
 variant is run in both, so the two cannot drift apart or fall behind the API
@@ -101,6 +104,12 @@ It stops at the first failure. A failed image build stops it too, because a
 suite started without its image would build that image inside its own
 `docker compose up`, while the rest of the stack starts.
 
+Suite D alone builds no image and leaves a running stack as it is:
+
+```bash
+tests/bats/run-suites.sh D
+```
+
 The script runs the lines below. Each suite is one `docker run` line, and only
 the `.bats` file changes. Suites A and C share the compose project `register`,
 so the stack is cleared before each of them. The clear purges the
@@ -139,11 +148,12 @@ make that work, and all four matter on a daemon that remaps user namespaces:
 
 | Change | Suites |
 |----------|----------|
+| `docker-compose.yml` or a Dockerfile | D |
 | Any code change, as a quick check | C |
 | Frontend or nginx configuration | C |
 | Server and Irmin together | A |
 | The Irmin image or its Dockerfile | B, then A |
-| A release | A, B and C |
+| A release | all four |
 
 ### Upgrading the runner
 
@@ -151,7 +161,7 @@ make that work, and all four matter on a daemon that remaps user namespaces:
 2. If the bats-core version changes, update its SHA-256 checksum in the same
    file.
 3. Rebuild the runner image with the command above.
-4. Run all three suites.
+4. Run all four suites.
 
 A new test is named `@test "X## — description"`, where `X` is the suite letter
 and `##` the zero-padded number.
@@ -163,10 +173,11 @@ tests/bats/
 ├── helpers/
 │   └── setup.bash              # Shared helpers: ports, wait_for_url, create_workspace
 ├── check-example-variants.sh   # Compares each curl script with its httpie twin
-├── run-suites.sh               # Builds the images and runs the named suites
+├── run-suites.sh               # Builds the images a named suite needs and runs the suites
 ├── suite-a-full-prod.bats      # Suite A: nginx, server and Irmin
 ├── suite-b-irmin-prod.bats     # Suite B: the Irmin image alone
-└── suite-c-in-memory.bats      # Suite C: the in-memory stack
+├── suite-c-in-memory.bats      # Suite C: the in-memory stack
+└── suite-d-definitions.bats    # Suite D: the compose definition and the Dockerfiles
 
 containers/dev/
 └── Dockerfile.bats-runner      # The runner image

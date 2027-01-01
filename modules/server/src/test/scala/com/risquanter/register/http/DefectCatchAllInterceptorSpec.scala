@@ -220,12 +220,15 @@ object DefectCatchAllInterceptorSpec extends ZIOSpecDefault with BaseEndpoint:
   private val appended:  Placement = (c, i) => c.appendInterceptor(i)
   private val prepended: Placement = (c, i) => c.prependInterceptor(i)
 
-  /** Drives one request at a workspace-scoped path through the same chain, so
-    * the assertions can read what the server log wrote about it. */
-  private def getWorkspaceProbe: ZIO[Tracing, Throwable, Response[Either[String, String]]] =
+  /** Drives one request at a workspace-scoped path through the interceptors
+    * `chain` builds, so the assertions can read what the server log wrote
+    * about it. */
+  private def getWorkspaceProbe(
+    chain: Tracing => List[Interceptor[Task]]
+  ): ZIO[Tracing, Throwable, Response[Either[String, String]]] =
     ZIO.serviceWithZIO[Tracing] { tracing =>
       val backend = TapirStubInterpreter(
-        chainWith(appended, tracing),
+        chain(tracing),
         SttpBackendStub[Task, Any](summon[SttpMonadError[Task]])
       ).whenServerEndpointRunLogic(reachableUnderWorkspacePath).backend()
 
@@ -336,7 +339,21 @@ object DefectCatchAllInterceptorSpec extends ZIOSpecDefault with BaseEndpoint:
         */
       test("the server log names the route family and never the capability key") {
         for
-          _     <- getWorkspaceProbe
+          _     <- getWorkspaceProbe(chainWith(appended, _).interceptors)
+          lines <- ZTestLogger.logOutput
+          text   = lines.map(_.message()).mkString("\n")
+        yield assertTrue(
+          text.contains("/w/{key}"),
+          !text.contains(CapabilityKey)
+        )
+      },
+      /** The chain above is this spec's own copy. This request runs through the
+        * options the server itself is started with, so dropping the span name
+        * from the server log there fails here.
+        */
+      test("the server's own options log the route family and never the capability key") {
+        for
+          _     <- getWorkspaceProbe(Application.serverOptions(_, Application.corsPolicy(List(TestOrigin))).interceptors)
           lines <- ZTestLogger.logOutput
           text   = lines.map(_.message()).mkString("\n")
         yield assertTrue(

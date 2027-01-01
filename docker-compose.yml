@@ -113,7 +113,7 @@ services:
       REGISTER_CORS_ORIGINS: "${REGISTER_CORS_ORIGINS:-}"
 
       # Repository backend — defaults to in-memory. Set to 'irmin' for
-      # persistent storage. Suite D injects these for E2E testing.
+      # persistent storage. BATS suite A sets both for its end-to-end tests.
       REGISTER_REPOSITORY_TYPE: "${REGISTER_REPOSITORY_TYPE:-in-memory}"
       IRMIN_URL: "${IRMIN_URL:-http://irmin:8080}"
 

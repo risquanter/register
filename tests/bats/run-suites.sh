@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Builds the two application images one at a time, then runs the named BATS
-# suites, each against a freshly cleared `register` compose stack.
+# Runs the named BATS suites. Suites A, B and C run against the built images:
+# the two application images are built first, one at a time, and each suite
+# starts from a freshly cleared `register` compose stack. Suite D reads the
+# compose definition and the Dockerfiles only, so it needs no image and leaves
+# the stack alone.
 #
+#   tests/bats/run-suites.sh D          suite D only: no image is built
 #   tests/bats/run-suites.sh A          suite A only
 #   tests/bats/run-suites.sh C A B      suites C, A and B, in that order
-#   tests/bats/run-suites.sh all        every suite: C, then B, then A
+#   tests/bats/run-suites.sh all        every suite: D, then C, then B, then A
 #
-# It first clears leaked serverIt stacks and the application images of earlier
-# versions, since both accumulate on disk across runs.
+# Before a suite that needs the images, it clears leaked serverIt stacks and
+# the application images of earlier versions, since both accumulate on disk
+# across runs.
 #
-# `all` runs the in-memory gate first because it is the quickest to fail, and
-# the standalone Irmin image before the full stack that runs on it.
+# `all` runs the suites in the order of how quickly each can fail: the file
+# checks, the in-memory gate, the standalone Irmin image, then the full stack
+# that runs on it.
 #
 # It stops at the first failure, including a failed image build, so a suite
 # never starts with an image missing. A missing image would make the suite's
@@ -20,30 +26,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
-# Each serverIt spec starts its own `register_it_<id>` stack for Irmin or
-# `register_it_authz_<id>` stack for SpiceDB. An interrupted run leaves the
-# containers, networks and volumes behind. The name filter matches both, and
-# images are kept, so nothing is rebuilt or pulled.
-echo "==> clearing leaked register_it_ containers, networks and volumes"
-docker ps -a --filter name=register_it_ -q | xargs -r docker rm -f
-docker network ls --filter name=register_it_ -q | xargs -r docker network rm
-docker volume ls --filter name=register_it_ -q | xargs -r docker volume rm
-
-# Every version bump tags a new pair of application images. Tags of other
-# versions are removed. An image still used by a container is left in place
-# and does not stop the run.
-app_version=$(sed -n 's/^APP_VERSION=//p' .env)
-: "${app_version:?APP_VERSION is missing from .env}"
-echo "==> removing local/register-server and local/frontend tags other than $app_version"
-docker images --format '{{.Repository}}:{{.Tag}}' \
-  | { grep -E '^local/(register-server|frontend):' || true; } \
-  | { grep -vxF -e "local/register-server:$app_version" -e "local/frontend:$app_version" || true; } \
-  | xargs -r docker rmi \
-  || echo "some earlier images are still used by a container and were left in place" >&2
-
 SUITE_A=tests/bats/suite-a-full-prod.bats
 SUITE_B=tests/bats/suite-b-irmin-prod.bats
 SUITE_C=tests/bats/suite-c-in-memory.bats
+SUITE_D=tests/bats/suite-d-definitions.bats
 
 suites=()
 for arg in "$@"; do
@@ -51,32 +37,70 @@ for arg in "$@"; do
     A)   suites+=("$SUITE_A") ;;
     B)   suites+=("$SUITE_B") ;;
     C)   suites+=("$SUITE_C") ;;
-    all) suites+=("$SUITE_C" "$SUITE_B" "$SUITE_A") ;;
-    *)   echo "unknown argument: $arg (expected A, B, C or all)" >&2; exit 2 ;;
+    D)   suites+=("$SUITE_D") ;;
+    all) suites+=("$SUITE_D" "$SUITE_C" "$SUITE_B" "$SUITE_A") ;;
+    *)   echo "unknown argument: $arg (expected A, B, C, D or all)" >&2; exit 2 ;;
   esac
 done
 if [ "${#suites[@]}" -eq 0 ]; then
-  echo "name at least one suite: A, B, C or all" >&2
+  echo "name at least one suite: A, B, C, D or all" >&2
   exit 2
 fi
 
-# The full log goes to the file. The screen shows each build step as it starts
-# and finishes, native-image's `Peak RSS` line, and any error. The build's
-# status is read from the first element of the pipeline, since grep finding no
-# line is not a failure.
-echo "==> building register-server (full log: /tmp/register-server-build.log)"
-set +e
-docker compose build --progress=plain register-server 2>&1 \
-  | tee /tmp/register-server-build.log \
-  | grep --line-buffered -E '^#[0-9]+ (\[|DONE)|Peak RSS|ERROR|^#[0-9]+ [0-9.]+ Error:'
-build_status=${PIPESTATUS[0]}
-set -e
-if [ "$build_status" -ne 0 ]; then
-  echo "register-server build failed; log in /tmp/register-server-build.log" >&2
-  exit 1
-fi
-echo "==> building frontend"
-docker compose --profile frontend build frontend
+# Whether any named suite runs against the built images.
+needs_images=no
+for suite in "${suites[@]}"; do
+  case "$suite" in
+    "$SUITE_D") ;;
+    *)          needs_images=yes ;;
+  esac
+done
+
+case "$needs_images" in
+  yes)
+    # Each serverIt spec starts its own `register_it_<id>` stack for Irmin or
+    # `register_it_authz_<id>` stack for SpiceDB. An interrupted run leaves the
+    # containers, networks and volumes behind. The name filter matches both,
+    # and images are kept, so nothing is rebuilt or pulled.
+    echo "==> clearing leaked register_it_ containers, networks and volumes"
+    docker ps -a --filter name=register_it_ -q | xargs -r docker rm -f
+    docker network ls --filter name=register_it_ -q | xargs -r docker network rm
+    docker volume ls --filter name=register_it_ -q | xargs -r docker volume rm
+
+    # Every version bump tags a new pair of application images. Tags of other
+    # versions are removed. An image still used by a container is left in
+    # place and does not stop the run.
+    app_version=$(sed -n 's/^APP_VERSION=//p' .env)
+    : "${app_version:?APP_VERSION is missing from .env}"
+    echo "==> removing local/register-server and local/frontend tags other than $app_version"
+    docker images --format '{{.Repository}}:{{.Tag}}' \
+      | { grep -E '^local/(register-server|frontend):' || true; } \
+      | { grep -vxF -e "local/register-server:$app_version" -e "local/frontend:$app_version" || true; } \
+      | xargs -r docker rmi \
+      || echo "some earlier images are still used by a container and were left in place" >&2
+
+    # The full log goes to the file. The screen shows each build step as it
+    # starts and finishes, native-image's `Peak RSS` line, and any error. The
+    # build's status is read from the first element of the pipeline, since
+    # grep finding no line is not a failure.
+    echo "==> building register-server (full log: /tmp/register-server-build.log)"
+    set +e
+    docker compose build --progress=plain register-server 2>&1 \
+      | tee /tmp/register-server-build.log \
+      | grep --line-buffered -E '^#[0-9]+ (\[|DONE)|Peak RSS|ERROR|^#[0-9]+ [0-9.]+ Error:'
+    build_status=${PIPESTATUS[0]}
+    set -e
+    if [ "$build_status" -ne 0 ]; then
+      echo "register-server build failed; log in /tmp/register-server-build.log" >&2
+      exit 1
+    fi
+    echo "==> building frontend"
+    docker compose --profile frontend build frontend
+    ;;
+  no)
+    echo "==> no named suite needs an image: nothing is built"
+    ;;
+esac
 
 # The socket of the daemon the Docker CLI talks to. On a rootless daemon the
 # socket belongs to user 0 inside a container, which is the invoking user on
@@ -92,7 +116,11 @@ fi
 
 for suite in "${suites[@]}"; do
   echo "==> running $suite"
-  docker compose -p register down -v --remove-orphans 2>/dev/null || true
+  # Suite D starts nothing, so a running stack is left as it is.
+  case "$suite" in
+    "$SUITE_D") ;;
+    *)          docker compose -p register down -v --remove-orphans 2>/dev/null || true ;;
+  esac
   docker run --rm --userns=host --network host \
     "${runner_user[@]}" -e HOME=/tmp \
     -v "$docker_socket":/var/run/docker.sock \

@@ -16,10 +16,6 @@
 #          frontend images first.
 # ============================================================================
 
-# Irmin host port — matches docker-compose.yml: "9080:8080"
-IRMIN_DIRECT_PORT="9080"
-IRMIN_DIRECT_URL="http://localhost:${IRMIN_DIRECT_PORT}"
-
 # How long nginx keeps a resolved backend address, plus one second. It matches
 # `resolver … valid=30s` in containers/prod/Dockerfile.frontend-prod.
 NGINX_RESOLVER_CACHE_SECONDS=31
@@ -38,7 +34,7 @@ setup_file() {
 
     load helpers/setup
 
-    wait_for_graphql "${IRMIN_DIRECT_URL}/graphql" 30
+    wait_for_graphql "http://localhost:${IRMIN_PORT}/graphql" 30
     wait_for_url "${REGISTER_URL}/health" 30
     wait_for_url "${FRONTEND_URL}/" 30
 }
@@ -59,7 +55,7 @@ setup() {
     # Irmin GraphQL
     local irmin_status
     irmin_status=$(curl -s -o /dev/null -w '%{http_code}' \
-        -X POST "${IRMIN_DIRECT_URL}/graphql" \
+        -X POST "http://localhost:${IRMIN_PORT}/graphql" \
         -H 'Content-Type: application/json' \
         -d '{"query":"{ __typename }"}')
     [[ "$irmin_status" == "200" ]]
@@ -90,7 +86,7 @@ setup() {
 # --------------------------------------------------------------------------
 irmin_meta_path() {
     local tree_id="$1"
-    curl -s -X POST "${IRMIN_DIRECT_URL}/graphql" \
+    curl -s -X POST "http://localhost:${IRMIN_PORT}/graphql" \
         -H 'Content-Type: application/json' \
         -d '{"query":"{ main { tree { get_tree(path: \"workspaces\") { list_contents_recursively { path } } } } }"}' \
       | jq -r --arg t "$tree_id" \
@@ -101,7 +97,7 @@ irmin_meta_path() {
 
 irmin_get() {
     local path="$1"
-    curl -s -X POST "${IRMIN_DIRECT_URL}/graphql" \
+    curl -s -X POST "http://localhost:${IRMIN_PORT}/graphql" \
         -H 'Content-Type: application/json' \
         -d "{\"query\":\"{ main { tree { get(path: \\\"${path}\\\") } } }\"}" \
       | jq -r '.data.main.tree.get'
@@ -142,7 +138,7 @@ irmin_get() {
     [[ "$name" != "null" ]]
     [[ -n "$rootId" ]]
     [[ "$rootId" != "null" ]]
-    # Seed identity watermark (PLAN-SEED-IDENTITY): present and positive
+    # The highest seed assigned in the tree: present and positive
     [[ "$seedVarHighWater" =~ ^[0-9]+$ ]]
     [[ "$seedVarHighWater" -ge 1 ]]
 }
@@ -293,8 +289,10 @@ run_staging_script() {
 # The user is the one the container is configured to start as: the USER line
 # of its image, or the `user:` of its compose service.
 @test "A12: no container of the stack starts as root" {
-    local id name user
-    for id in $(docker compose --profile persistence --profile frontend ps -q); do
+    local ids id name user
+    ids="$(docker compose --profile persistence --profile frontend ps -q)"
+    [[ -n "$ids" ]] || { echo "the stack runs no container" >&2; return 1; }
+    for id in $ids; do
         name="$(docker inspect --format '{{.Name}}' "$id")"
         user="$(docker inspect --format '{{.Config.User}}' "$id")"
         [[ -n "$user" && "$user" != "0" && "$user" != "root" && "$user" != 0:* && "$user" != root:* ]] \
@@ -316,7 +314,7 @@ run_staging_script() {
         "0.0.0.0:${REGISTER_PORT}" \
         "0.0.0.0:${REGISTER_HEALTH_PORT}" \
         "127.0.0.1:5432" \
-        "127.0.0.1:${IRMIN_DIRECT_PORT}" \
+        "127.0.0.1:${IRMIN_PORT}" \
         | LC_ALL=C sort -u)"
     [ "$published" = "$expected" ] || { echo "published: ${published}" >&2; echo "expected: ${expected}" >&2; return 1; }
 }
