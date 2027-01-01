@@ -136,7 +136,7 @@ invocations — no custom cryptography anywhere:
 |---|---|---|
 | Dev machine | **Pin-bump time** — the moment a first-party version in `build.sbt` is edited (a supply-chain-skill procedure step) | verify script, Maven subjects |
 | CI — dependency gate | Every register CI build | verify script, Maven subjects |
-| CI — image publishing | Release workflow: build the four images → sign keyless (`cosign sign`) → attach SLSA provenance attestation → push **by digest** to the image registry (ghcr) | `cosign sign` / `cosign attest` |
+| CI — image publishing | Release workflow: build the six images of the §3.1 policy, which are the three deployed images and the three build-time images of §3.5 → sign keyless (`cosign sign`) → attach SLSA provenance attestation → push **by digest** to the image registry (ghcr) | `cosign sign` / `cosign attest` |
 | Deployment (k3d) | Before/at admission into the cluster | verify script (pre-deploy check) **plus** a standard admission controller enforcing the same policy in-cluster (§3.4) |
 
 Docker builder-stage verification (running the script inside
@@ -301,8 +301,8 @@ policy, and signature verification where the ecosystem supports it.
    dependencies (free on private repos); `npm audit` + `npm audit
    signatures` for `modules/app` (already the local procedure, CI-ified);
    gitleaks for committed secrets.
-4. **Image build + container scanning** — build the four images; scan with
-   Trivy (image CVEs, Dockerfile/compose misconfigurations, embedded
+4. **Image build + container scanning** — build the six images of the §3.1
+   policy; scan with Trivy (image CVEs, Dockerfile/compose misconfigurations, embedded
    secrets); SBOM generation (CycloneDX via Trivy) feeding the §3.3
    provenance attestation.
 5. **Publish + sign** — push images to `ghcr.io` by digest, keyless
