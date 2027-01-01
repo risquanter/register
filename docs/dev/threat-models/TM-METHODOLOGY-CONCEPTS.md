@@ -228,9 +228,10 @@ designed crossings and says whether the admitted set is wider.
 
 Worked example: PostgreSQL in compose. The diagram shows boundary B3 around
 PostgreSQL, crossed only by DF8 from register-server. The compose file publishes
-port 5432 on the host and sets `POSTGRES_PASSWORD: dev-only-password`. Every
-element of the deployment, and every process that reaches the host's port 5432,
-can open a connection and log in with a password that is public in the
+port 5432 on the host's loopback address, `127.0.0.1`, and sets
+`POSTGRES_PASSWORD: dev-only-password`. Every element of the deployment, and
+every process on the host, can open a connection and log in with a password that
+is public in the
 repository. The row records that, and marks it wider than designed. Two threat
 entries follow from it: any flaw PostgreSQL has before login is reachable from
 all of those principals, and the fixed password turns "blocked by a password"

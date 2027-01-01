@@ -140,7 +140,11 @@ make that work, and all four matter on a daemon that remaps user namespaces:
 - `--userns=host`: a remapping daemon refuses `--network host` otherwise. On a
   daemon without remapping it changes nothing.
 - `--group-add $(stat -c '%g' /var/run/docker.sock)`: puts the container's user
-  in the socket's group. Without it every Docker call is refused.
+  in the socket's group. Without it every Docker call is refused. This is the
+  form for a daemon that runs as root. On a rootless daemon the socket belongs
+  to user 0 inside a container, so the script passes `--user 0:0` in place of
+  `--group-add`. It reads which daemon it has from `docker info`, and it mounts
+  the socket that `DOCKER_HOST` names.
 - `-e HOME=/tmp`: the Docker command line writes `$HOME/.docker`, and the
   image's own home is not writable once user IDs are remapped.
 - The repository's **parent** directory is mounted at its **own host path**, not

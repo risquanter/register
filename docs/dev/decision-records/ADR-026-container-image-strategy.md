@@ -57,8 +57,9 @@ tier suffix signals intent and deployment role.
 **Register server:** `gcr.io/distroless/static-debian13:nonroot` — no shell, no
 package manager, static binary only.
 
-**Irmin server:** `alpine:3.24` with only `libgmp` + `libffi` — the two shared
-libraries the irmin binary links against. No opam, no compiler, no git. Alpine
+**Irmin server:** `alpine:3.24` with only three packages. `gmp` and `zstd-libs`
+hold the two shared libraries the irmin binary links against, and `libffi` is
+loaded by OCaml's ctypes at run time. No opam, no compiler, no git. Alpine
 provides busybox `wget` for the HEALTHCHECK; this is acceptable for the
 "distroless in spirit" stance.
 
@@ -124,7 +125,7 @@ ENTRYPOINT ["opam", "exec", "--", "irmin", "graphql"]
 # GOOD: only the binary + minimal shared libs (~87 MB)
 FROM local/irmin-builder:3.11-p2 AS builder
 FROM alpine:3.24.2@sha256:<digest>
-COPY --from=builder /home/opam/.opam/default/bin/irmin /usr/local/bin/irmin
+COPY --from=builder /home/opam/.opam/5.2/bin/irmin /usr/local/bin/irmin
 ENTRYPOINT ["/usr/local/bin/irmin", "graphql"]
 ```
 
