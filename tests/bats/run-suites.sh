@@ -59,10 +59,10 @@ starts_stack() {
   esac
 }
 
-# The runner image and the two builder bases are built by hand, once, and their
-# names carry no registry host. Docker sends such a name to Docker Hub when the
-# machine does not hold the image, so a missing one stops the run here, before
-# any build or `docker run` can pull it.
+# The runner image, the two builder bases and the Irmin image are built on this
+# machine, and their names carry no registry host. Docker sends such a name to
+# Docker Hub when the machine does not hold the image, so a missing one stops
+# the run here, before any build or `docker run` can pull it.
 require_local_image() {
   if ! docker image inspect "$1" >/dev/null 2>&1; then
     echo "missing image $1; build it first: $2" >&2
