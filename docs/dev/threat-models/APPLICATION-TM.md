@@ -270,12 +270,12 @@ models, because their controls are the cluster's.
 
 | Boundary | Admits in `compose-inmem` | Admits in `compose-persistent` | Designed crossings | Wider than designed |
 |---|---|---|---|---|
-| B1 | Anything that reaches the host on a published port: 8090 and 8091 (register-server) and 18080 (frontend). Their port mappings in [docker-compose.yml](../../../docker-compose.yml) name no host address, so Docker publishes them on every host interface. With the `observability` profile, a host process reaches 8888 and 8889 (collector), which compose publishes on 127.0.0.1 only. Compose does not publish the collector's ports 4317 and 4318 | as `compose-inmem`, plus 9080 (Irmin) and 5432 (PostgreSQL) | DF1, DF2, DF3, DF4, DF5, DF6, DF11, DF12, DF13, DF15, DF16, DF17, DF18, DF19 | yes. Ports 9080 and 5432 have no designed flow from outside B1 |
+| B1 | Anything that reaches the host on a published port: 8090 and 8091 (register-server) and 18080 (frontend). Their port mappings in [docker-compose.yml](../../../docker-compose.yml) name no host address, so Docker publishes them on every host interface. With the `observability` profile, a host process reaches 8888 and 8889 (collector), which compose publishes on 127.0.0.1 only. Compose does not publish the collector's ports 4317 and 4318 | as `compose-inmem`. A host process also reaches 9080 (Irmin) and 5432 (PostgreSQL), which compose publishes on 127.0.0.1 only | DF1, DF2, DF3, DF4, DF5, DF6, DF11, DF12, DF13, DF15, DF16, DF17, DF18, DF19 | yes. Ports 9080 and 5432 have no designed flow from outside B1, and a host process reaches both |
 | B2 | On 8090, every route from every element of B1 and from anything that reaches the host port (row B1), including `DELETE /admin/workspaces/expired`, which checks no credential. On 8091, the probe routes | as `compose-inmem` | DF2, DF3, DF4, DF6, DF7, DF8, DF9, DF10, DF11, DF12, DF17, DF19 | yes. The `/admin` route has no designed caller outside the operator, and nothing in compose restricts who calls it |
-| B3 | — (PostgreSQL does not run) | Every element of B1, and anything that reaches host port 5432 (row B1), that presents user `register_app` with its password. The password is the fixed value `dev-only-password`, written in `docker-compose.yml` | DF8, DF11, DF12, DF16, DF18, DF19 | yes. Only register-server is designed to connect, and the password is public in the repository |
+| B3 | — (PostgreSQL does not run) | Every element of B1, and every host process on 127.0.0.1 port 5432 (row B1), that presents user `register_app` with its password. The password is the fixed value `dev-only-password`, written in `docker-compose.yml` | DF8, DF11, DF12, DF16, DF18, DF19 | yes. Only register-server is designed to connect, and the password is public in the repository |
 | B4 | — (SpiceDB does not run) | — (SpiceDB does not run) | DF9 | — |
 | B5 | Scripts and connections from any origin. Neither `modules/app/index.html` nor the frontend's nginx sends a `Content-Security-Policy`. register-server's policy (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'`) applies only to responses register-server writes, and the SPA's HTML is not one of them | as `compose-inmem` | DF1, DF2, DF5, DF6 | yes. The SPA is designed to load scripts and call APIs only on its own origin |
-| B6 | — (Irmin does not run) | On 8080, every element of B1, with no credential. On host port 9080, anything that reaches the host port (row B1) | DF7, DF11, DF12, DF16, DF18, DF19 | yes. Only register-server is designed to call Irmin, and any caller can read and rewrite every risk tree |
+| B6 | — (Irmin does not run) | On 8080, every element of B1, with no credential. On 127.0.0.1 port 9080, every host process (row B1) | DF7, DF11, DF12, DF16, DF18, DF19 | yes. Only register-server is designed to call Irmin, and any caller can read and rewrite every risk tree |
 | B7 | On 8080, every element of B1. On host port 18080, anything that reaches the host port (row B1) | as `compose-inmem` | DF1, DF2, DF5, DF11, DF12, DF17, DF18, DF19 | no. The frontend is the public entry, and every caller it admits is one it is designed to serve |
 | B8 | On 4317 and 4318, every element of B1, with no credential. On 8888 and 8889, every element of B1 and any host process (row B1) | as `compose-inmem` | DF10, DF11, DF12, DF13, DF15, DF19 | yes. Only register-server is designed to send telemetry, and any element of B1 can send spans and metrics |
 | B9 | From the network: anything that reaches a published port (row B1). The repository configures no host firewall. On the host: root, and every account the daemon's socket admits. Through the daemon such an account reads each container's definition, including its environment, reads its logs and volumes, runs commands inside it, and starts a container with any host path mounted. Every account that can write the checkout can change the compose file, the env files and the collector's configuration, and every account that can read it can read the env files | as `compose-inmem` | DF1, DF2, DF3 | yes. From the network, as row B1. On the host, only the operator is designed to change the configuration and to call the daemon. Which other accounts can is the host's configuration ([APPLICATION-TM-NOTE.md](APPLICATION-TM-NOTE.md)) |
@@ -292,7 +292,7 @@ each one exists. The solid box inside B2 is the register-server component, and
 its two ports are where the flows end. Who can reach a process without a drawn
 flow is read from §2.6.
 
-**System version:** 0.30.2
+**System version:** 0.30.3
 **Assessed:** version 0.25.0 · commit c8bbcf70 · stage 6
 
 ```mermaid
@@ -657,7 +657,7 @@ mitigations:
   - control: The frontend does not pass /admin on
     adr: null
     implemented_in: containers/prod/Dockerfile.frontend-prod
-    test: null
+    test: tests/bats/suite-c-in-memory.bats
   - control: An enforcement point that admits only the operator to /admin
     adr: null
     implemented_in: null
@@ -688,7 +688,9 @@ todo: null
 ```
 
 Host port 8090 reaches the route directly, so the frontend's routing protects
-only callers that come through port 18080. No test asserts that routing.
+only callers that come through port 18080. Test C28 of BATS suite C asserts
+that routing: it sends the admin request to register-server, which answers it,
+and to the frontend, which answers it itself.
 
 ### T8: No entry limits the request rate of one caller
 
@@ -887,22 +889,23 @@ stride: [spoofing, tampering, information-disclosure, denial-of-service, elevati
 flow: null
 element: Irmin
 statement: >
-  A caller that reaches Irmin on port 8080 from any element of B1, or on host
-  port 9080 from anything that reaches the host, holding no workspace key, can
-  read, rewrite and delete every stored value and branch over GraphQL, which
+  A caller that reaches Irmin on port 8080 from any element of B1, or on port
+  9080 of the host's loopback address from a host process, holding no workspace
+  key, can read, rewrite and delete every stored value and branch over GraphQL, which
   leads to disclosure, alteration and loss of every workspace's data, negatively
   impacting the risk trees, their history and their scenarios.
 invariant: Only register-server can call Irmin.
 failure_mode: >
   The image runs irmin graphql on 0.0.0.0:8080 with no authentication, and
   register-server sends no credential. Compose publishes the port as 9080 on
-  every host interface. The storage paths hold the workspace identifier, so a
-  caller also learns every confidential identifier.
+  127.0.0.1 only, so the callers are the elements of B1 and the host's own
+  processes. The storage paths hold the workspace identifier, so a caller also
+  learns every confidential identifier.
 mitigations:
   - control: Do not publish port 9080, or publish it on 127.0.0.1 only
     adr: null
-    implemented_in: null
-    test: null
+    implemented_in: docker-compose.yml
+    test: tests/bats/suite-c-in-memory.bats
   - control: A control that admits only register-server to Irmin's port
     adr: null
     implemented_in: null
@@ -917,10 +920,12 @@ triage:
     The confidentiality, integrity and existence of every workspace's risk
     trees, history and scenarios, and every workspace identifier.
   attempted_by: >
-    In compose-persistent, any element of B1 on port 8080, and anything that
-    reaches host port 9080. No credential is needed.
+    In compose-persistent, any element of B1 on port 8080, and any host process
+    on 127.0.0.1 port 9080. No credential is needed.
   in_the_way: >
-    Nothing.
+    Compose publishes port 9080 on 127.0.0.1 only. It works as a whole and
+    removes the callers on the host's network. Nothing stands in the way of an
+    element of B1 or of a host process.
 decision: null
 related_code:
   - docker-compose.yml
@@ -932,7 +937,9 @@ todo: null
 
 Suite A reads Irmin on `http://localhost:9080/graphql` with no credential, which
 shows the read path as built. A write from outside register-server has not been
-exercised.
+exercised. Test C27 of BATS suite C asserts the loopback address in the
+resolved compose definition, and test A13 of suite A reads it from the running
+containers. The status stays `open`, because the second control does not exist.
 
 ### T12: PostgreSQL accepts a password that is public
 
@@ -944,7 +951,7 @@ flow: null
 element: PostgreSQL
 statement: >
   A caller that reaches PostgreSQL on port 5432 from any element of B1, or on
-  host port 5432 from anything that reaches the host, knowing the password
+  port 5432 of the host's loopback address from a host process, knowing the password
   written in the repository, can log in as register_app and read and rewrite
   the workspace records, which leads to takeover of any workspace by replacing
   its key hash and to deletion of any workspace, negatively impacting the
@@ -952,7 +959,8 @@ statement: >
 invariant: Only register-server can log in to PostgreSQL.
 failure_mode: >
   docker-compose.yml sets POSTGRES_PASSWORD to dev-only-password and publishes
-  port 5432 on every host interface. A logged-in caller can set
+  port 5432 on 127.0.0.1 only, so the callers are the elements of B1 and the
+  host's own processes. A logged-in caller can set
   workspaces.key_hash to the SHA-256 of a key it chose, and that key then
   resolves to the victim's workspace. It can also delete rows and move
   workspace_seed_entity_id_seq to its end (T9). The stored hashes are of 128-bit
@@ -964,8 +972,8 @@ mitigations:
     test: null
   - control: Do not publish port 5432, or publish it on 127.0.0.1 only
     adr: null
-    implemented_in: null
-    test: null
+    implemented_in: docker-compose.yml
+    test: tests/bats/suite-c-in-memory.bats
   - control: Only the SHA-256 hash of a workspace key is stored
     adr: ADR-021 §1–2
     implemented_in: modules/server/src/main/scala/com/risquanter/register/services/workspace/WorkspaceKeyCrypto.scala
@@ -981,10 +989,11 @@ triage:
     with the risk trees its key gives access to. The role is a superuser, so the
     loss widens to T20.
   attempted_by: >
-    In compose-persistent, any element of B1 on port 5432, and anything that
-    reaches host port 5432, knowing the password written in docker-compose.yml.
+    In compose-persistent, any element of B1 on port 5432, and any host process
+    on 127.0.0.1 port 5432, knowing the password written in docker-compose.yml.
   in_the_way: >
-    Password authentication works as a whole. Checked at version 0.28.16
+    Compose publishes port 5432 on 127.0.0.1 only. It works as a whole and
+    removes the callers on the host's network. Password authentication works as a whole. Checked at version 0.28.16
     against postgres:18.6-alpine3.24, which compose runs: pg_hba.conf ends in
     host all all all scram-sha-256, so a wrong password from another container
     is refused. The password is public,
@@ -1357,10 +1366,10 @@ mitigations:
   - control: A tag plus a digest on the base of each local image's runtime stage
     adr: 'ADR-020 §1 ("A specific semver tag plus a digest. Never `:latest`, and never a tag alone.")'
     implemented_in: containers/prod/
-    test: null
+    test: tests/bats/suite-c-in-memory.bats
 status:
-  compose-inmem: mitigated-untested
-  compose-persistent: mitigated-untested
+  compose-inmem: mitigated-tested
+  compose-persistent: mitigated-tested
   k3d-L1: not-assessed
   k3d-L2: not-assessed
 triage: null
@@ -1382,8 +1391,8 @@ digest: `distroless/static-debian13` for register-server,
 `nginx:1.31.10-alpine-slim` for the frontend and `alpine:3.24.2` for Irmin.
 Their builder stages start from `local/` builder images, and building
 the images is outside this model. Test C26 of BATS suite C asserts that every
-compose image line outside `local/` carries a digest. No test checks the bases
-in the Dockerfiles, so the status stays untested. In
+compose image line outside `local/` carries a digest. Test C29 asserts it on
+the last FROM line of every Dockerfile under `containers/prod/`. In
 `compose-inmem` only the collector's image applies, and only with the
 `observability` profile.
 
@@ -1711,7 +1720,7 @@ mitigations:
   - control: A non-root user on every service
     adr: ADR-026 §3
     implemented_in: docker-compose.yml
-    test: null
+    test: tests/bats/suite-a-full-prod.bats
   - control: read_only, cap_drop ALL and no-new-privileges on every service
     adr: ADR-026 §3
     implemented_in: docker-compose.yml
@@ -1775,7 +1784,9 @@ image runs as uid 101 and the collector's as uid 10001. The postgres image
 names no user, so compose starts that service as uid 70 with `user: "70:70"`.
 Test C23 asserts `read_only`, `cap_drop: ALL` and `no-new-privileges` on every
 service. C23 and C24 read the resolved compose definition, so a service added
-later is checked too. No test asserts the user each process runs as. That the
+later is checked too. Test A12 of BATS suite A reads the user each running
+container of `compose-persistent` is configured to start as, and fails on root
+or on none. It does not run the collector. That the
 daemon applies its default seccomp and AppArmor
 profiles, and that it remaps users, are a host's facts and are assumptions in
 APPLICATION-TM-NOTE, each with its check.

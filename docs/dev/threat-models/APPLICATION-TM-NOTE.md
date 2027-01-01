@@ -209,7 +209,7 @@ to the compose service would replace the image's command and could.
 **Observation — register-server calls Irmin without a credential.**
 `modules/server/src/main/scala/com/risquanter/register/infra/irmin/` sends no
 authorization header or token. In compose, Irmin's port 8080 is published on the
-host as 9080.
+host's loopback address as 9080.
 
 **Observation — in k3d, the network policy that would enclose Irmin is
 described as unenforced.** register-infra `infra/k8s/network-policy/register.yaml`

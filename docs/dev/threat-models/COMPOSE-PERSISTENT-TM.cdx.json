@@ -89,14 +89,14 @@
           "name": "Irmin",
           "type": "service",
           "zone": "B6",
-          "description": "Content-addressed store for risk trees and their history, read and written over GraphQL on port 8080, published on the host as 9080. The image runs irmin graphql --port 8080 --address 0.0.0.0 --root /data as uid 65532. Compose sets read_only, no-new-privileges and a 10 MiB /tmp."
+          "description": "Content-addressed store for risk trees and their history, read and written over GraphQL on port 8080, published on the host's loopback address as 9080. The image runs irmin graphql --port 8080 --address 0.0.0.0 --root /data as uid 65532. Compose sets read_only, no-new-privileges and a 10 MiB /tmp."
         },
         {
           "refId": "PG",
           "name": "PostgreSQL",
           "type": "service",
           "zone": "B3",
-          "description": "Holds the workspace records: the key's SHA-256 hash and the workspace's trees. Image postgres:18.6-alpine3.24, port 5432, published on the host. Compose sets no hardening."
+          "description": "Holds the workspace records: the key's SHA-256 hash and the workspace's trees. Image postgres:18.6-alpine3.24, port 5432, published on the host's loopback address. Compose starts it as uid 70 and sets read_only, cap_drop ALL and no-new-privileges."
         },
         {
           "refId": "OTEL",
@@ -334,7 +334,7 @@
           "properties": [
             {
               "name": "register:admits",
-              "value": "Anything that reaches the host on a published port: 8090 and 8091 (register-server), 18080 (frontend), 9080 (Irmin) and 5432 (PostgreSQL). Their port mappings in docker-compose.yml name no host address, so Docker publishes them on every host interface. With the observability profile, a host process reaches 8888 and 8889 (collector), which compose publishes on 127.0.0.1 only. Compose does not publish the collector's ports 4317 and 4318. Wider than designed: ports 9080 and 5432 have no designed flow from outside B1."
+              "value": "Anything that reaches the host on a port published on every host interface: 8090 and 8091 (register-server) and 18080 (frontend). Their port mappings in docker-compose.yml name no host address. A host process also reaches 9080 (Irmin) and 5432 (PostgreSQL), which compose publishes on 127.0.0.1 only. With the observability profile, a host process reaches 8888 and 8889 (collector), which compose publishes on 127.0.0.1 only. Compose does not publish the collector's ports 4317 and 4318. Wider than designed: ports 9080 and 5432 have no designed flow from outside B1, and a host process reaches both."
             }
           ]
         },
@@ -372,7 +372,7 @@
           "properties": [
             {
               "name": "register:admits",
-              "value": "Every element of B1, and anything that reaches host port 5432, that presents user register_app with its password. The password is the fixed value dev-only-password, written in docker-compose.yml. Wider than designed: only register-server is designed to connect, and the password is public in the repository."
+              "value": "Every element of B1, and every host process on 127.0.0.1 port 5432, that presents user register_app with its password. The password is the fixed value dev-only-password, written in docker-compose.yml. Wider than designed: only register-server is designed to connect, and the password is public in the repository."
             }
           ]
         },
@@ -410,7 +410,7 @@
           "properties": [
             {
               "name": "register:admits",
-              "value": "On 8080, every element of B1, with no credential. On host port 9080, anything that reaches the host port. Wider than designed: only register-server is designed to call Irmin, and any caller can read and rewrite every risk tree."
+              "value": "On 8080, every element of B1, with no credential. On 127.0.0.1 port 9080, every host process. Wider than designed: only register-server is designed to call Irmin, and any caller can read and rewrite every risk tree."
             }
           ]
         },
@@ -1408,7 +1408,7 @@
       {
         "refId": "T11",
         "name": "Irmin serves any caller with no credential",
-        "description": "Failure mode:\nThe image runs irmin graphql on 0.0.0.0:8080 with no authentication, and register-server sends no credential. Compose publishes the port as 9080 on every host interface. The storage paths hold the workspace identifier, so a caller also learns every confidential identifier. Suite A reads Irmin on http://localhost:9080/graphql with no credential, which shows the read path as built. A write from outside register-server has not been exercised.",
+        "description": "Failure mode:\nThe image runs irmin graphql on 0.0.0.0:8080 with no authentication, and register-server sends no credential. Compose publishes the port as 9080 on 127.0.0.1 only, so the callers are the elements of B1 and the host's own processes. The storage paths hold the workspace identifier, so a caller also learns every confidential identifier. Suite A reads Irmin on http://localhost:9080/graphql with no credential, which shows the read path as built. A write from outside register-server has not been exercised.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -1466,7 +1466,7 @@
       {
         "refId": "T12",
         "name": "PostgreSQL accepts a password that is public",
-        "description": "Failure mode:\ndocker-compose.yml sets POSTGRES_PASSWORD to dev-only-password and publishes port 5432 on every host interface. The stored hashes are of 128-bit random keys and do not yield the keys. The takeover is read from the code, which resolves a key by key_hash alone, and has not been run.",
+        "description": "Failure mode:\ndocker-compose.yml sets POSTGRES_PASSWORD to dev-only-password and publishes port 5432 on 127.0.0.1 only, so the callers are the elements of B1 and the host's own processes. The stored hashes are of 128-bit random keys and do not yield the keys. The takeover is read from the code, which resolves a key by key_hash alone, and has not been run.",
         "categories": [
           {
             "taxonomy": "STRIDE",
@@ -2168,9 +2168,9 @@
         "threats": [
           "T11"
         ],
-        "actor": "CLIENT",
+        "actor": "HOSTP",
         "intent": "targeted",
-        "accessLevel": "external",
+        "accessLevel": "internal",
         "affects": [
           "IRMIN"
         ],
@@ -2180,7 +2180,7 @@
         "properties": [
           {
             "name": "register:prerequisite",
-            "value": "A route to Irmin: port 8080 from any element of B1, or host port 9080."
+            "value": "A route to Irmin: port 8080 from any element of B1, or port 9080 on 127.0.0.1 from a host process."
           }
         ]
       },
@@ -2190,9 +2190,9 @@
         "threats": [
           "T12"
         ],
-        "actor": "CLIENT",
+        "actor": "HOSTP",
         "intent": "targeted",
-        "accessLevel": "external",
+        "accessLevel": "internal",
         "affects": [
           "PG"
         ],
@@ -2202,7 +2202,7 @@
         "properties": [
           {
             "name": "register:prerequisite",
-            "value": "A route to PostgreSQL: port 5432 from any element of B1, or host port 5432."
+            "value": "A route to PostgreSQL: port 5432 from any element of B1, or port 5432 on 127.0.0.1 from a host process."
           },
           {
             "name": "register:prerequisite",
@@ -2543,21 +2543,21 @@
       },
       {
         "refId": "T11.P1",
-        "name": "Read and rewrite the store on host port 9080",
-        "actor": "CLIENT",
+        "name": "Read and rewrite the store on port 9080 of the host's loopback address",
+        "actor": "HOSTP",
         "realizes": [
           "T11"
         ],
         "steps": [
           {
-            "description": "Send a GraphQL query to host port 9080 with no credential, and read every stored value and branch.",
-            "source": "CLIENT",
+            "description": "Send a GraphQL query to 127.0.0.1 port 9080 with no credential, and read every stored value and branch.",
+            "source": "HOSTP",
             "destination": "IRMIN",
             "boundaryCrossed": "B6.edge"
           },
           {
             "description": "Send a GraphQL mutation that rewrites or removes a value or a branch. This step has not been exercised.",
-            "source": "CLIENT",
+            "source": "HOSTP",
             "destination": "IRMIN",
             "boundaryCrossed": "B6.edge"
           }
@@ -2566,14 +2566,14 @@
       {
         "refId": "T12.P1",
         "name": "Take over a workspace by replacing its key hash",
-        "actor": "CLIENT",
+        "actor": "HOSTP",
         "realizes": [
           "T12"
         ],
         "steps": [
           {
-            "description": "Connect to host port 5432 and log in as register_app with the password dev-only-password.",
-            "source": "CLIENT",
+            "description": "Connect to 127.0.0.1 port 5432 and log in as register_app with the password dev-only-password.",
+            "source": "HOSTP",
             "destination": "PG",
             "boundaryCrossed": "B3.edge",
             "mitigations": [
@@ -2582,7 +2582,7 @@
           },
           {
             "description": "Set workspaces.key_hash of the victim's row to the SHA-256 of a key the caller chose.",
-            "source": "CLIENT",
+            "source": "HOSTP",
             "destination": "PG",
             "mitigations": [
               "C26"
@@ -2590,7 +2590,7 @@
           },
           {
             "description": "Send an API request with the chosen key in its path. The key resolves to the victim's workspace. This step is read from the code and has not been run.",
-            "source": "CLIENT",
+            "source": "HOSTP",
             "destination": "SRV",
             "boundaryCrossed": "B2.edge"
           }
@@ -2866,8 +2866,8 @@
     {
       "refId": "C13",
       "name": "The frontend does not pass /admin on",
-      "description": "Covers only callers on port 18080. No test asserts the routing.",
-      "status": "implemented",
+      "description": "Covers only callers on port 18080. Test C28 of BATS suite C sends the admin request to register-server, which answers it, and to the frontend, which answers it itself.",
+      "status": "verified",
       "appliesTo": [
         "NGINX"
       ],
@@ -2875,6 +2875,11 @@
         {
           "type": "vcs",
           "url": "containers/prod/Dockerfile.frontend-prod"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C28"
         }
       ],
       "properties": [
@@ -3042,9 +3047,32 @@
     {
       "refId": "C22",
       "name": "Do not publish port 9080, or publish it on 127.0.0.1 only",
-      "status": "recommended",
+      "description": "The Irmin service's ports list holds 127.0.0.1:9080:8080. The control removes the callers on the host's network. An element of B1 and a host process still reach Irmin. Test C27 of BATS suite C asserts the address in the resolved compose definition, and test A13 of suite A reads it from the running containers.",
+      "status": "verified",
       "appliesTo": [
         "B6"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C27"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-a-full-prod.bats",
+          "comment": "Test A13"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
       ]
     },
     {
@@ -3072,9 +3100,32 @@
     {
       "refId": "C25",
       "name": "Do not publish port 5432, or publish it on 127.0.0.1 only",
-      "status": "recommended",
+      "description": "The postgres service's ports list holds 127.0.0.1:5432:5432. The control removes the callers on the host's network. An element of B1 and a host process still reach PostgreSQL. Test C27 of BATS suite C asserts the address in the resolved compose definition, and test A13 of suite A reads it from the running containers.",
+      "status": "verified",
       "appliesTo": [
         "B3"
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C27"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-a-full-prod.bats",
+          "comment": "Test A13"
+        }
+      ],
+      "properties": [
+        {
+          "name": "register:control-acts",
+          "value": "as-a-whole"
+        }
       ]
     },
     {
@@ -3144,8 +3195,8 @@
     {
       "refId": "C29",
       "name": "The span name holds the route family and never the workspace key",
-      "description": "Its test is a unit test, which runs in no deployment.",
-      "status": "implemented",
+      "description": "Its unit test runs in no deployment. Test A08 of BATS suite A sends requests with the key in their path through the frontend to register-server, and then finds the key nowhere in register-server's log.",
+      "status": "verified",
       "appliesTo": [
         "SRV"
       ],
@@ -3161,6 +3212,11 @@
         {
           "type": "test-report",
           "url": "modules/server/src/test/scala/com/risquanter/register/http/RequestSpanInterceptorSpec.scala"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-a-full-prod.bats",
+          "comment": "Test A08"
         }
       ],
       "properties": [
@@ -3310,8 +3366,8 @@
     {
       "refId": "C39",
       "name": "A tag plus a digest on each image line",
-      "description": "docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0, each with a digest. The runtime stage of each local image starts from a base named with a digest: distroless/static-debian13 for register-server, nginx:1.31.10-alpine-slim for the frontend and alpine:3.24.2 for Irmin. Test C26 of BATS suite C asserts the digest on every compose image line outside local/. No test checks the bases in the Dockerfiles, so the status stays implemented.",
-      "status": "implemented",
+      "description": "docker-compose.yml names postgres:18.6-alpine3.24 and otel/opentelemetry-collector-contrib:0.166.0, each with a digest. The runtime stage of each local image starts from a base named with a digest: distroless/static-debian13 for register-server, nginx:1.31.10-alpine-slim for the frontend and alpine:3.24.2 for Irmin. Test C26 of BATS suite C asserts the digest on every compose image line outside local/, and test C29 asserts it on the last FROM line of every Dockerfile under containers/prod.",
+      "status": "verified",
       "appliesTo": [
         "IMG"
       ],
@@ -3336,6 +3392,16 @@
         {
           "type": "vcs",
           "url": "containers/prod/Dockerfile.irmin-prod"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C26"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-c-in-memory.bats",
+          "comment": "Test C29"
         }
       ],
       "properties": [
@@ -3382,8 +3448,8 @@
     {
       "refId": "C42",
       "name": "Every container process runs as a non-root user with an empty effective capability set",
-      "description": "nginx runs as uid 101, and Irmin and register-server as 65532, set by the USER lines of their Dockerfiles. postgres runs as uid 70 and the collector as 10001, the postgres image holds no setuid file, and each process's effective capability set is empty: these were verified at version 0.28.16 against postgres:18.6-alpine3.24 and collector 0.166.0, the images compose runs (assumptions AS9, AS10 and AS11). The postgres image names no user, so compose starts that service as uid 70 with user: \"70:70\". Compose sets no-new-privileges on every service.",
-      "status": "implemented",
+      "description": "nginx runs as uid 101, and Irmin and register-server as 65532, set by the USER lines of their Dockerfiles. postgres runs as uid 70 and the collector as 10001, the postgres image holds no setuid file, and each process's effective capability set is empty: these were verified at version 0.28.16 against postgres:18.6-alpine3.24 and collector 0.166.0, the images compose runs (assumptions AS9, AS10 and AS11). The postgres image names no user, so compose starts that service as uid 70 with user: \"70:70\". Compose sets no-new-privileges on every service. Test A12 of BATS suite A reads the user each running container is configured to start as, and fails on root or on none. It does not run the collector, which the observability profile adds, and it does not read a capability set.",
+      "status": "verified",
       "appliesTo": [
         "B1"
       ],
@@ -3391,6 +3457,11 @@
         {
           "type": "vcs",
           "url": "docker-compose.yml"
+        },
+        {
+          "type": "test-report",
+          "url": "tests/bats/suite-a-full-prod.bats",
+          "comment": "Test A12"
         }
       ],
       "properties": [
@@ -3844,7 +3915,7 @@
       {
         "refId": "T11.S1.R",
         "name": "Every risk tree read, rewritten or deleted through Irmin's open port",
-        "statement": "A caller that reaches Irmin on port 8080 from any element of B1, or on host port 9080 from anything that reaches the host, holding no workspace key, can read, rewrite and delete every stored value and branch over GraphQL, which leads to disclosure, alteration and loss of every workspace's data, negatively impacting the risk trees, their history and their scenarios.",
+        "statement": "A caller that reaches Irmin on port 8080 from any element of B1, or on port 9080 of the host's loopback address from a host process, holding no workspace key, can read, rewrite and delete every stored value and branch over GraphQL, which leads to disclosure, alteration and loss of every workspace's data, negatively impacting the risk trees, their history and their scenarios.",
         "relatedThreats": [
           "T11.S1"
         ],
@@ -3856,7 +3927,7 @@
             "level": "low",
             "probability": 0.05,
             "timeframe": "P1Y",
-            "rationale": "Invented. The port is published on every host interface and takes no credential (assumption AS6). The caller must know Irmin's GraphQL schema, which is public."
+            "rationale": "Invented. With no control in place the port would be published on every host interface, and it takes no credential (assumption AS6). The caller must know Irmin's GraphQL schema, which is public. Control C22 leaves the port reachable from an element of B1 and from a host process only."
           },
           "impacts": [
             {
@@ -3884,7 +3955,7 @@
       {
         "refId": "T12.S1.R",
         "name": "Workspaces taken over or deleted with the public database password",
-        "statement": "A caller that reaches PostgreSQL on port 5432 from any element of B1, or on host port 5432 from anything that reaches the host, knowing the password written in the repository, can log in as register_app and read and rewrite the workspace records, which leads to takeover of any workspace by replacing its key hash and to deletion of any workspace, negatively impacting the workspace keys, the workspace records and the risk trees they give access to.",
+        "statement": "A caller that reaches PostgreSQL on port 5432 from any element of B1, or on port 5432 of the host's loopback address from a host process, knowing the password written in the repository, can log in as register_app and read and rewrite the workspace records, which leads to takeover of any workspace by replacing its key hash and to deletion of any workspace, negatively impacting the workspace keys, the workspace records and the risk trees they give access to.",
         "relatedThreats": [
           "T12.S1"
         ],
@@ -3896,7 +3967,7 @@
             "level": "low",
             "probability": 0.05,
             "timeframe": "P1Y",
-            "rationale": "Invented. The port is published on every host interface (assumption AS6), and the password is in the public repository. Port 5432 is one that automated scans try with common passwords, which is general knowledge and not a measured rate."
+            "rationale": "Invented. With no control in place the port would be published on every host interface (assumption AS6), and the password is in the public repository. Port 5432 is one that automated scans try with common passwords, which is general knowledge and not a measured rate. Control C25 leaves the port reachable from an element of B1 and from a host process only."
           },
           "impacts": [
             {
@@ -4158,7 +4229,7 @@
             "level": "very-low",
             "probability": 0.0005,
             "timeframe": "P1Y",
-            "rationale": "The control C39 fixes each image line by digest, so the daemon refuses any bytes a moved tag would serve. The remaining likelihood is a later edit that drops a digest. Test C26 of BATS suite C catches that on a compose image line, and no test catches it on a Dockerfile base. The figure is invented."
+            "rationale": "The control C39 fixes each image line by digest, so the daemon refuses any bytes a moved tag would serve. The remaining likelihood is a later edit that drops a digest. Test C26 of BATS suite C catches that on a compose image line, and test C29 catches it on a Dockerfile base. The figure is invented."
           },
           "impacts": [
             {
@@ -4182,7 +4253,7 @@
             "controls": [
               "C39"
             ],
-            "description": "The control exists as built. Test C26 of BATS suite C proves it for the compose image lines, and no test proves it for the Dockerfile bases.",
+            "description": "The control exists as built. Test C26 of BATS suite C proves it for the compose image lines, and test C29 proves it for the Dockerfile bases.",
             "effectiveness": {
               "percentage": 0.9
             }

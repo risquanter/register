@@ -147,8 +147,8 @@ to the compose service would replace the image's command and could.
 
 **Observation — register-server calls Irmin without a credential.**
 `modules/server/src/main/scala/com/risquanter/register/infra/irmin/` sends no
-authorization header or token. Irmin's port 8080 is published on the host as
-9080.
+authorization header or token. Irmin's port 8080 is published on the host's
+loopback address as 9080.
 
 ## PostgreSQL
 
