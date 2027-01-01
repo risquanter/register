@@ -1,14 +1,15 @@
 # Standalone compose file for serverIt integration tests.
 #
-# Used exclusively by IrminCompose (modules/server-it) to start an isolated
-# Irmin instance per test run. Each run gets a unique project name
-# (register_it_<uuid>) and a dynamically assigned host port, so multiple
-# specs can run concurrently without competing for a fixed port.
+# Used only by IrminCompose and SpiceDbCompose (modules/server-it). Each starts
+# its own service per spec: Irmin under the project name register_it_<id>,
+# SpiceDB under register_it_authz_<id>. Docker assigns each a free host port on
+# the loopback address, so several specs run at once without competing for a
+# fixed port.
 #
 # Dev workflow uses docker-compose.yml (static port 9080) — this file has no
 # effect on it.
 #
-# IrminCompose discovers the assigned host port via `docker compose port irmin 8080`.
+# Each reads its host port from `docker compose port <service> 8080`.
 
 name: register-it
 
@@ -17,7 +18,7 @@ services:
     image: local/irmin-prod:3.11-p2
     pull_policy: never
     ports:
-      - "8080"    # dynamic host port — Docker assigns a free port per instance
+      - "127.0.0.1::8080"    # loopback only, on a free host port Docker assigns per instance
     volumes:
       - irmin-data:/data
     read_only: true
@@ -50,7 +51,7 @@ services:
       --grpc-preshared-key=test-spicedb-token
       --skip-release-check
     ports:
-      - "8080"    # dynamic host port — Docker assigns a free port per instance
+      - "127.0.0.1::8080"    # loopback only, on a free host port Docker assigns per instance
     healthcheck:
       # grpc_health_probe is bundled in the authzed/spicedb image on PATH (the image is
       # distroless: no shell, and the binary is not at /grpc_health_probe in current tags)

@@ -112,11 +112,15 @@ tests/bats/run-suites.sh D
 
 The script runs the lines below. Each suite is one `docker run` line, and only
 the `.bats` file changes. Suites A and C share the compose project `register`,
-so the stack is cleared before each of them. The clear purges the
+so its stack is cleared before each suite that starts containers: A, B and C.
+The clear purges the
 `register_pg-data` volume and removes any container carrying the project's
 compose labels.
 
 ```bash
+# Suite D: the compose definition and the Dockerfiles, no clear
+docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.14 tests/bats/suite-d-definitions.bats
+
 # Suite C: quickest, no Irmin
 docker compose -p register down -v --remove-orphans 2>/dev/null || true
 docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.14 tests/bats/suite-c-in-memory.bats
@@ -126,6 +130,7 @@ docker compose -p register down -v --remove-orphans 2>/dev/null || true
 docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.14 tests/bats/suite-a-full-prod.bats
 
 # Suite B: the Irmin image alone
+docker compose -p register down -v --remove-orphans 2>/dev/null || true
 docker run --rm --userns=host --network host --group-add "$(stat -c '%g' /var/run/docker.sock)" -e HOME=/tmp -v /var/run/docker.sock:/var/run/docker.sock -v "$(dirname "$(pwd)")":"$(dirname "$(pwd)")" -w "$(pwd)" local/bats-runner:1.14 tests/bats/suite-b-irmin-prod.bats
 ```
 
@@ -163,7 +168,7 @@ make that work, and all four matter on a daemon that remaps user namespaces:
 3. Rebuild the runner image with the command above.
 4. Run all four suites.
 
-A new test is named `@test "X## — description"`, where `X` is the suite letter
+A new test is named `@test "X##: description"`, where `X` is the suite letter
 and `##` the zero-padded number.
 
 ### File layout

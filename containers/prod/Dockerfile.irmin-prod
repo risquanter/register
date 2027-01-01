@@ -10,9 +10,9 @@
 #
 # Build:   docker compose build irmin
 #   or:    docker build -f containers/prod/Dockerfile.irmin-prod -t local/irmin-prod:3.11-p2 .
-# Run:     docker run -p 8080:8080 -v irmin-data:/data local/irmin-prod:3.11-p2
+# Run:     docker run -p 127.0.0.1:8080:8080 -v irmin-data:/data local/irmin-prod:3.11-p2
 #
-# Tag suffix -p1: upstream 3.11.0 plus the local irmin-graphql merge-conflict
+# Tag suffix -p2: upstream 3.11.0 plus the local irmin-graphql merge-conflict
 # patch carried by the builder (containers/builders/patches/).
 # ============================================================================
 

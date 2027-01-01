@@ -45,7 +45,7 @@ Mirrored to **two** env files (both must be updated on every bump):
 2. `docker compose up` rebuilds and tags application images
    (`local/register-server:<v>`, `local/frontend:<v>`) via
    `pull_policy: build`.
-3. Release validation: BATS suites A + B + C (register-dev skill).
+3. Release validation: BATS suites D, C, B and A (register-dev skill).
 
 The SPA shows the version in the sidebar footer via `/config.json` — a bump
 without the env-file sync ships images tagged with the old version.

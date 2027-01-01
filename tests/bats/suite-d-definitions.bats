@@ -12,6 +12,12 @@
 # Prereq:  The runner image local/bats-runner:1.14. No application image.
 # ============================================================================
 
+# The resolved compose definition of every service, under every profile, so a
+# service in a profile added later is read too.
+all_services() {
+    docker compose --profile '*' config --format json
+}
+
 # ============================================================================
 # Compose port exposure
 # ============================================================================
@@ -20,7 +26,7 @@
 # only.
 @test "D01: the collector publishes no OTLP receiver and binds its metrics ports to 127.0.0.1" {
     local ports
-    ports="$(docker compose --profile observability config --format json | jq -c '.services["otel-collector"].ports')"
+    ports="$(all_services | jq -c '.services["otel-collector"].ports')"
     echo "$ports" | jq -e '(map(select(.target == 4317 or .target == 4318)) | length == 0) and all(.host_ip == "127.0.0.1")' \
         || { echo "collector ports: $ports" >&2; return 1; }
 }
@@ -28,9 +34,14 @@
 # register-server and the frontend are the entries a client is designed to
 # call, so they alone may be published on every host interface. Each other
 # service, including one added later, publishes on the loopback address only.
+# The test first checks that the definition holds the services behind a
+# profile, so a compose release that resolved no profile fails here.
 @test "D02: only register-server and the frontend publish a port beyond 127.0.0.1" {
-    local ports
-    ports="$(docker compose --profile persistence --profile observability --profile frontend config --format json \
+    local names ports
+    names="$(all_services | jq -c '.services | keys')"
+    echo "$names" | jq -e 'contains(["frontend", "irmin", "otel-collector", "postgres", "register-server"])' \
+        || { echo "resolved services: $names" >&2; return 1; }
+    ports="$(all_services \
         | jq -c '[.services | to_entries[] | select(.key != "register-server" and .key != "frontend") | {service: .key, port: .value.ports[]?} | {service, host_ip: .port.host_ip, published: .port.published}]')"
     echo "$ports" | jq -e 'all(.host_ip == "127.0.0.1")' \
         || { echo "published ports: $ports" >&2; return 1; }
@@ -39,12 +50,9 @@
 # ============================================================================
 # Compose container hardening
 # ============================================================================
-# These checks read the resolved compose definition of every service, under
-# all three profiles. Each one fails on the first service that lacks the
-# setting, including a service added later.
-all_services() {
-    docker compose --profile persistence --profile observability --profile frontend config --format json
-}
+# These checks read the resolved compose definition of every service. Each one
+# fails on the first service that lacks the setting, including a service added
+# later.
 
 @test "D03: every service drops all capabilities, has a read-only root filesystem and sets no-new-privileges" {
     local cfg
@@ -78,10 +86,11 @@ all_services() {
 }
 
 # The last FROM line of a Dockerfile names the base of the image that runs.
+# Docker reads the instruction in any letter case and after leading spaces.
 @test "D07: the runtime stage of every production image starts from a base named with a digest" {
     local file last
     for file in "${BATS_TEST_DIRNAME}"/../../containers/prod/Dockerfile.*; do
-        last="$(grep -E '^FROM ' "$file" | tail -n 1)"
+        last="$(grep -iE '^[[:space:]]*FROM[[:space:]]' "$file" | tail -n 1)"
         [[ "$last" =~ @sha256:[0-9a-f]{64} ]] || { echo "$file: $last" >&2; return 1; }
     done
 }

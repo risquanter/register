@@ -183,9 +183,7 @@ setup() {
     local js_path
     js_path=$(curl -s "${FRONTEND_URL}/" | sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' | head -1)
 
-    if [[ -z "$js_path" ]]; then
-        skip "No .js file found in index.html — build may have no hashed assets"
-    fi
+    [[ -n "$js_path" ]] || { echo "no .js asset in index.html" >&2; return 1; }
 
     local cache_header
     cache_header=$(curl -sI "${FRONTEND_URL}${js_path}" | grep -i '^cache-control:' | tr -d '\r')
@@ -198,9 +196,7 @@ setup() {
     local js_path
     js_path=$(curl -s "${FRONTEND_URL}/" | sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' | head -1)
 
-    if [[ -z "$js_path" ]]; then
-        skip "No .js file found in index.html"
-    fi
+    [[ -n "$js_path" ]] || { echo "no .js asset in index.html" >&2; return 1; }
 
     local header
     header=$(curl -sI "${FRONTEND_URL}${js_path}" | grep -i '^x-content-type-options:' | tr -d '\r')

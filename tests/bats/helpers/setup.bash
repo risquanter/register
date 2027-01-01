@@ -14,16 +14,14 @@
 
 # --------------------------------------------------------------------------
 # Port configuration — matches docker-compose.yml host port mappings.
-# Override with env vars for custom setups.
 # --------------------------------------------------------------------------
-export REGISTER_PORT="${REGISTER_PORT:-8090}"
-export REGISTER_HEALTH_PORT="${REGISTER_HEALTH_PORT:-8091}"
-export FRONTEND_PORT="${FRONTEND_PORT:-18080}"
-export IRMIN_PORT="${IRMIN_PORT:-9080}"
+export REGISTER_PORT="8090"
+export REGISTER_HEALTH_PORT="8091"
+export FRONTEND_PORT="18080"
+export IRMIN_PORT="9080"
 
 export REGISTER_URL="http://localhost:${REGISTER_PORT}"
 export FRONTEND_URL="http://localhost:${FRONTEND_PORT}"
-export IRMIN_URL="http://localhost:${IRMIN_PORT}"
 
 # --------------------------------------------------------------------------
 # wait_for_url URL [MAX_SECONDS] [EXPECTED_STATUS]

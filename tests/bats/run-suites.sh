@@ -47,13 +47,19 @@ if [ "${#suites[@]}" -eq 0 ]; then
   exit 2
 fi
 
+# Whether a suite starts containers from the built images. Suite D reads files
+# only.
+starts_stack() {
+  case "$1" in
+    "$SUITE_D") return 1 ;;
+    *)          return 0 ;;
+  esac
+}
+
 # Whether any named suite runs against the built images.
 needs_images=no
 for suite in "${suites[@]}"; do
-  case "$suite" in
-    "$SUITE_D") ;;
-    *)          needs_images=yes ;;
-  esac
+  if starts_stack "$suite"; then needs_images=yes; fi
 done
 
 case "$needs_images" in
@@ -116,11 +122,10 @@ fi
 
 for suite in "${suites[@]}"; do
   echo "==> running $suite"
-  # Suite D starts nothing, so a running stack is left as it is.
-  case "$suite" in
-    "$SUITE_D") ;;
-    *)          docker compose -p register down -v --remove-orphans 2>/dev/null || true ;;
-  esac
+  # A suite that starts nothing leaves a running stack as it is.
+  if starts_stack "$suite"; then
+    docker compose -p register down -v --remove-orphans 2>/dev/null || true
+  fi
   docker run --rm --userns=host --network host \
     "${runner_user[@]}" -e HOME=/tmp \
     -v "$docker_socket":/var/run/docker.sock \

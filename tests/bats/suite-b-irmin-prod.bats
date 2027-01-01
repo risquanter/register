@@ -10,7 +10,7 @@
 # properties under test — UID 65532, no shell toolchain, read-only root — are
 # observed on the artefact that actually deploys.
 #
-# Run:       bats tests/bats/suite-b-irmin-prod.bats
+# Run:       tests/bats/run-suites.sh B
 # Prereq:    Image built: local/irmin-prod:3.11-p2
 #            (requires local/irmin-builder:3.11-p2 — see Dockerfile.irmin-builder)
 # ============================================================================
@@ -25,7 +25,7 @@ setup_file() {
         --name "$IRMIN_CONTAINER" \
         --read-only \
         --tmpfs /tmp:size=10M \
-        -p "${IRMIN_PORT}:8080" \
+        -p "127.0.0.1:${IRMIN_PORT}:8080" \
         -v irmin-bats-data:/data \
         local/irmin-prod:3.11-p2
 

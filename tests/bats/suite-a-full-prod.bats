@@ -47,6 +47,18 @@ setup() {
     load helpers/setup
 }
 
+# A08 stops register-server. When it fails before its own restart, the tests
+# after it would run against a stack with no server, so the restart is repeated
+# here. Starting a running container changes nothing.
+teardown() {
+    case "$BATS_TEST_DESCRIPTION" in
+        A08:*)
+            docker compose start register-server 2>&1
+            wait_for_url "${REGISTER_URL}/health" 30
+            ;;
+    esac
+}
+
 # ============================================================================
 # Service health — all three containers operational
 # ============================================================================
@@ -261,8 +273,6 @@ run_staging_script() {
     local asked=$SECONDS
     status=$(curl -s -o /dev/null -w '%{http_code}' "${FRONTEND_URL}/w/${WORKSPACE_KEY}/risk-trees")
     local answered_after=$((SECONDS - asked))
-    docker compose start register-server 2>&1
-    wait_for_url "${REGISTER_URL}/health" 30
 
     # BATS prints these lines only when the test fails.
     echo "nginx answered ${status} after ${answered_after}s while register-server was stopped"
