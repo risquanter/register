@@ -811,7 +811,7 @@ case _: FolUnknownSymbol         => true
 
 ### 13.6 Documentation sweep (docs-as-current-state, same pass)
 
-- `PLAN-RISKTRANSFORM.md` line ~1823 — the note that `FolUnknownSymbol` is
+- `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` line ~1823 — the note that `FolUnknownSymbol` is
   retained is superseded; mark it retired per Option D.
 - No ADR references `FolUnknownSymbol` / `UNKNOWN_SYMBOL` / `FolDomainNotQuantifiable`
   (grep-verified), so no ADR edits are required.
@@ -933,4 +933,4 @@ shape.
 - docs/dev/decision-records/ADR-010.md
 - docs/dev/decision-records/ADR-035-error-leakage-prevention.md
 - docs/dev/plans/PLAN-ERROR-REFACTORING.md
-- docs/dev/plans/PLAN-RISKTRANSFORM.md
+- docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md

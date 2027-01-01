@@ -296,7 +296,7 @@ and keeping only a metadata trace is rejected.
   on the probability and a `DistributionTransform` on the distribution, either
   component the identity. Product (disjoint fields, commuting), unlike the
   result-stage pipeline, which is an ordered, non-commutative composition.
-  (`PLAN-LOSS-SHAPE-ALGEBRA.md` has since replaced the product with a coproduct of
+  (`docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md` has since replaced the product with a coproduct of
   a relative and an absolute case, and the arrow's object with `LeafParams` rather
   than the whole leaf — see the supersession note at §7.1.3. The relative case is
   still a product of two commuting components.)
@@ -496,7 +496,7 @@ object TransformPipeline {
 
 #### 7.1.3 Param-stage: `RiskLeafTransform` product
 
-**SUPERSEDED by `PLAN-LOSS-SHAPE-ALGEBRA.md`, which has landed. The signatures
+**SUPERSEDED by `docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md`, which has landed. The signatures
 below must not be implemented; they are the record of what M1 was authorized to
 build.** What ships in `domain/data/RiskLeafTransform.scala` is three coproducts in
 place of the product, and the relative and absolute kinds are now separate types
@@ -632,7 +632,7 @@ object MitigationPrecedence {
 
 sealed trait MitigationSpec
 object MitigationSpec {
-  /** SUPERSEDED by PLAN-LOSS-SHAPE-ALGEBRA.md, which has landed: the one LeafStage
+  /** SUPERSEDED by docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md, which has landed: the one LeafStage
     * case is now two, and the stamp is required by the type rather than by a rule.
     * What ships is a `sealed trait LeafStageSpec extends MitigationSpec` grouping
     * `LeafRelative(likelihood: RelativeLikelihood, severity: RelativeSeverity)` and
@@ -770,7 +770,7 @@ finished `TrialOutcomes` (operand or finished aggregate) — never inside
 
 #### 7.1.6 Shared mode-fields invariant
 
-**SUPERSEDED by `PLAN-LOSS-SHAPE-ALGEBRA.md`, which has landed. This helper must
+**SUPERSEDED by `docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md`, which has landed. This helper must
 not be implemented, and nothing is left for it to do.** The mode rule it shares was
 a rule because one type held both modes' fields as `Option`s. `DistributionShape`
 is a coproduct whose `Metalog` case holds `QuantileAnchors` and whose `Lognormal`
@@ -2253,7 +2253,7 @@ from its first ruling; the entry states both the new ruling and why it changed.
    Decision 6 load-bearing.
 
    **Reversed for the curve read on 2026-11-22** by MTR-D-6 in
-   `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS.md`: a curve request states a
+   `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md`: a curve request states a
    list of valuations, each with its own selection, and every curve of the
    answer shares one loss axis. The exceedance read still carries one
    selection. Do not implement the curve read from the ruling above.
@@ -4873,7 +4873,7 @@ the rest of M4, item 40 is marked closed then rather than at the end.
 11. **What a request carries for a leaf-stage mitigation.** §7.6.6 writes out
     `MitigationSpecRequest` with a `LeafStage(transform: RiskLeafTransform, …)`
     case. `RiskLeafTransform` is no longer a type a request could carry:
-    `PLAN-LOSS-SHAPE-ALGEBRA.md` replaced the param-stage product with the
+    `docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md` replaced the param-stage product with the
     `LeafRelative`/`LeafAbsolute` pair over `RelativeLikelihood`,
     `RelativeSeverity` and `AbsoluteReplacement`, and that is the stored side
     only — no request type mentions mitigations at all today. So the submitted
@@ -7309,7 +7309,7 @@ diff/compare/history surfaces — as a §7.8 implementation-grade continuation o
 this document, presented for approval before any source edit.
 
 **The lognormal severity sub-unit pre-check is part of this frontend scope**
-(routed here from `PLAN-LOGNORMAL-BOUND-POSITIVITY.md`, LBP-D-3). The
+(routed here from `docs/archive/plans/DONE-PLAN-LOGNORMAL-BOUND-POSITIVITY.md`, LBP-D-3). The
 mitigation-authoring/selection UI should warn, before submit, when a
 `ScaleSeverity` factor would drive a targeted leaf's lognormal lower bound below
 the smallest representable unit — using the pure `common` functions
@@ -7961,7 +7961,7 @@ final case class LeafStage(               // in object MitigationSpec
 ) extends MitigationSpec
 ```
 **The `LeafStage` case above is superseded and has landed in a different shape**
-(`PLAN-LOSS-SHAPE-ALGEBRA.md`; see the note at §7.1.3). What ships is
+(`docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md`; see the note at §7.1.3). What ships is
 `LeafAbsolute(replacement: AbsoluteReplacement, anchor: NodeId, baseStamp: ContentHash)`
 beside `LeafRelative(likelihood, severity)`. Both fields are non-optional and sit
 only on the absolute case, so the two cross-field rules stated next are enforced by
@@ -8804,7 +8804,7 @@ Verified against the code at register `0.10.28`:
   `GlobalError.fromThrowable` through `fromAppError`, both matching on the
   sealed `AppError`, so a missing sub-trait is a compile error rather than a
   silent fall-through. The guarantee still holds and both mechanisms have since
-  been replaced: `PLAN-ERROR-WIRE-BOUNDARY.md` deletes `ErrorResponse` for a
+  been replaced: `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` deletes `ErrorResponse` for a
   one-way projection onto `WireError`, and `GlobalError.from` replaces
   `fromThrowable`. The match is now on 31 leaf types rather than four
   sub-traits, so the enforcement is stronger than this outcome recorded.
@@ -13486,7 +13486,7 @@ figures; only one of them is usually true.
 ### The formula that replaces the deleted spread contraction
 
 `DistributionTransform.Narrow` contracted a lognormal's spread toward its geometric
-mean. It is deleted by `PLAN-LOGNORMAL-BOUND-POSITIVITY.md` (LBP-D-9), on the
+mean. It is deleted by `docs/archive/plans/DONE-PLAN-LOGNORMAL-BOUND-POSITIVITY.md` (LBP-D-9), on the
 grounds that it raised the distribution's low quantiles — it made small losses less
 possible — while leaving the median unchanged.
 

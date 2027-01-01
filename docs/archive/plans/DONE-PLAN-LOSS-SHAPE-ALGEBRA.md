@@ -44,7 +44,7 @@ first, because two of the files they leave uncommitted are files this plan
 rewrites.
 
 **What this plan is for.** `EWB-D-40` in
-[`PLAN-ERROR-WIRE-BOUNDARY.md`](PLAN-ERROR-WIRE-BOUNDARY.md) ruled that the
+[`docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md`](DONE-PLAN-ERROR-WIRE-BOUNDARY.md) ruled that the
 loss-distribution shape is declared in three places, that the shape change is
 its own plan, and that the replacement type must be *derived* rather than
 chosen. This is that derivation, extended — as the same ruling required — to
@@ -1880,7 +1880,7 @@ and domain types. `G1`'s echo and `G6`'s halt bind on every signature in §5 and
 
 ## 10. Part 10 — consequences for the error-wire work
 
-**Where this runs.** After `PLAN-ERROR-WIRE-BOUNDARY.md`'s Phase 3a completes and
+**Where this runs.** After `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md`'s Phase 3a completes and
 before its Phase 3b starts. Phase 3b replaces `ValidationError.message` with a
 structured problem type across 151 construction sites, 29 of which are in
 `Distribution.scala` and `RiskNode.scala`. §8 deletes a substantial share of
@@ -2188,7 +2188,7 @@ the global instruction on inventory blocks puts decision records out of scope:
 they are "edited directly instead".
 
 ```
-docs/dev/plans/PLAN-LOSS-SHAPE-ALGEBRA.md
+docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md
 new: modules/common/src/main/scala/com/risquanter/register/domain/data/DistributionShape.scala
 modules/common/src/main/scala/com/risquanter/register/domain/data/Distribution.scala
 modules/common/src/main/scala/com/risquanter/register/domain/data/RiskNode.scala
@@ -2799,7 +2799,7 @@ control cannot fail. Either premise could move without the other.
 The defect is reachable only from a site that constructs both from the same
 input. No such site exists: every construction today is a per-field decoder,
 where the field name supplies the meaning. The first one will be the mitigation
-editing interface, which `PLAN-RISKTRANSFORM.md` §7.4 holds as M4 and which has
+editing interface, which `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.4 holds as M4 and which has
 no approval. Doing the typing before that interface is written is what makes it
 a type change rather than a type change plus a rewrite of the code built on the
 old types.

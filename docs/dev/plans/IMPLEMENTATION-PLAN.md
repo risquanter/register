@@ -43,7 +43,7 @@ status are kept as the record of what was planned. Do not start work from them.
   `LECRecomputer` does not exist. `IrminClient.watch` was ruled out by Task 0.
 - **Phase I.b, server-sent events (SSE) reconnection, and the browser's use of
   the events.** The browser consumer is in the scope of M5 in
-  `docs/dev/plans/PLAN-RISKTRANSFORM.md` §7.7.
+  `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.7.
 - **Tier 3 Phase 6, conflict detection on concurrent edits.** It is replaced by
   `docs/dev/plans/PLAN-TREE-WRITE-CONCURRENCY.md`.
 - **Phase 8: risk-level simulation parallelism.** It is built, and the missing
@@ -794,7 +794,7 @@ Client:                                                              →decode�
 ```
 
 > **The error path described in this phase has been replaced.**
-> `PLAN-ERROR-WIRE-BOUNDARY.md` deletes `ErrorResponse`, `ErrorDetail` and
+> `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` deletes `ErrorResponse`, `ErrorDetail` and
 > `ErrorResponse.decode`, so nothing reconstructs a server error on the client
 > any more: the server projects `AppError` onto a separate `WireError` type and
 > the browser deserialises that type directly. `GlobalError.from` replaces
@@ -1466,7 +1466,7 @@ expired/missing workspaces on mount and triggers the dedicated
 `GlobalError.WorkspaceExpired` blue info banner (Scenario 3 in ADR-025). Key
 clearance and URL reset (`clearURL()`) also work.
 
-The **mid-session** path is answered by `PLAN-ERROR-WIRE-BOUNDARY.md`, and the
+The **mid-session** path is answered by `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md`, and the
 design this section previously prescribed for it is withdrawn.
 
 The obstacle it described was real at the time: a mid-session eviction answered
@@ -1487,7 +1487,7 @@ same reason. What survives is the state cleanup:
 
 - **Workspace state cleanup:** Clear `WorkspaceState.workspaceKey`, call
   `clearURL()`, same as the startup `preValidate` failure path. §7.2 of
-  `PLAN-ERROR-WIRE-BOUNDARY.md` is where it lands, narrowed so that only an
+  `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` is where it lands, narrowed so that only an
   answer actually meaning the workspace is gone discards the key — a dropped
   connection or a server fault leaves it alone.
 

@@ -39,7 +39,7 @@ with resource lifetimes and neither is ever used as a ZIO `Scope`.
 **Third, neither type is a scope in any sense; both are registries.** A registry
 is a keyed collection that returns an existing instance or creates one on first
 request. That is exactly what both do, and it is already the word the prose
-uses: `PLAN-RISKTRANSFORM.md` heads the relevant section "Per-workspace registry".
+uses: `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` heads the relevant section "Per-workspace registry".
 Only the type names disagree with the documents describing them.
 
 A second, smaller objective rides along, because it concerns a comment in a file
@@ -81,7 +81,7 @@ memoized per tree version.
 
 ### Why each has per-workspace instances rather than one shared map
 
-This is settled and this plan does not change it. `PLAN-RISKTRANSFORM.md`
+This is settled and this plan does not change it. `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`
 records it as an approved property under the ADR-030 and ADR-024 alignment:
 
 > `ScopeResolverScope.resolverFor(wsId)` takes a server-derived `WorkspaceId`,
@@ -187,7 +187,7 @@ requires — a comment reads as the current understanding of the code, and a
 pointer to a plan is not that.
 
 The slot's capacity is two, per the 2026-09-13 amendment to the memo ruling
-(`PLAN-RISKTRANSFORM.md` §8.4-5). If that amendment has not landed by the time
+(`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.4-5). If that amendment has not landed by the time
 this rename runs, apply this block as written and the capacity change with it —
 the two edits touch the same comment and the same field, and splitting them
 would mean writing the comment twice.
@@ -274,7 +274,7 @@ and renames what it finds.
 
 | Path | Treatment |
 |---|---|
-| `docs/dev/plans/PLAN-RISKTRANSFORM.md` | every occurrence renamed, including the `## File inventory` entries and the heading "Per-workspace registry — ScopeResolverScope.scala (mirrors CacheScope)". The inventory change is delivered as a copy-pasteable block plus a verbatim anchor line, not applied silently. This is the largest of the five and the reason this plan lands before M4 |
+| `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` | every occurrence renamed, including the `## File inventory` entries and the heading "Per-workspace registry — ScopeResolverScope.scala (mirrors CacheScope)". The inventory change is delivered as a copy-pasteable block plus a verbatim anchor line, not applied silently. This is the largest of the five and the reason this plan lands before M4 |
 | `docs/dev/ARCHITECTURE.md` | renamed in place, in the layered-architecture diagram and the layer-wiring example |
 | `docs/dev/plans/PLAN-MONOID-RISKRESULT-AND-MITIGATION.md` | renamed in place |
 | `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md` | renamed in place |

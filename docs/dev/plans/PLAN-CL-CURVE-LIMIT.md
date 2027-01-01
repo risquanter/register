@@ -103,10 +103,10 @@ The user ruled each of these on 2026-12-31 and 2027-01-01.
   one field, in the form of its existing fields.
 - **CL-D-6 — a run that the limit cuts short has its own sentence**, stating
   how many of its matches are drawn. Where the sentence is shown stays with the
-  hover texts plan that MTR-D-47 of `PLAN-MITIGATION-TREE-ROWS.md` names.
+  hover texts plan that MTR-D-47 of `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` names.
 - **CL-D-7 — no other behaviour changes.** A mirrored card may still pass the
   card limit. This plan replaces rule 1 of Part B and MTR-D-13 of
-  `PLAN-MITIGATION-TREE-ROWS.md` only in what the limit counts.
+  `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` only in what the limit counts.
 
 Open decisions: none.
 
@@ -515,7 +515,7 @@ No signature this plan writes holds a raw primitive where a type exists.
 - `docs/user/GUIDED-TOUR.md`: "A card draws curves for at most 13 nodes. A node
   checked in several columns counts once." and "A run checks at most 13 nodes"
   (CL-D-1).
-- `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS.md`: rule 1 of Part B, MTR-D-13 and
+- `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md`: rule 1 of Part B, MTR-D-13 and
   the second item of MTR-D-47 say "13 nodes" (CL-D-1, CL-D-7).
 - `.claude/rules/scala-style.md`: its sentence on a setting names
   `application.conf` only. The agent cannot write this file. The edit is handed
@@ -575,7 +575,7 @@ Browser checks, at the end:
 
 ## Sequencing
 
-This plan's inventory shares files with `PLAN-MITIGATION-TREE-ROWS.md`, so it
+This plan's inventory shares files with `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md`, so it
 is implemented after that plan is closed.
 
 At close, `/code-review-routine` is due on the diff, and `/threat-modelling`

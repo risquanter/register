@@ -3,12 +3,12 @@
 Plan code `BH`. Decisions in this document are labelled `BH-D-<n>`.
 
 **Status.** Design. Opened on 2026-11-02 from the working session that
-implemented `PLAN-ERROR-WIRE-BOUNDARY.md` §17 and §18. The design goes as far as
+implemented `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` §17 and §18. The design goes as far as
 that session's findings and rulings reach. It is not yet implementation-grade:
 §9 lists what the Plan Quality Gate still needs. No code may be written from
 this document until that is closed and the plan is approved.
 
-Anything else found about tree history while `PLAN-ERROR-WIRE-BOUNDARY.md` is
+Anything else found about tree history while `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` is
 implemented is recorded here, not in that plan (`BH-D-1`).
 
 ---
@@ -165,7 +165,7 @@ commit."
 
 The same two cases leave `updatedAt` unchanged by the merge. Only a tree whose
 `meta` both branches changed gets the merge time. A tree saved only on the
-scenario keeps the scenario's `updatedAt`. `PLAN-ERROR-WIRE-BOUNDARY.md`'s
+scenario keeps the scenario's `updatedAt`. `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md`'s
 `EWB-D-49` says "A merged tree gets its own `updatedAt`, the time of the merge",
 and the code reads "a merged tree" as a tree whose `meta` the merge merged. The
 routine review of that plan's §17 found this on 2026-11-02. `BH-D-5` and
@@ -196,7 +196,7 @@ The `info` input `IrminQueries` writes does not pass it today.
 ## 4. Decisions ruled
 
 1. **`BH-D-1` — RULED 2026-11-02.** Tree history gets this plan of its own.
-   `PLAN-ERROR-WIRE-BOUNDARY.md` does not change the history behaviour it
+   `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` does not change the history behaviour it
    implemented, including the `2 × limit` request. Anything found about history
    while that plan is implemented is recorded here.
 2. **`BH-D-2` — RULED 2026-11-02.** `limit` is the number of commits the history

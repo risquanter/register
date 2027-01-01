@@ -11,7 +11,7 @@ in §18. Phases 1, 1a, 1b, 2, 2b, 2c, 3 and 3a have landed, with §16 as Phase
 §18 are implemented as of 2026-11-02. §17.12, the review findings accepted
 after that, is implemented as of 2026-11-03. Phases 3b, 4 and 5 are implemented
 as of 2026-11-03. Phase 6 is implemented as of 2026-11-06. Phase 7 was removed
-from this plan on 2026-11-09 and is carried by `PLAN-UES-UNIFIED-ERROR-SHAPE.md`,
+from this plan on 2026-11-09 and is carried by `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md`,
 so every phase this plan holds has landed. Tree history is out of this plan's
 scope from 2026-11-02 and belongs to `PLAN-BRANCH-HISTORY.md` (`BH-D-1`).
 
@@ -2569,7 +2569,7 @@ the leaf form uses it for "must be a number" and "must be a whole number". Phase
 `parseRequired` then takes the case in place of its two sentences.
 
 *Implemented 2026-11-03.* The count measured when the work started was 126
-construction sites, not 152: `PLAN-LOSS-SHAPE-ALGEBRA.md` landed between the
+construction sites, not 152: `docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md` landed between the
 ruling and the work and removed the rest. The full case set as implemented, the
 four payload enums beside it, the handler, and the deviations accepted on the
 day are recorded in `EWB-D-38`'s sweep; the query-parameter location is
@@ -2612,7 +2612,7 @@ No existing closed set denotes "a stored tree with neither metadata nor nodes",
 so `Empty` is new. `Failed` carries the typed failure `loadTreeAt` produced,
 where the text carried its `logMessage`: today that failure is always a
 `RepositoryFailure`, because `handleIrmin` maps every Irmin failure onto one.
-`PLAN-UES-UNIFIED-ERROR-SHAPE.md` dissolves this type into an accumulated
+`docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md` dissolves this type into an accumulated
 refusal list. The type is not serialised: `TreeLoadFailure` projects to
 `InternalFault`, which carries only the trace, so no codec is declared.
 
@@ -2832,7 +2832,7 @@ all change. The project's versioning rule makes an external API change MINOR
 while the version is below 1.0.0. Ruled 2026-11-06: Phase 6 lands as `0.13.0`.
 
 **Phase 7 — the trust boundaries.** Removed from this plan on 2026-11-09 and
-carried into `PLAN-UES-UNIFIED-ERROR-SHAPE.md`, which replaces the `AppError`
+carried into `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md`, which replaces the `AppError`
 hierarchy with one shape and closes the ADR-039 borders as part of that. Its
 §11 states what it carried over from the six steps that stood here and what it
 dropped. `EWB-D-72` is superseded there; `EWB-D-73` and `EWB-D-74` are restated
@@ -3091,7 +3091,7 @@ consequence is a wrong message rather than an unsafe merge. The fix is a closed
 type on the wire, which makes the browser's match exhaustive and the wildcard
 unnecessary.
 
-`PLAN-RISKTRANSFORM.md` cites the superseded plan for this work at lines 9677,
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` cites the superseded plan for this work at lines 9677,
 9844, 9942 and 9955. Those four references repoint here in the same pass.
 
 ### EWB-D-10 — how in-code constants are held — RULED 2026-10-11
@@ -4509,7 +4509,7 @@ final case class SubmittedParent(subject: ErrorSubject, parent: ParentRef)
 here; one shared check reports one error per duplicated key, and the name rule
 adopts that shape rather than keeping its combined sentence.**
 
-`PLAN-TYPED-ERROR-STRUCTURE.md` ruled the collapse and sequenced it to land with
+`docs/archive/plans/DONE-PLAN-TYPED-ERROR-STRUCTURE.md` ruled the collapse and sequenced it to land with
 the typed error location, because the four methods it removes exist only to
 supply a location string. That plan was superseded by this one, and §14 carried
 three of its unlanded items across without this one. Phase 3 is the work that
@@ -5442,7 +5442,7 @@ describes.
 
 ### EWB-D-40 — the loss-distribution shape is declared three times — RULED 2026-10-21
 
-**Carried out. `PLAN-LOSS-SHAPE-ALGEBRA.md` has landed, and every type named below
+**Carried out. `docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md` has landed, and every type named below
 is gone — the three declarations are now one `DistributionShape` coproduct.** This
 decision is kept as the record of what was found and ruled, so read the code
 citations in it as the state on 2026-10-21. The closing paragraph states what holds
@@ -5531,7 +5531,7 @@ structure in play and show the operation preserves its laws. Placing it is the
 user's, and the document carries the proposed wording.
 
 **Part 3 is discharged, and the code shape above no longer exists.** The separate
-plan this ruling called for is `docs/dev/plans/PLAN-LOSS-SHAPE-ALGEBRA.md`, and it
+plan this ruling called for is `docs/archive/plans/DONE-PLAN-LOSS-SHAPE-ALGEBRA.md`, and it
 has landed. The three declarations are now one: `DistributionShape`, a sealed trait
 in `DistributionShape.scala` with a `Metalog` case holding `QuantileAnchors` and an
 optional `MetalogTermCount`, and a `Lognormal` case holding a `LossRange`. Each case
@@ -6060,7 +6060,7 @@ at every border. `TrustZone` has the cases `Client`, `Store`, `Database`
 and `Authorization`, and each carries its `FailureOrigin` as a constructor
 value. The field has no default.
 
-Superseded the same day by `PLAN-UES-UNIFIED-ERROR-SHAPE.md` `UES-D-1` and
+Superseded the same day by `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md` `UES-D-1` and
 `UES-D-2`: the substance, one refusal variant carrying the zone as data,
 survives as that plan's `Failure.Rejected`; the name `ValidationFailed` and the
 four-case `TrustZone(val origin)` do not. Not implemented under this plan.
@@ -6075,7 +6075,7 @@ location. A separate `IrminError` case for a refused Irmin response repeated
 ### EWB-D-73 — whether Phase 7 covers the SpiceDB border — RULED 2026-11-09
 
 **Ruled 2026-11-09: Option A.** Phase 7 step 6 is built, and `TrustZone` keeps its `Authorization` case.
-Carried into `PLAN-UES-UNIFIED-ERROR-SHAPE.md` as `UES-D-6` with Phase 7; not
+Carried into `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md` as `UES-D-6` with Phase 7; not
 implemented under this plan.
 
 **Goal.** `TrustZone.Authorization` exists only if some step raises it,
@@ -6112,7 +6112,7 @@ parameters of `RiskLeaf.create`, `RiskPortfolio.create` and
 `RiskPortfolio.createFromStrings` lose their `ErrorSubject.Request` default, so
 every caller states its subject. The browser's tree builder reads
 `ErrorSubject.Tree(id)` where it read `Request`. Carried into
-`PLAN-UES-UNIFIED-ERROR-SHAPE.md` as `UES-D-5` with Phase 7; not implemented
+`docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md` as `UES-D-5` with Phase 7; not implemented
 under this plan.
 
 **Goal.** `RiskTree.fromNodes` reports a field the tree itself declares — its
@@ -6165,7 +6165,7 @@ the browser.
 | ADR-001 and ADR-017 (API design) | `BaseEndpoint`, the DTO convention, and in Phase 3a the browser's refinement entry points | Compliant, and it removes an exception. The error output now follows the response-DTO convention the architecture document already declares complete. Phase 3a strengthens ADR-001's "smart constructors are the only valid construction path" on the browser side: a form's live checks and its submission both read a located accessor, so the value a refinement sees was built where the field is declared rather than assembled at the call site. The refinements keep their `(value, location)` parameters and stay public, because the server supplies a location it derives by iterating a submitted collection, so on that side the entry point is enforced by convention exactly as it is today. No amendment is needed — the record already states the rule this makes true. |
 | ADR-019 (frontend component architecture) | `GlobalError`, `ErrorBanner`, and in Phase 3a the form states and the per-form mapping | Compliant, and Phase 3a closes a smell — **with one staleness in the record to rule on.** Decision 7's two tiers are unchanged, and Phase 3a's reading of them is what decides §15.5: a control and the form's own line are both the inline tier the owning view renders, so both are cases of the form's display enum, and the banner is the unowned tier, so it is not. Routing before rendering is what makes decision 7's "an error belongs to exactly one tier" true, because today a refusal about a field the open form owns is rendered in the banner by `ErrorBanner.scala:42-43` regardless — the mirror of the record's own "Duplicating a Per-View Error into the Global Banner" smell. The classifier's input type changes and a `NotFound` display case is added. **The staleness:** the record's "Validation via `.now()` on Submit" smell gives a GOOD example that calls `ValidationUtil.refineName(v)` with one argument. Phase 3 already made that two arguments, so the example has been wrong since Phase 3 landed; Phase 3a leaves that signature alone and so does not move it again. The record is an accepted ADR, so this plan does not edit it: the amendment is presented and waits. Separately, that smell's heading reads as banning a snapshot read on submit while its example is an imperative check; the located submit accessor of §15.4 reads a snapshot to compose a submission and performs no check, which is what `toDraft` already does at `RiskLeafFormState.scala:428-431`. Two further points of the record bear on §15.5a and both are satisfied: "Signals Down, Callbacks Up" forbids mutating a `Var` you do not own, which is what `routeErrors` does to the view's `submitError` and what the inversion removes; and the "Self-Correcting Reactive Var" smell is why the form's own derived checks are not written into `submitErrors` but combined with it at the point of reading. |
 | ADR-028 (vague quantifier query pane) | `QueryProblem` | Compliant. The engine's rendered messages still reach the pane. `FolModelValidationFailure` and `FolEvaluationFailure` stop reaching it, which matches the ADR's own description of them as wiring faults rather than query errors. |
-| ADR-039 (trust-boundary ingress validation) | the Irmin, Postgres and SpiceDB borders | **Violated today; not this plan's to fix.** The record states that a value entering process memory from outside is refined at the border and that an ingress rejection is a typed failure distinct from a transport fault. Today `handleIrmin` collapses seven typed Irmin cases into `RepositoryFailure(String)`, the repository's stored-value decoders interpolate an accumulated `ValidationError` list into a sentence, the Irmin client answers a malformed listing as `IrminUnavailable`, `WorkspaceStorePostgres` recovers a branch from a sentence with `reason.contains`, and the SpiceDB parse answers refused content as `AuthServiceUnavailable`. `PLAN-UES-UNIFIED-ERROR-SHAPE.md` closes all of them and declares the concrete error type §4 leaves to "the plan that implements this record". No amendment to the record from this plan. |
+| ADR-039 (trust-boundary ingress validation) | the Irmin, Postgres and SpiceDB borders | **Violated today; not this plan's to fix.** The record states that a value entering process memory from outside is refined at the border and that an ingress rejection is a typed failure distinct from a transport fault. Today `handleIrmin` collapses seven typed Irmin cases into `RepositoryFailure(String)`, the repository's stored-value decoders interpolate an accumulated `ValidationError` list into a sentence, the Irmin client answers a malformed listing as `IrminUnavailable`, `WorkspaceStorePostgres` recovers a branch from a sentence with `reason.contains`, and the SpiceDB parse answers refused content as `AuthServiceUnavailable`. `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md` closes all of them and declares the concrete error type §4 leaves to "the plan that implements this record". No amendment to the record from this plan. |
 | ADR-002 (observability) | the correlation identifier, the failure log line | **Currently violated, fixed here, and the record is amended.** A correlation identifier that never reaches a client cannot correlate anything; `EWB-D-8` decides the fix. The resolve-failure line annotated a redacted constant and so identified no workspace; `EWB-D-26` replaces it with one line per failed request, written where the trace is in scope, so every line carries the identifier the response carries. **The amendment:** the record's code-smell section demands differentiated log levels, which `EWB-D-26` satisfies by origin, but its one example put a validation failure at `logWarning`. That example now shows a caller-caused failure at `logInfo`. The section's decision is unchanged and binds more concretely than before. |
 
 `docs/dev/ARCHITECTURE.md`'s "DTO/Domain Model Separation" section gains the error
@@ -6315,7 +6315,7 @@ rejection answers other than `400`; `IronTapirCodecsSpec.scala` in `common`; and
 - `docs/dev/decision-records/ADR-037-in-code-constants.md` (written 2026-10-11; the phase amends the architecture document to match it)
 - `.claude/skills/code-quality-review/SKILL.md`
 - `.claude/skills/adr-constraints/SKILL.md` (the collision row for ADR-035 × ADR-036 × ADR-022)
-- `docs/dev/plans/PLAN-RISKTRANSFORM.md` (repoint its four references at lines 9677, 9844, 9942, 9955)
+- `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` (repoint its four references at lines 9677, 9844, 9942, 9955)
 - `docs/dev/plans/IMPLEMENTATION-PLAN.md` (repoint its three `TES-D-9` references)
 - `docs/dev/decision-records/ADR-002.md` (the failure log level, amended by `EWB-D-26`)
 - `docs/dev/decision-records/ADR-019-frontend-component-architecture.md`
@@ -6331,7 +6331,7 @@ The two global instruction lines that `EWB-D-10` produces are written. The user'
 `boyscout` skill states each one with its test and its reason, as obligations 3
 and 5. Neither is this plan's work any more.
 
-The paths Phase 7 would have added are listed by `PLAN-UES-UNIFIED-ERROR-SHAPE.md`
+The paths Phase 7 would have added are listed by `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md`
 §9, which carries that work.
 
 **Added by Phase 3a — the located value and the routing destination**
@@ -6468,7 +6468,7 @@ must leave the stored capability key untouched. That test fails against the
 current wildcard, which is what makes it a regression test for the fourth defect
 in §1.
 
-**Phase 7, the trust boundaries.** Carried into `PLAN-UES-UNIFIED-ERROR-SHAPE.md`,
+**Phase 7, the trust boundaries.** Carried into `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md`,
 whose §4 names one behavioural test per moved row.
 
 **Phase 3a, the located value.** The scope is enumerated rather than discovered,
@@ -6602,7 +6602,7 @@ reads as zero warnings.
 
 ## 14. Relationship to the previous error-structure plan
 
-The previous plan, `PLAN-TYPED-ERROR-STRUCTURE.md`, is superseded. Its one landed
+The previous plan, `docs/archive/plans/DONE-PLAN-TYPED-ERROR-STRUCTURE.md`, is superseded. Its one landed
 change is the starting point stated at the top of this document. Three of its
 unlanded items are carried in because they are still correct and would otherwise
 be lost: the typed validation location (§6.4, Phase 3), the typed tree-load
@@ -8741,7 +8741,7 @@ TWC-D-8 and TWC-D-15, and finding 2 as item 7 below.
    the merge compares it as bytes (ADR-032). The client's scaladoc states that.
    On the response side, `IrminCommit.info.message` parsed on arrival as
    `Option[CommitMessage]`, `None` for a commit this service did not write, is
-   carried by `PLAN-UES-UNIFIED-ERROR-SHAPE.md` with `IrminCommit`'s refinement.
+   carried by `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md` with `IrminCommit`'s refinement.
    `IrminQueries`' `author: String` is the client's one named constant
    `defaultAuthor`, the text Irmin records as a commit's author, so it stays.
    Every `IrminClient` fake in the test tree follows the trait. Implemented

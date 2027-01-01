@@ -4,13 +4,13 @@ Plan code `RBC`. Decisions in this document are labelled `RBC-D-<n>`.
 
 **Status.** Written 2026-11-22. `RBC-D-1` and `RBC-D-2` are ruled as of
 2026-11-23 (§8). The planning-phase review of the decision records is in §6.
-Updated 2026-11-23 against `PLAN-MITIGATION-TREE-ROWS.md` Part A, which has
+Updated 2026-11-23 against `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` Part A, which has
 landed: Phase 2 is no longer waiting, its decoders are those of §3.2, and it
 gains §3.5. `RBC-D-3` is ruled as of 2026-11-23, and no decision is open.
 Brought to the build of version 0.29.2 on 2026-12-19: §2 is checked against
 Tapir 1.14.1 and zio-json 1.1.3, the versions `build.sbt` pins, §7 runs
 `tmCheck/test`, and §9 states that every part of
-`PLAN-MITIGATION-TREE-ROWS.md` is implemented. The plan is approved, and
+`docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` is implemented. The plan is approved, and
 nothing of it is implemented.
 
 ---
@@ -193,7 +193,7 @@ These four are reached by `CreateScenarioRequest` (`name`, and `source` through
 (`toCommit`) and `QueryRequest` (`query`).
 
 Phase 2, the analysis bodies `ProbOfExceedanceRequest` and
-`LECCurvesMultiRequest`, as `PLAN-MITIGATION-TREE-ROWS.md` Part A left them.
+`LECCurvesMultiRequest`, as `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` Part A left them.
 `ProbOfExceedanceRequest` derives its codec and refines nothing of its own. It
 reaches the selection's decoder. `LECCurvesMultiRequest` holds a list of
 `CurveValuationRequest`, and each of those holds a selection. Four refusing
@@ -384,7 +384,7 @@ decoder also refines its entries.
 and the tests of §7. Its first step is the reader search of §3.2.
 
 **Phase 2.** The analysis decoders of §3.2 and the count correction of §3.5.
-`PLAN-MITIGATION-TREE-ROWS.md` Part A has landed, so the decoders are those it
+`docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` Part A has landed, so the decoders are those it
 left. That plan's token line is still open, and its inventory names
 `MitigationSelection.scala`, `AnalysisRequests.scala` and their two specs, which
 are also on this plan's inventory. Phase 2 edits them only while no change to
@@ -416,7 +416,7 @@ not edited by this plan at all.
 
 The check this section planned for Phase 2, whether the analysis decoders refuse
 an oversized body by its count alone, was run against the code Part A of
-`PLAN-MITIGATION-TREE-ROWS.md` left. They do not, and §3.5 is the correction.
+`docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` left. They do not, and §3.5 is the correction.
 
 `.claude/skills/adr-constraints/SKILL.md`, Layer 3, row ADR-001 × ADR-017 says a
 decoder "turns every located refusal into one `Unreadable` at the whole
@@ -487,7 +487,7 @@ and reports any passage that describes a refused body value.
 Documents corrected in the pass that makes them false. ADR-001 §2's sentence
 (`RBC-D-2`) and the Layer 3 row of `.claude/skills/adr-constraints/SKILL.md`
 with Phase 1. With Phase 2: ADR-040 §5's sentence (`RBC-D-3`), and in
-`PLAN-MITIGATION-TREE-ROWS.md`, an implemented plan, the sentence "Rules 1 to 7
+`docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md`, an implemented plan, the sentence "Rules 1 to 7
 are checked by the decoders, so a refused body answers as any unreadable body
 does (ADR-001 §2, ADR-040 §5)", which becomes "Rules 1 to 7 are checked by the
 decoders, so a refused body answers with the decoder's problems at the whole
@@ -568,7 +568,7 @@ refusals into the first one, unlocated."
 `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`. It names the files of §3.1,
 §3.2, §3.3, §3.5 and §7. Four of them are also on the inventory of
-`PLAN-MITIGATION-TREE-ROWS.md`: `MitigationSelection.scala`,
+`docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md`: `MitigationSelection.scala`,
 `AnalysisRequests.scala` and their two specs (§5). Its Part C added two more,
 `OpaqueTypes.scala` and `QueryEndpointSpec.scala`, which Phase 1 edits. Every
 part of that plan is implemented, Part E's member of `MitigationSelection`

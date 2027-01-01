@@ -10,16 +10,16 @@ reaches the client in the expiry response or through `/config.json`. §4.8 is
 written for the first and names the second, and nothing else in the plan depends
 on it. Phase 0 (§2) has
 landed, and the merge guard half of Defect 1 below was closed by the staging-
-branch merge that `PLAN-RISKTRANSFORM.md` §8.19.9 landed; everything else from
+branch merge that `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.19.9 landed; everything else from
 §3 onward is unwritten. The dependencies this plan has on other plans are
 recorded in §11 and none of them blocks a start.
 
 **Why this is its own plan rather than a continuation of
-`docs/dev/plans/PLAN-RISKTRANSFORM.md`:** it spans `commonJVM`, `commonJS`,
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`:** it spans `commonJVM`, `commonJS`,
 `server` and `app`, it changes the error response contract that every endpoint
 shares, and it is not the risk-transform feature. The connection between the two
 is a dependency, not a shared scope: the merge guard added by
-`PLAN-RISKTRANSFORM.md` §8.19 is what exposed the defect this plan fixes, and
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.19 is what exposed the defect this plan fixes, and
 §3 of this plan is what closes it.
 
 ---
@@ -105,7 +105,7 @@ corrected too (§6).
 
 ## 2. Phase 0 — DONE
 
-These landed on 2026-10-05 under `PLAN-RISKTRANSFORM.md`'s approval, before this
+These landed on 2026-10-05 under `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`'s approval, before this
 plan existed. They are recorded here because §3 and §4 build directly on them.
 
 **DONE — `TreeLoadFailure` with a required `TreeId`.** A tree-scoped storage
@@ -133,7 +133,7 @@ repository, `RiskTreeServiceLive.collectAllTrees`, and four test stubs of the
 trait.
 
 **DONE — the undo path and its error type are gone.** The staging-branch merge
-that `PLAN-RISKTRANSFORM.md` §8.19.9 landed never points main at an unvalidated
+that `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.19.9 landed never points main at an unvalidated
 commit, so there is no undo to fail. `MergeUndoFailed` was removed from
 `AppError.scala`, from `ErrorResponse.encode` and `decode`, from
 `ValidationErrorCode`, and from the client's classification in
@@ -148,7 +148,7 @@ a `ScenarioName` took its place: `MergeAlreadyRunning` and `MergeTargetMoved`.
 above. `MergeConflict.details` is still a free-text `String`, so the field
 remains open to the next producer that puts repository text in it.
 
-**Sequencing constraint.** `PLAN-RISKTRANSFORM.md` §8.19's working tree is
+**Sequencing constraint.** `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.19's working tree is
 uncommitted and contains Defect 1. §3 of this plan closes it. The two land
 together or §3 lands first; §8.19 is not committed on its own with the defect
 open.
@@ -1172,7 +1172,7 @@ and following `ValidationErrorCode`'s shape: a value-carrying enum with string
 codecs whose decoder fails on an unrecognised value. Its Tapir schema follows
 `BranchChoice`'s in `IronTapirCodecs.scala`. The four wire strings stay as they
 are, so no response body changes shape. Exact signatures:
-`docs/dev/plans/PLAN-RISKTRANSFORM.md` §8.19.10, because that slice's own
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.19.10, because that slice's own
 `MergePreviewResponse` change is where the field is already being edited.
 
 §3.5's `MergePreviewResponse` declaration takes `status: MergePreviewStatus` in
@@ -1560,12 +1560,12 @@ nothing stops the wildcard returning.
 ## 11. What this plan depends on, and what depends on it
 
 Three things connected this plan to the merge-guard work in
-`docs/dev/plans/PLAN-RISKTRANSFORM.md` §8.19. None of them is shared scope; each
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.19. None of them is shared scope; each
 is a dependency in one direction, and each would otherwise be discovered during
 implementation.
 
 **The undo-failure type is gone, and this plan no longer waits on it.**
-`PLAN-RISKTRANSFORM.md` §8.19.8 ruled M2-D9 on the shape that publishes a merge
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.19.8 ruled M2-D9 on the shape that publishes a merge
 to main only after the guard has passed, and §8.19.9 landed it. Main is never
 pointed at an unvalidated commit, so there is no undo, no undo failure, and no
 type to report one. §3.2 therefore specifies `MergeConflict` alone, and §3.4's
@@ -1579,7 +1579,7 @@ filled from `ScenarioMergeService.duplicateNodeNames`, and
 filled from the errors `RiskTree.fromNodes` produces. The first predicts what
 the second will reject, so a disagreement between them would make a refusal
 contradict the invariant it anticipates. Both now read one definition,
-`SafeName.duplicates`, ruled as M2-D10 in `PLAN-RISKTRANSFORM.md` §8.19.8 and
+`SafeName.duplicates`, ruled as M2-D10 in `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.19.8 and
 landed. This plan requires no change for it and may rely on the agreement.
 
 **Collapsing the per-boundary uniqueness wrappers belongs here, in Phase 2.**

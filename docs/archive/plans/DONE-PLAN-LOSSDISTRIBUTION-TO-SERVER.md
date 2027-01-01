@@ -272,7 +272,7 @@ they stay with the type they test for a positive reason, not by default.
 | `modules/common/src/test/.../domain/IdentityPropertySpec.scala:21,22` | points at `TrialOutcomesSpec`, which moves |
 | `modules/app/src/main/scala/app/chart/LECSpecBuilder.scala:404` | cites `LossDistribution`'s unit convention; not on this module's classpath any more |
 | `docs/dev/decision-records/ADR-009.md` | Implementation table gives file paths for `TrialOutcomes`, the two subtypes and `LossDistribution.merge`, and says the law suite lives in `common` tests |
-| `docs/dev/SENSITIVITY-ANALYSIS-PLAN.md`, `docs/dev/plans/PLAN-MITIGATION-ROI.md`, `docs/dev/plans/PLAN-PROVENANCE-ENDPOINT.md`, `docs/dev/plans/PLAN-RISKTRANSFORM.md` | name the old file path |
+| `docs/dev/SENSITIVITY-ANALYSIS-PLAN.md`, `docs/dev/plans/PLAN-MITIGATION-ROI.md`, `docs/dev/plans/PLAN-PROVENANCE-ENDPOINT.md`, `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` | name the old file path |
 | `CLAUDE.md` module table | describes `common` as holding the domain model; after this change the description is accurate for what remains, so check rather than assume an edit is needed |
 
 `docs/archive/` is not swept — archived documents record what was true when they

@@ -12,9 +12,9 @@ implementation-grade once they are ruled, §3 is presented as the Signature
 Echo, and the user has written `PLAN-TREE-WRITE-CONCURRENCY-INVENTORY.md`.
 
 **Origin.** Two findings. The lost update is complex-tier review finding R1,
-recorded in `PLAN-RISKTRANSFORM.md` §7.6.1, and was split into this plan because
+recorded in `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.6.1, and was split into this plan because
 it predates mitigations. The seed collision is finding 1 of the complex-tier
-review of `PLAN-ERROR-WIRE-BOUNDARY.md` §17 (coverage entry in
+review of `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` §17 (coverage entry in
 `docs/dev/reviews/REVIEW-main.md`), discussed on 2026-11-02. The two were merged
 into one plan on 2026-11-03 because the seed work writes through the
 compare-and-set save and both add a server-only branch kind.
@@ -27,7 +27,7 @@ does not exist yet. The user creates it.
 
 **Checked against the code on 2026-11-02.** Every file, type and line this plan
 names was re-read on that date. The error path it relies on has landed:
-`PLAN-ERROR-WIRE-BOUNDARY.md` §17 and §18 are implemented, and its remaining
+`docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` §17 and §18 are implemented, and its remaining
 phases (3b, 4 to 7) name neither `VersionConflict` nor `ConflictKind.StaleVersion`.
 
 ---
@@ -194,7 +194,7 @@ direction is in force: TWC-D-1 and TWC-D-5 are ruled below.
 ## 2. Decisions
 
 Labels are `TWC-D-n`. TWC-D-1 to TWC-D-7 keep the order they were first written
-in, because `PLAN-RISKTRANSFORM.md` §7.6.1 refers to this plan's "Decision 2" by
+in, because `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.6.1 refers to this plan's "Decision 2" by
 that number. TWC-D-8 to TWC-D-16 are the seed decisions, in the order the seed
 plan listed them before the merge.
 
@@ -280,7 +280,7 @@ another path survives Irmin's retry (§1.5), so `create` needs no precondition.
 
 Under either option the server reads the tree before it compares a version. A
 repeated delete therefore finds the tree absent and answers `404`, as
-`PLAN-ERROR-WIRE-BOUNDARY.md` EWB-D-66 rules, and never `409`.
+`docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` EWB-D-66 rules, and never `409`.
 
 **Option A — `update` only.** `revert` keeps its ruling; `delete` stays
 last-writer-wins.
@@ -1141,7 +1141,7 @@ landed.
    records step 1 amended.
 3. **The client token.** `ETag` on the reads, `If-Match` on the PUT, the browser
    changes. This closes W2. This step amends ADR-017 and ADR-038.
-4. **Revisit where the override edit popup saves.** `PLAN-RISKTRANSFORM.md`
+4. **Revisit where the override edit popup saves.** `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`
    §7.6.12 decision 21 placed the popup in the Design view while R1 was
    unresolved. Its option A saves from the Analyze view, from the tree the card
    loaded. Before this step, a save from a card loaded before a Design save
@@ -1164,12 +1164,12 @@ true.
 
 ## 11. Relation to other plans
 
-- `PLAN-RISKTRANSFORM.md` §7.6.1 R1 is the lost-update finding; it refers to
+- `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.6.1 R1 is the lost-update finding; it refers to
   this plan's "Decision 2", which is TWC-D-2.
 - `PLAN-AC-AGGREGATE-CONSISTENCY.md` §5 states the tree's version check as settled
   and leaves the publish guard on main open as its AC-D-3. This plan's false
   refusal in TWC-D-2 is what that decision would remove.
-- `PLAN-ERROR-WIRE-BOUNDARY.md` §17.2 names the merge field `SeedVarHighWater`.
+- `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` §17.2 names the merge field `SeedVarHighWater`.
   Under TWC-D-12 B that field is removed, and §17.2 is swept in step 2. The
   complex review's finding 1 is closed by TWC-D-8 for server-assigned seeds and
   by TWC-D-15 for provided ones.

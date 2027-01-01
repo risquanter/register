@@ -1,6 +1,6 @@
 # Error paths — the current state, one row per path, and each row's target
 
-The supporting record for `PLAN-UES-UNIFIED-ERROR-SHAPE.md`. §1 to §7 state
+The supporting record for `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md`. §1 to §7 state
 what the code does on 2026-11-09, at version 0.17.2, and nothing about what it
 should do. Every row names the file and line the value is built at, so a row can
 be re-checked against the code. §8 states the target shape and §9 each row's

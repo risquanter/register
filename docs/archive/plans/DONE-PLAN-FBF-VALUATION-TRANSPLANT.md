@@ -1034,7 +1034,7 @@ hand-over-a-block rule and is edited in the same pass).
   `descendantProvenances` — is void: there is no third case and that function is
   deleted.
 
-**`PLAN-RISKTRANSFORM.md`.** Four edits, all of them consequences of the
+**`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`.** Four edits, all of them consequences of the
 2026-09-27 ruling that this document takes over the specification.
 
 - **§8.17 and §8.18** each gain a banner: superseded as a specification by this
@@ -1099,7 +1099,7 @@ leave the reasoning, and point at the prototype and this plan.
   records that four candidate shapes were written out and compared as running
   code in `docs/scratch/valuation-prototypes/`, that **FB-F** was evaluated as
   the best fit, and that
-  [`PLAN-FBF-VALUATION-TRANSPLANT.md`](../dev/plans/PLAN-FBF-VALUATION-TRANSPLANT.md)
+  [`docs/archive/plans/DONE-PLAN-FBF-VALUATION-TRANSPLANT.md`](DONE-PLAN-FBF-VALUATION-TRANSPLANT.md)
   is the plan for implementing it. **Parts 1 to 7, 9, 10 and 12 are not
   touched** — they are the derivation, and the derivation is what produced FB-F.
 - `docs/scratch/MITIGATION-PORTFOLIO-CATEGORY-THEORY.md` — no type declaration

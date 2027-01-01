@@ -4,7 +4,7 @@
 single-validated-construction continuation shipped in commit `41b3ea6` (0.10.29);
 the WorkspaceKeyCrypto relocation (this plan's file inventory) shipped in
 `ba60ec9` (0.10.30). All tiers green.
-**Lineage:** implements PLAN-RISKTRANSFORM.md §9 ("Domain-invariant hardening,
+**Lineage:** implements `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §9 ("Domain-invariant hardening,
 immediate follow-up to M1R"). §9 there is the design-stage sketch; this file is
 its implementation-grade elevation, with its own file inventory and hook token,
 per §9's own statement that it does not ride M1R's approval.
@@ -385,7 +385,7 @@ Plus BATS suite-C fast gate after the change (`register-dev` skill).
 
 ## Doc-consistency sweep (part of landing)
 
-- PLAN-RISKTRANSFORM.md §9: mark elevated → point here; correct the "no
+- `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §9: mark elevated → point here; correct the "no
   body-size limit configured" wording to the verified 100 KiB implicit default.
 - `RiskTreeKnowledgeBase.scala:107,128`: update the forward-reference comment to
   state node-name uniqueness is enforced in `fromNodes` (no longer
@@ -457,7 +457,7 @@ Docs edited (not hook-gated; listed for completeness):
   Implementation rows, onto the post-#36 document)
 - `docs/dev/decision-records/ADR-017-tree-api-design.md` (resource-limits subsection)
 - `docs/dev/decision-records/ADR-029-input-injection-defence.md` (body-size row)
-- `docs/dev/plans/PLAN-RISKTRANSFORM.md` (§9 → elevated pointer + wording fix)
+- `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` (§9 → elevated pointer + wording fix)
 - `docs/dev/TODO.md` (#46 status note)
 
 ---

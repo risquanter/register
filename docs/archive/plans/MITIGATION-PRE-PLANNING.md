@@ -1,7 +1,7 @@
 # Mitigation — pre-planning notes (scratch) — ARCHIVED
 
 > **ARCHIVED.** This pre-planning scratch has been superseded by the live plan
-> `docs/dev/PLAN-RISKTRANSFORM.md` (§6 concept, §7 build plan, §8 targeting re-plan)
+> `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` (§6 concept, §7 build plan, §8 targeting re-plan)
 > and the design history in `docs/dev/PLAN-MONOID-RISKRESULT-AND-MITIGATION.md` Part B.
 > Everything durable has been folded there. The annotations below record how each
 > pre-planning position compares to what was ruled and built, so the doc can be read
@@ -15,20 +15,20 @@
 >   post-parse checks in the `QueryBinder` binding phase (`server`). The as-built code
 >   runs them in the cross-compiled `common` boundary constructor
 >   (`TargetingPredicate.create`), not `QueryBinder`. Preserved as a **mandatory M3
->   re-assessment** in `PLAN-RISKTRANSFORM.md` §7.3.
+>   re-assessment** in `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.3.
 > - **P-1 bounded auxiliary quantifiers — DIVERGED; open for re-assessment.** P-1
 >   admitted bounded auxiliary quantifiers (`∃a:Mitigation`, `∃r:RiskType`) over
 >   non-`x` sorts. The as-built targeting fragment rejects ALL quantifiers, ruled
 >   correct pre-M3 (§8.4-3) because the node sort is the only sort today. Preserved as
->   a **mandatory M3 re-assessment** in `PLAN-RISKTRANSFORM.md` §7.3.
+>   a **mandatory M3 re-assessment** in `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.3.
 > - **P-2 memoization key — WRONG as written.** See the annotation on P-2 below.
 > - **P-5 untyped backend — OBSOLETE.** See the annotation on P-5 below.
 
 Scratch pre-planning for the mitigation feature. **Not a plan.** Plan scope is still
 open; these are essential parts to fold into the plan when it is written. The plan
-home is `docs/dev/PLAN-RISKTRANSFORM.md` (§6 concept); design history is
+home is `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` (§6 concept); design history is
 `docs/dev/PLAN-MONOID-RISKRESULT-AND-MITIGATION.md` Part B. Live open-question set is
-tracked in `PLAN-RISKTRANSFORM.md` and the working session.
+tracked in `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` and the working session.
 
 ## Decisions (ruled)
 
@@ -48,11 +48,11 @@ tracked in `PLAN-RISKTRANSFORM.md` and the working session.
 - **Scope vs effect = TWO-TIER badges.** Directly-scoped (solid) vs affected-by-descendant (faint,
   tooltip). Provenance stores the scoped set; affected is derived (ancestors of scoped nodes).
 - **Range expressiveness = (B)**, tree-associated representation, algebra framing — see
-  `PLAN-RISKTRANSFORM.md` §6. The vql-engine work is delegated: agent prompt with the interface
+  `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §6. The vql-engine work is delegated: agent prompt with the interface
   contract (AC-1…AC-10) in `../vague-quantifier-logic/PROMPT-VQL-RANGE-AND-TARGETING.md` (moved to
   the sibling repo); register's build plan designs against those acceptance criteria (notably the
   `satisfyingSet` API for targeting).
-- **Build plan location = append as §7 of `PLAN-RISKTRANSFORM.md`** (one plan per workstream), folding
+- **Build plan location = append as §7 of `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`** (one plan per workstream), folding
   in this scratch doc's content. §7 is drafted (2026-08-08) and awaiting review.
 - **`DistributionTransform` semantics = uniform semantic op interpreted per representation**, and
   prefer **result-stage** for any severity mitigation expressible on outcomes (representation-free).
@@ -148,7 +148,7 @@ mitigation predicates in range and scope). The restriction applies only to targe
 > would fail to invalidate on a rename or reparent and serve a stale scope resolution.
 > The KB memoization key must be the **tree-version / byte-level revision identity**
 > (per-workspace/tree/branch content identity), never the DD-16 domain hash. The live
-> plan settles this: `PLAN-RISKTRANSFORM.md` §7.3 keys KB memoization on
+> plan settles this: `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.3 keys KB memoization on
 > "workspace/tree/branch content identity", and §8.4-5 rules head-only memoization. See
 > also the two-hash distinction (domain hash vs Irmin blob byte-hash).
 
@@ -217,7 +217,7 @@ and is forbidden.
 
 ## Follow-ups (future / asset-scope — out of current scope)
 
-Asset / knowledge-graph scope is not built now (see `PLAN-RISKTRANSFORM.md` §6 Scope). Notes
+Asset / knowledge-graph scope is not built now (see `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §6 Scope). Notes
 parked here for when it is drafted:
 
 - **`has_unmitigated_risk(x)`** — a precomputed unary predicate for the asset-graph domain (assets
@@ -225,7 +225,7 @@ parked here for when it is drafted:
   `has_unmitigated_risk(x) ≝ ∃r. ( has_risk(x, r) ∧ ¬∃m. has_mitigation(r, m) )` — "asset `x` has at
   least one risk with no mitigation." Precompute it to collapse the nested `∃`/`¬∃` scan (§P-3).
   Current risk-tree analogue (leaves *are* risks): `unmitigated(x) ≝ leaf(x) ∧ ¬∃a. mitigate(x, a)`.
-- **D5 — client-facing mitigation API** (`PLAN-RISKTRANSFORM.md` D5): only if mitigation crosses the
+- **D5 — client-facing mitigation API** (`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` D5): only if mitigation crosses the
   wire; its own ADR.
 
 ## P-4 — Range expressiveness (B): typed-path change only

@@ -46,11 +46,11 @@ dollars in practice. The `1L = $1M` label is misleading and inconsistent across 
 scaladoc, the LEC axis/tooltip labels, the API tutorial, and the form hint
 ("Quantiles (loss in $M)"). It also sets how coarse the integer grid is relative to
 real inputs, which is what makes the lognormal sub-unit mitigation case
-(`docs/dev/plans/PLAN-LOGNORMAL-BOUND-POSITIVITY.md`) rare rather than frequent.
+(`docs/archive/plans/DONE-PLAN-LOGNORMAL-BOUND-POSITIVITY.md`) rare rather than frequent.
 
 **Scoped.** The convention is ruled: a loss has no unit, and
 `docs/user/TERMINOLOGY.md` 1.3 says so. The charts, the form hint and the
-comments are brought to it in `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS.md`,
+comments are brought to it in `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md`,
 section "A loss has no unit". Surfaced 2026-10-01 while reviewing the lognormal
 bound positivity plan.
 
@@ -338,7 +338,7 @@ guard.
 **Resolution:** register's typed dispatcher now registers node-reference
 predicates directly — `eq(x, y)` (node identity between two variables),
 `named(x, "name")` (node by name), `has_id(x, "id")` (node by id) — retiring the
-infix `=` symbol (`PLAN-RISKTRANSFORM.md` §8.12, 0.10.21; the companion
+infix `=` symbol (`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8.12, 0.10.21; the companion
 bind-error → HTTP 400 `UNKNOWN_REFERENCE` classifier is §8.11, 0.10.19). The
 single-leaf-identity query below is now `named(x, "Cyber Breach")`. The four
 investigation questions are answered: the untyped `fol.bridge` / `FOLSemantics`
@@ -1934,7 +1934,7 @@ set-builder where a path-check suffices.
 
 **Status:** done (0.10.20) — both predicates now walk the parent chain via
 `TreeIndex.isAncestor` (strict, `desc != ancestor` guard); behaviour-preserving,
-existing suites green. Plan: `docs/dev/PLAN-PREDICATE-EFFICIENCY.md`.
+existing suites green. Plan: `docs/archive/plans/DONE-PLAN-PREDICATE-EFFICIENCY.md`.
 
 ## 45. Asset knowledge graph — future epic (placeholder; collects two parked threads)
 
@@ -1993,7 +1993,7 @@ against a future internal bug, not a new attacker-facing control, because an
 attacker only reaches the domain through the already-guarded boundary.
 Consequently, deferring Lever 2 does not weaken the system's resistance to
 malicious oversized input: §9's `fromNodes` count validators have landed via
-`PLAN-DOMAIN-INVARIANT-HARDENING.md` (node count ≤ 10 000, childIds ≤ 1 000,
+`docs/archive/plans/DONE-PLAN-DOMAIN-INVARIANT-HARDENING.md` (node count ≤ 10 000, childIds ≤ 1 000,
 expert points 2 … 20, mitigations ≤ 1 000), alongside the explicit 8 MiB
 request body cap.
 
@@ -2012,7 +2012,7 @@ parameter. It does not deliver the compile-time half — a caller still writes a
 four collections rather than five.
 
 **Status:** deferred — the runtime bounds have landed
-(`PLAN-DOMAIN-INVARIANT-HARDENING.md`: `RiskTree.fromNodes` node-count +
+(`docs/archive/plans/DONE-PLAN-DOMAIN-INVARIANT-HARDENING.md`: `RiskTree.fromNodes` node-count +
 node-name-uniqueness, `RiskPortfolio.create` childIds cap, plus the 8 MiB
 request body cap), and the expert-point range is enforced in
 `QuantileAnchors.create`. Iron `MaxLength` collection typing remains as a later
@@ -2026,7 +2026,7 @@ stored tree and not the work or the refusal. A tree write of about 73 000
 mitigations inside the 8 MiB body was refined in full, with a refinement loop
 that grew with the square of the count. It was then refused with every entry's
 refusals, in a response several times the request's size and one unbounded log
-line. The fix ruled for `PLAN-RISKTRANSFORM.md` §7.6.19 makes the premise
+line. The fix ruled for `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §7.6.19 makes the premise
 accurate. `resolve` refuses a submission by its node and mitigation counts
 before refining any entry, and a refusal's log line has a fixed upper size.
 
@@ -2035,7 +2035,7 @@ before refining any entry, and a refusal's log line has a fixed upper size.
 ceiling carried in the type would still add only the compile-time guarantee
 against an internal construction path, so the deferral's reasoning stands.
 
-**Next step: the first work after `PLAN-RISKTRANSFORM.md` closes.** Re-read this
+**Next step: the first work after `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` closes.** Re-read this
 item against the code as it then stands. Confirm that the seven count checks,
 over four ceilings, share one rule (`ValidationUtil.requireAtMost`) and that `resolve` checks the
 tree's two ceilings before refinement. Then decide whether Lever 2 stays
@@ -2132,9 +2132,9 @@ PLAN-REF(SIMULATION-CONCURRENCY-BOUNDS),
 `docs/dev/plans/PLAN-SIMULATION-CONCURRENCY-BOUNDS.md` carries the mechanism, a
 worked example with timings, the deadlock argument for acquiring permits only at
 leaves, and the exact signatures. One plan still lands before it,
-`DONE-PLAN-CACHE-REGISTRY-RENAME.md`, because both change
+`docs/archive/plans/DONE-PLAN-CACHE-REGISTRY-RENAME.md`, because both change
 `CachedResultResolverLive.scala`. Its other prerequisite,
-`PLAN-TELEMETRY-EXPORT.md`, landed in 0.10.37, so the ruled saturation gauge can
+`docs/archive/plans/DONE-PLAN-TELEMETRY-EXPORT.md`, landed in 0.10.37, so the ruled saturation gauge can
 now be read. Nothing is implemented until that plan is approved.
 
 ---
@@ -2967,7 +2967,7 @@ mitigations is designed.
 
 **The convention.** A CycloneDX 2.0 risk states a financial loss as an
 `estimateRange` with three optional numbers: `minimum`, `mostLikely` and
-`maximum`. The schema gives them no percentile. `PLAN-TM-CYCLONEDX.md` rules
+`maximum`. The schema gives them no percentile. `docs/archive/plans/DONE-PLAN-TM-CYCLONEDX.md` rules
 how register reads them (`TM-D-37`):
 
 - `minimum` and `maximum` alone are a lognormal statement. They are the two
@@ -2988,7 +2988,7 @@ schema's word for the most probable value, and the convention reads it as the
 median. Both are accepted for now as a documented convention.
 
 **Status.** Not routed to a plan. It belongs with the tool that creates a risk
-tree from a threat model, which `PLAN-TM-CYCLONEDX.md` leaves out of scope.
+tree from a threat model, which `docs/archive/plans/DONE-PLAN-TM-CYCLONEDX.md` leaves out of scope.
 
 ## 75. Tree data that outlives its workspace — is it a retention problem, and what would close it
 
@@ -3075,7 +3075,7 @@ produce". Its §12 lists opam as a gap with no signature verification. Options
 seen so far: pin the opam repository to one commit, which fixes every package
 source's checksum, and name every installed package with its version.
 
-**Status.** Open. `PLAN-VQL-ENGINE-0-24-ADOPTION.md` and
+**Status.** Open. `docs/archive/plans/DONE-PLAN-VQL-ENGINE-0-24-ADOPTION.md` and
 `PLAN-SUPPLY-CHAIN-STRATEGY.md` name this item, and neither depends on it.
 
 ## 77. A scale factor of zero is refused — re-examine whether the rule is right

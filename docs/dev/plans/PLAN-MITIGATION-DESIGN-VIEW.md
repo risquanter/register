@@ -3,9 +3,9 @@
 **Status:** Written 2026-11-26. `MDV-D-1`, `MDV-D-2` and `MDV-D-3` are ruled,
 and no decision is open (§7). The three decision-record passages of §6.2 are
 amended. The plan is not yet presented for approval.
-Implementation starts after `PLAN-MITIGATION-TREE-ROWS.md` (plan code MTR) has
+Implementation starts after `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` (plan code MTR) has
 closed, because the two inventories share files (§5.1), and after
-`PLAN-VQL-ENGINE-0-24-ADOPTION.md` (plan code VEA) has closed, because §4 calls
+`docs/archive/plans/DONE-PLAN-VQL-ENGINE-0-24-ADOPTION.md` (plan code VEA) has closed, because §4 calls
 the vql-engine 0.24.0 members that plan adopts. The continuation (§12) follows
 the main phases.
 **Plan code:** MDV. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-DESIGN-VIEW-INVENTORY.md`,
@@ -1589,7 +1589,7 @@ Each is corrected in the same pass as the code that makes it stale.
 - `docs/user/GUIDED-TOUR.md`, the popup steps of step 11.
 - `docs/operate/CONFIGURATION.md`, the `REGISTER_DEBUG_UI` row, which names the
   Design view.
-- `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS.md` line 36, "A click on it does
+- `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` line 36, "A click on it does
   nothing.", an implemented plan.
 
 ---
@@ -1608,7 +1608,7 @@ when the engine release exists.
 
 **Status:** vql-engine 0.24.0 is released. It ships the printer fix of the
 engine plan `docs/archive/plans/DONE_PLAN-printer-round-trip.md`, in the
-repository `vague-quantifier-logic`. `PLAN-VQL-ENGINE-0-24-ADOPTION.md` adopts
+repository `vague-quantifier-logic`. `docs/archive/plans/DONE-PLAN-VQL-ENGINE-0-24-ADOPTION.md` adopts
 it, and this part follows the main phases, which follow that plan. It ships
 whole.
 
@@ -1625,7 +1625,7 @@ names at most one node.
 
 **The engine version.** The rewrite needs vql-engine 0.24.0, whose
 `FOLPrinter.print` writes text that `FOLParser.parse` reads back as the same
-formula. `PLAN-VQL-ENGINE-0-24-ADOPTION.md` pins it, with Scala 3.10.1, so
+formula. `docs/archive/plans/DONE-PLAN-VQL-ENGINE-0-24-ADOPTION.md` pins it, with Scala 3.10.1, so
 this part changes no pin. The rewrite writes `node_id("…")`, whose argument is
 text between quotes. A target holds no number, so the engine's split of
 numbers from text (its ADR-026) changes nothing the rewrite prints.

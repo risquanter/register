@@ -372,7 +372,7 @@ whose wording the ruling overwrites with one defensible replacement:
 Presented and waiting, because each is a plan not yet implemented and the
 ruling was given for this task: `PLAN-TREE-WRITE-CONCURRENCY.md` (lines 720 and
 829 to 834), `PLAN-WORKSPACE-CACHE-RELEASE.md` (line 181) and
-`PLAN-RISKTRANSFORM.md` (line 8807) write service signatures with
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` (line 8807) write service signatures with
 `(using Checked[Permission])`. The one defensible replacement is
 `(using Checked[Authority])`. Whether those plans are overwritten now is the
 user's call.

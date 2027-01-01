@@ -9,7 +9,7 @@ nothing. It is elevated to an implementation-grade plan when the user asks for
 the feature, and the user then creates
 `docs/dev/plans/PLAN-QAV-QUERY-ANSWER-VARIABLES-INVENTORY.md`.
 
-**Origin.** `PLAN-UES-UNIFIED-ERROR-SHAPE.md`, decision `UES-D-17`, ruled
+**Origin.** `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md`, decision `UES-D-17`, ruled
 2026-11-09. That plan made a query naming an answer variable a typed 422 and
 recorded here what serving such a query would take.
 
@@ -127,7 +127,7 @@ Under `QAV-D-1` B this follows the engine's `ASE-D-1`.
 
 ## 7. Prerequisites
 
-- `PLAN-UES-UNIFIED-ERROR-SHAPE.md` Phase 5 landed, so `QueryRequest.resolve`
+- `docs/archive/plans/DONE-PLAN-UES-UNIFIED-ERROR-SHAPE.md` Phase 5 landed, so `QueryRequest.resolve`
   and `QueryProblem.AnswerVariablesNotSupported` exist in the form this plan
   changes.
 - For `QAV-D-1` Option B: a `vql-engine` release carrying the engine plan.

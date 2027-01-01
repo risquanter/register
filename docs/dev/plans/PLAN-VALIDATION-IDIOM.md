@@ -5,7 +5,7 @@
 **Scope:** `modules/common` validation construction and combination, plus three
 codified review patterns
 **Relationship to other plans:** independent. It was split out of
-PLAN-RISKTRANSFORM.md's M2 slice 6 by direction on 2026-10-04 and shares no
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`'s M2 slice 6 by direction on 2026-10-04 and shares no
 file with that slice's remaining work.
 
 ---
@@ -13,7 +13,7 @@ file with that slice's remaining work.
 ## 1. What this plan is for
 
 Three findings came out of reviewing the branch guard in
-`RiskTreeRepositoryInMemory`, which landed under PLAN-RISKTRANSFORM.md
+`RiskTreeRepositoryInMemory`, which landed under `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`
 §8.19.2c and is not repeated here.
 
 **Finding 1 — one correct local abstraction is private to the wrong file, and

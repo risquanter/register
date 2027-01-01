@@ -78,7 +78,7 @@ concurrency or CQRS.
 
 | Rule | Spans | Guarded today |
 |---|---|---|
-| A tree's own rules: `RiskTree.fromNodes`, and the stored-node rule of `PLAN-ERROR-WIRE-BOUNDARY.md` §18 | one tree | checked on the loaded tree; the save is unguarded (fact 1) |
+| A tree's own rules: `RiskTree.fromNodes`, and the stored-node rule of `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md` §18 | one tree | checked on the loaded tree; the save is unguarded (fact 1) |
 | No two trees on a branch share a name | the workspace's trees on one branch | no (fact 2) |
 | A workspace holds at most `REGISTER_WORKSPACE_MAX_TREES` trees | the workspace | yes, by a row lock in Postgres (fact 4) |
 

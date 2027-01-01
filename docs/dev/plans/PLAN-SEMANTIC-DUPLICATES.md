@@ -14,7 +14,7 @@ A semantic duplicate is a second definition of a concept the codebase already
 defines, under a different name. Nothing fails when one is written. Both copies
 compile, both pass their tests, and the two then drift apart.
 
-Three were found in one plan section on 2026-11-01. `PLAN-ERROR-WIRE-BOUNDARY.md`
+Three were found in one plan section on 2026-11-01. `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md`
 §17 proposed three field enums whose cases were the cases of the existing
 `FieldName` (`modules/common/src/main/scala/com/risquanter/register/domain/errors/ErrorLocation.scala`).
 It proposed a field-by-field merge rule that was the existing

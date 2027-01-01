@@ -352,7 +352,7 @@ under realistic inputs (bounds are entered as large whole numbers, so a scaled
 lower bound almost never falls below one unit), and there is no mitigation-authoring
 view in `modules/app/src` to host a pre-check (only a test passes
 `mitigations = Nil`). The §2 functions stay in `common` and are available to the
-future client pre-check, which is routed to `PLAN-RISKTRANSFORM.md`'s post-M4
+future client pre-check, which is routed to `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`'s post-M4
 frontend scope (LBP-D-3); wiring one is out of scope here.
 
 ---
@@ -432,7 +432,7 @@ The four functions live on the `RiskLeafTransform` companion object, colocated w
 their sole caller.
 
 ### LBP-D-3 — client mitigation pre-check UI — RULED: routed to PLAN-RISKTRANSFORM (post-M4)
-No client pre-check in this plan. The task is recorded in `PLAN-RISKTRANSFORM.md`'s
+No client pre-check in this plan. The task is recorded in `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`'s
 post-M4 frontend scope (the M5 planning follow-up), to be built on the
 mitigation-authoring UI that milestone introduces, using the §2 functions. Until
 then the server-side `INVALID_LOGNORMAL_PARAMS` error is the only signal.
@@ -502,7 +502,7 @@ Written out in §12, with the `Override` construction that reproduces any
 contraction's spread reduction while leaving the floor in place. Whether that
 construction should also become a parameterised transform, so that it can broadcast
 across leaves with different bounds, is an open question carried in
-`PLAN-RISKTRANSFORM.md`'s final step rather than decided here.
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`'s final step rather than decided here.
 
 ### LBP-D-8 — expert-mode zero quantile — RULED: fixed in this plan
 A quantile value of zero reaches `ln(0)` in the metalog fit, unguarded on both
@@ -932,7 +932,7 @@ which is the floor.
 What `Override` cannot do is broadcast: it carries absolute bounds, so one
 mitigation cannot apply a relative ceiling reduction across leaves with different
 bounds. Whether that warrants its own parameterised transform is an open question
-carried in `PLAN-RISKTRANSFORM.md`'s final step, together with the formula and the
+carried in `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`'s final step, together with the formula and the
 user documentation it belongs in. It is not designed in this plan.
 
 **What is deleted.** Every item exists only to serve `Narrow`.
@@ -1311,7 +1311,7 @@ Every file above is already on this plan's inventory except one. `LossDistributi
 holds `decorate` and is not listed, so the amendment is a single line:
 
 ```
-docs/dev/plans/PLAN-LOGNORMAL-BOUND-POSITIVITY.md
+docs/archive/plans/DONE-PLAN-LOGNORMAL-BOUND-POSITIVITY.md
 modules/server/src/main/scala/com/risquanter/register/simulation/LossDistribution.scala
 ```
 

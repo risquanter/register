@@ -42,7 +42,7 @@ nowhere.** `WorkspaceConfig.maxTreesPerWorkspace` (default 10, env
 `REGISTER_WORKSPACE_MAX_TREES`) is read by no code. Neither `addTree`
 implementation checks a count and neither does `createWorkspaceTree`. Two
 documents rely on the bound: the `code-quality-review` skill lists it among the
-resource limits that exist, and `PLAN-RISKTRANSFORM.md` §8 states it "is what
+resource limits that exist, and `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §8 states it "is what
 keeps the read bounded". A key holder can accumulate unbounded trees in one
 workspace.
 

@@ -15,9 +15,8 @@ agent's block in `.claude/protocol/pending`, once the decisions are ruled.
 
 Every plan that changes the app ends with browser checks: numbered steps the
 user carries out by hand in a browser, each with the result it must show.
-`PLAN-MITIGATION-TREE-ROWS.md` (plan code MTR) holds 55 such checks under its
-heading "Browser checks", and five more under "What the browser checks
-found". The user has carried them out in several rounds, because every round
+`docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` (plan code MTR) holds 13
+such checks under its heading "Browser checks". The user has carried them out in several rounds, because every round
 of fixes makes the earlier results stale.
 
 This plan adds a suite of tests that carries out those checks in a real

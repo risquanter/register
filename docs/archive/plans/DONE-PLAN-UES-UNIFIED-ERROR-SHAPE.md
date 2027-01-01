@@ -89,7 +89,7 @@ record's numbering and does not repeat the tables. The record is the plan's
 checklist: the plan is done when every row's "Value as built" is a shape the
 code no longer contains.
 
-This plan takes over the unimplemented Phase 7 of `PLAN-ERROR-WIRE-BOUNDARY.md`
+This plan takes over the unimplemented Phase 7 of `docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md`
 (plan code `EWB`), whose six steps closed the ADR-039 borders under a
 `ValidationFailed(errors, zone)` design. That design is superseded by the shape
 in §3, and Phase 7's signatures and tests are rewritten here under it. §11

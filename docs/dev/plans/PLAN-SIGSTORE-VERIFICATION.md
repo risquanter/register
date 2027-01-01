@@ -6,7 +6,7 @@ This plan is updated once the supply-chain strategy document of
 this plan's signature verification beside the other defences, such as a lock of
 every artifact by hash, a cooldown and detection, and it may change this plan's
 scope. Its verify script is already the answer to how the sbt hash plugin's own
-jar would be checked (`PLAN-VQL-ENGINE-0-24-ADOPTION.md`, VEA-D-6). **Scope widened (user
+jar would be checked (`docs/archive/plans/DONE-PLAN-VQL-ENGINE-0-24-ADOPTION.md`, VEA-D-6). **Scope widened (user
 directive 2026-08-10): this plan now covers the repository's full CI
 pipeline** — signature verification/signing (§1–§6) is one stage of it; the
 pipeline stages, static-analysis tooling, and image publishing are §7. Open
@@ -259,6 +259,63 @@ review memory. Candidate rule pack:
 - `catch` of `scala.util.control.NonFatal` (ADR-033)
 - `.now()` inside `modules/app` rendering pipelines (ADR-019)
 - `asInstanceOf` / `Schema.any` outside sanctioned interop files (G2 #2)
+
+#### 7.2.1 Rules and research added on 2027-01-01 (user directive)
+
+The four items below are recorded here and have not been researched. Each is
+work for this plan's elevation. All four assume that open decision §7.6-3
+picks Semgrep, alone or beside Scalafix. Semgrep is a program that searches
+source files for patterns written as rules. It is not installed on the
+development machine as of 2027-01-01, and its adoption follows ADR-020: an
+exact pin, the 14-day cooldown, the publisher trust policy and the user's
+approval.
+
+1. **Rules that keep the workspace key out of a log.** The workspace key is
+   the secret in the path of every workspace request, `/w/{key}/…`, and it
+   may never be written to a log (ADR-022). It can reach a log by two routes,
+   and each gets a rule.
+   - The typed value. After decoding, the key is a `WorkspaceKeySecret`,
+     which prints as asterisks. Its text comes out only through `reveal`. The
+     rule: the `reveal` calls under `modules/*/src/main` are exactly a listed
+     set. On 2027-01-01 the calls on a workspace key are in
+     `WorkspaceKeyCrypto.scala`, `OpaqueTypes.scala` (the JSON encoder),
+     `IronTapirCodecs.scala` and `WorkspaceState.scala`. Two more, in
+     `BootstrapProvisionerSpiceDB.scala` and
+     `AuthorizationServiceSpiceDB.scala`, reveal the authorization service's
+     token.
+   - The raw request. Before decoding, the key is plain text in the request's
+     address, and any code holding the raw request can print it. The rule:
+     only a listed set of files under `modules/server/src/main` reads the raw
+     request. On 2027-01-01 those are `RequestSpanInterceptor.scala`,
+     `SecurityHeadersInterceptor.scala`, `TrailingSlashInterceptor.scala`,
+     `WireDecodeFailureHandler.scala` and `DefectCatchAllInterceptor.scala`.
+   - A third rule states that every place that builds Tapir server options
+     sets the server log's request rendering with `showRequest`.
+
+   These rules are a second layer. They cannot see the case in which the
+   protective `showRequest` call is deleted and the Tapir library's default
+   prints the whole request line, because no line of this repository then
+   logs the key. The test that proves the behaviour is "the server's own
+   options log the route family and never the capability key" in
+   `DefectCatchAllInterceptorSpec`.
+2. **Rules derived from the threat models.** Go through every control in
+   `docs/dev/threat-models/APPLICATION-TM.md` and
+   `docs/dev/threat-models/COMPOSE-PERSISTENT-TM.cdx.json`. For each control
+   whose evidence is a reading of the code, or that cites no test, decide
+   whether a rule can state it. The result is a table of control against rule,
+   or against the reason no rule fits.
+3. **Rules from general security practice.** List the rules that common
+   security guidance gives for each kind of file this repository holds: Scala
+   sources, Dockerfiles, the compose files, the nginx configuration, and the
+   JavaScript and npm files of `modules/app`.
+4. **A review of Semgrep's published rules.** Read the rules Semgrep
+   publishes, in its registry and in its `semgrep-rules` repository, for the
+   kinds of file in item 3, and note which to adopt. §7.3 records that the
+   registry's Scala rules are thin and that the registry rules carry the
+   Semgrep Rules License. Two premises are unchecked and are settled here:
+   how completely Semgrep parses Scala 3, and whether it fetches rules or
+   reports usage when it runs. The pipeline must run it with rules held in
+   this repository and with no network access.
 
 ### 7.3 Tool baseline (assessed 2026-08-10; selection = open decision §7.6-3)
 

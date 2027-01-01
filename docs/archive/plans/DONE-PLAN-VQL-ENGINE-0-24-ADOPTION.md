@@ -1,7 +1,7 @@
 # Plan: adopting vql-engine 0.24.0
 
 **Status:** Written 2026-12-09 at version 0.28.15, approved 2026-12-09, and in
-implementation beside `PLAN-MITIGATION-TREE-ROWS.md` (plan code MTR), whose code
+implementation beside `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS.md` (plan code MTR), whose code
 is committed (§10). Implementation stopped at `server`, because ZIO 2.1.24's
 trace macro does not compile under Scala 3.10.1. The user's ruling of
 2026-12-09 adds §11: every external dependency moves to its newest

@@ -1976,7 +1976,7 @@ shared-module type → trigger #4). It works only because a transform's
 already do; portfolio keys do not. That asymmetry, not mitigation, is the
 durable point.
 
-> **Update 2026-07-17.** Two facts above changed (`PLAN-RISKTRANSFORM.md`):
+> **Update 2026-07-17.** Two facts above changed (`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`):
 > (1) `RiskTransform.run` was retargeted to `TrialOutcomes => TrialOutcomes`
 > (decision D6), so a transform can now be applied to a portfolio result's
 > `trialOutcomes` — but this is application *after* aggregation, outside the

@@ -1,26 +1,13 @@
 # Plan: the tree card is a grid of mitigations and nodes against selections
 
-**Status:** The tree rows and Parts A to H are implemented, and
-`commonJVM/test`, `server/test`, `app/test` and `serverIt/test` are green for
-them. The user reported every test tier green on 2026-12-19. The browser checks
-are the user's. The plan closes when every check in the section "Browser
-checks" passes, the two demo specs run the scripts' queries, as the section
-"The demo specs follow the scripts" states, no code reads a loss as millions,
-as the section "A loss has no unit" states, and MTR-D-42 to MTR-D-46 in the
-section "What the browser checks found" are implemented. The three fixes that
-section lists first are landed. MTR-D-42 to MTR-D-46 are implemented, with
-every test tier but BATS green on 2026-12-25, and their browser checks are
-outstanding. MTR-D-52 to MTR-D-57 are implemented, with every test tier but
-BATS green on 2026-12-26, and their browser checks are outstanding. The
-changes to MTR-D-45 and MTR-D-57 that the user ruled on 2026-12-27, and
-MTR-D-58, are implemented, with every test tier but BATS green on
-2026-12-27, and their browser checks are outstanding. The change to MTR-D-57
-that the user ruled on 2026-12-29, and MTR-D-59, are implemented, with every
-test tier but BATS green on 2026-12-29, and their browser checks are
-outstanding. MTR-D-60 and MTR-D-61, in the section "The query answer has no
-`sampleSize`, and no text says "BCG"", are implemented, with every test tier
-but BATS green on 2026-12-30, and their browser check is outstanding.
-**Plan code:** MTR. **Inventory:** `docs/dev/plans/PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
+**Status:** Closed on 2027-01-01. The tree rows, Parts A to H, the sections
+"The demo specs follow the scripts" and "A loss has no unit", and MTR-D-42 to
+MTR-D-61 are implemented. Every test tier, BATS suites C and A included, was
+green at version 0.30.3. On 2027-01-01 the user approved replacing the earlier
+browser check lists with the 13 checks of the section "Browser checks", and
+reported that every check passed. Check 5, on the limit of checked boxes, moved
+to `docs/dev/plans/PLAN-CL-CURVE-LIMIT.md`.
+**Plan code:** MTR. **Inventory:** `docs/archive/plans/DONE-PLAN-MITIGATION-TREE-ROWS-INVENTORY.md`,
 which `.claude/bin/approve-inventory` writes from the agent's block in
 `.claude/protocol/pending`.
 
@@ -714,7 +701,7 @@ Each describes the request and the answer of this part.
   steps 8 and 11.
 - `examples/demo-mitigations-curl.sh` and `examples/demo-mitigations-httpie.sh`.
 - `tests/perf/measure-simulation.sh`, the body of its curve request.
-- `docs/dev/plans/PLAN-RISKTRANSFORM.md`, Decision 11, "one selection per
+- `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md`, Decision 11, "one selection per
   request", carries a marker at its ruling that MTR-D-6 rules otherwise.
 
 #### Verification plan
@@ -1526,7 +1513,7 @@ place.
 - This plan's Part B: the `SlotCoordinate` signatures, the `engagedSlots`
   signature and the two test lines that named `collidesWith` and the exclusion
   functions state what this part left.
-- `docs/dev/plans/PLAN-RISKTRANSFORM.md` names `samePlaceAs`, `collidesWith`,
+- `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` names `samePlaceAs`, `collidesWith`,
   `engagedSlots` and the two exclusion functions, and states under "What
   stays inert" the rule this part removes. That plan is the user's to bring
   forward.
@@ -2238,7 +2225,7 @@ Brought to current state in the same pass:
   `docs/dev/decision-records/ADR-028-appendix-technical-design.md`, as above.
 - This plan's Part B rules 1 and 5.
 
-`docs/dev/plans/PLAN-RISKTRANSFORM.md` names `satisfyingNodeIds` and is the
+`docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` names `satisfyingNodeIds` and is the
 user's to bring forward.
 
 #### Verification plan
@@ -2904,7 +2891,7 @@ sbt "serverIt/test"
 
 The leaked-state cleanup of the `register-dev` skill runs before
 `serverIt/test`. BATS suites C and A run when the part has landed. The
-browser checks are in "Part F" of the section below.
+browser checks are in the section "Browser checks".
 
 ### Part G — a curve takes its card's colour, a query's matches are highlighted on demand, and settings are switches
 
@@ -3253,7 +3240,7 @@ Tests in `modules/app/src/test/scala/`:
 - `app/state/CompareStateSpec.scala`: the baseline starts with
   `PaletteData.Default`, and no comparison card starts with it.
 
-`Switch` holds no logic of its own and has no test. Browser checks 40 to 45
+`Switch` holds no logic of its own and has no test. Browser checks 7 and 11
 cover it.
 
 Commands, each of which must pass:
@@ -3266,7 +3253,7 @@ sbt "serverIt/test"
 
 The leaked-state cleanup of the `register-dev` skill runs before
 `serverIt/test`. BATS suites C and A run when the part has landed. The
-browser checks are in "Part G" of the section below.
+browser checks are in the section "Browser checks".
 
 ---
 
@@ -3821,7 +3808,7 @@ sbt "serverIt/test"
 
 The leaked-state cleanup of the `register-dev` skill runs before
 `serverIt/test`. BATS suites C and A run when the part has landed. The
-browser checks are in "Part H" of the section below.
+browser checks are in the section "Browser checks".
 
 Version: PATCH on landing.
 
@@ -4038,6 +4025,8 @@ working tree with `app/test` green.
   height of a full one while the history reloads.
 - The reason box wraps its text. `.blockable-reason` sets `white-space:
   normal`, because a box inside a grid header cell inherited `nowrap`.
+  Browser check 13 replaces this sentence: `.blockable-reason` sets
+  `white-space: pre-line`, so each sentence of a reason stands on its own line.
 - A user column's `×` shows why it is disabled. It is wrapped in
   `FormInputs.blockable` with `NoticeMessages.SelectionMirrored` while the card
   mirrors the baseline. Every reason box in the grid's header opens below its
@@ -5524,68 +5513,8 @@ Every file below is on the inventory.
 
 ### Verification
 
-`sbt app/test` is green. The browser checks below this section are carried
-out again from check 10. Check 11 passed in the earlier run and is skipped:
-check 10 sets up the mirrored card, and check 12 follows it. These are added:
-
-- The chart has one legend. Each entry shows its column's marker, in the
-  curve's colour, before the curve's name. No legend is titled "Selection".
-- A click on `Cyber`'s name shows its three leaves, and a second click hides
-  them. A click on `Ransomware`'s name changes no row.
-- A comparison card set to Mirror, with `Cyber` checked on the baseline, shows
-  `Cyber` without a click: `Enterprise` is expanded on the card.
-- Choosing another tree or scenario on a card leaves the chart on screen until
-  the new one appears. No white area shows. The same holds for the leaf form's
-  preview in the Design view.
-- On a mirrored card, a cell, a mitigation control, `+` and `×` each show the
-  mirror sentence in the blue box, and no grey box.
-- Checks 50 and 51 as now worded: a mitigation row holds a checkbox, and a
-  Mitigations line applied at some nodes shows the checkbox's mixed state.
-- Every card's action row starts with Pin curves, followed by the copy
-  button.
-- On a mirrored comparison card, the reason box of the `×` beside column A
-  opens above the button and runs right from its left edge, like every other
-  reason box. It shows its whole border. Scrolling the table sideways while
-  the pointer rests on the button keeps the box above the button.
-- A mitigation row's checkbox has the frame and the width of the curve control
-  above it. It shows a check mark while checked, and the Mitigations line shows
-  a dash where the mitigation applies at some of its nodes.
-- With `Cyber` checked under Residual, checking `Ransomware` shows no text
-  above the chart's title at any moment.
-- Under column A with `Ransomware` drawn, checking `MFA and awareness training`
-  in its row under `Ransomware` turns the curve and its cell's control to an
-  Emerald shade. The row's square opens a picker, and a pick there colours the
-  curve. The node cell's square still shows the curve's own colour, and a pick
-  there shows once the mitigation is unchecked. With the curve not drawn, both
-  squares are disabled. The Mitigations line has no square.
-- In Overlay, a comparison card's mitigated curve shows the colour its card
-  shows.
-- With the baseline card alone, column A added and `Ransomware` drawn under A,
-  checking and unchecking `MFA and awareness training` under `Ransomware`
-  keeps the axes and percentages on screen until the new curve replaces the
-  old one. The same holds with `Ransomware` also under Inherent, and with a
-  comparison card added (MTR-D-57).
-- In Overlay, with one comparison card drawing a curve, a click on that card's
-  eye removes its curve from the chart (MTR-D-45).
-- In Overlay, with `Cyber` checked under Inherent on the baseline and on one
-  comparison card, hiding Inherent on both cards leaves the axes and no curve.
-  The copy button then adds a card, and the chart is drawn once, when the new
-  card's curves arrive (MTR-D-57).
-- Hiding the last column that draws a curve keeps the last label and the end
-  of the loss axis, the top label of the probability axis, and the size of the
-  plot area. No legend entry is visible (MTR-D-58).
-- With no box checked, the chart area shows the hint and no axes (MTR-D-58).
-- On the baseline card, check `Cyber` under Inherent. Add a comparison card
-  and choose Side by side. Uncheck `Cyber`, check `Fraud` under Inherent, and
-  hide the Inherent column. Click the comparison card's eye. The single chart
-  shows axes and no curve, and its loss axis ends where `Fraud`'s curve ended,
-  not where `Cyber`'s did (MTR-D-58).
-
-The browser checks 1 to 13 passed in the earlier runs, and so did the four
-additions on the legend, the click on a name, the mirrored card's nodes and the
-action row, and the addition on the text above the chart's title. The checks of the 13-node limit, 14 and 15, are carried out in the
-enterprise workspace: the walkthrough's tree holds 11 nodes. Checks 16 onward
-are outstanding.
+`sbt app/test` is green. The browser checks are those of the section
+"Browser checks".
 
 ---
 
@@ -5813,287 +5742,95 @@ estimate)" and "Lognormal (90% range)".
 
 ## Browser checks
 
-These are the checks in the browser that Parts B, B2, C and F name, in one
-order. The user carries them out. The plan closes when every one passes.
-
-### The data
-
-Two workspaces hold the data.
-
-- **The walkthrough's workspace.** `examples/demo-mitigations-curl.sh` builds
-  it. Its tree, Regional Bank Risk Register, holds 11 nodes: 4 portfolios and
-  7 leaves. `main` holds 3 commits and no mitigation. The scenario
-  `with-controls` holds 7 commits and 4 mitigations. Every check below runs
-  on it, except the two named under "The 13-node limit".
-- **The enterprise workspace.** `examples/demo-enterprise-curl.sh` builds it.
-  Its tree, on `main` only, holds 32 nodes: 11 portfolios and 21 leaves. The
-  walkthrough's tree has fewer than 14 nodes and fewer than 14 leaves, so it
-  cannot reach the limit of 13. That limit is `LECChartState.MaxCheckedNodes`.
-
-Two checks change their tree: deleting a node and deleting the active
-scenario. They run on a scenario `scratch`, forked from `with-controls` in
-the browser, so `with-controls` stays as the walkthrough describes it.
-
-Two queries were written for these checks and run against the walkthrough's
-tree:
-
-- **Query A** matches the three leaves under Operations: Cloud Outage,
-  Payment Fraud and Key Supplier Failure.
-
-  ```
-  Q[>=]^{1/4} x (leaf(x), child_of(x, node_named("Operations")))
-  ```
-
-- **Query B** matches Regulatory Fine alone.
-
-  ```
-  Q[>=]^{1/10} x (leaf(x), child_of(x, node_named("Compliance")))
-  ```
+These are the checks in the browser that the plan's parts name. The user
+carries them out, at 100% zoom. The plan closes when every one passes. The list
+keeps one check for each behaviour the user ruled on, and one for each defect
+the user reported. On 2027-01-01 it replaced the earlier list of 55 checks
+and the browser bullets of the Verification section after MTR-D-59.
 
 ### Setup
 
-1. Start the persistent stack and build both workspaces:
+Start the persistent stack and build the walkthrough's workspace:
 
-   ```bash
-   docker compose --profile persistence --profile frontend --env-file .env.irmin up -d --wait
-   ./examples/demo-mitigations-curl.sh
-   ./examples/demo-enterprise-curl.sh
-   ```
+```bash
+docker compose --profile persistence --profile frontend --env-file .env.irmin up -d --wait
+./examples/demo-mitigations-curl.sh
+```
 
-   Each script ends with an `Open in app` line, and that line holds the
-   workspace's address.
-2. Open the walkthrough's address and choose **Analyze**.
-3. **Run is blocked before a tree is chosen** (MTR-D-18). Before choosing a
-   tree, **Run** is disabled, and its hover box says why. The **Load Trees**
-   band is above the query panel.
-4. On the baseline card choose `with-controls` and then Regional Bank Risk
-   Register.
+The script ends with an `Open in app` line, and that line holds the
+workspace's address. Its tree, Regional Bank Risk Register, holds 4 portfolios
+and 7 leaves. `main` holds no mitigation. The scenario `with-controls` holds 4
+mitigations.
 
-### Part B — the grid
+**The clean start.** Every check starts in a new tab. Open the address, choose
+**Analyze**, and on the baseline card, the first card, choose `with-controls`
+and then Regional Bank Risk Register.
 
-5. **Rows.** Each mitigation row under a node starts one level to the right of
-   its node. A row shows the hover background under the pointer. `Cyber` has a
-   `Cyber insurance` row. `Ransomware`, `Data Breach` and `Phishing` each have
-   a `MFA and awareness training` row.
-6. **The second worked example of Part B**, "What a card's state is". Each
-   step gives the stated result:
-   1. Add column A. Nothing is drawn.
-   2. Click the control of `MFA and awareness training` on A's Mitigations
-      line. Nothing is drawn.
-   3. Check `Cyber` under Inherent. `Cyber` is drawn with circles.
-   4. Check `Cyber` under A. `Cyber` is drawn twice, in orange with circles
-      and in lime with squares (MTR-D-33).
-   5. Click A's title. Only the circles stay.
-   6. Click A's title again, so A is shown again.
-7. **At most eight columns** (MTR-D-9). Add columns until F exists. The `+`
-   button is then disabled.
-8. **The sticky header.** Choose **Side by side** in the Load Trees title row,
-   then scroll the table both ways. The header row and the name column stay in
-   view.
-9. Remove columns B to F with their `×`. Keep A.
+### The checks
 
-### Part B — mirror and copy
-
-10. Click **+ Compare tree**. On the new card choose `main` and then the same
-    tree. Turn its Mirror on.
-11. **The first worked example of Part B** (MTR-D-11). Before it, check
-    `Cyber` under Inherent and under A on the baseline, and click A's title
-    there so A is hidden. Then:
-    1. Turn the card's Mirror off and on again. The card shows Inherent and A,
-       `Cyber` checked under both, and A hidden.
-    2. Click A's title on the baseline. A is shown on the baseline and stays
-       hidden on the card.
-    3. Click A's title on the card. A is shown on both.
-    4. Check `Ransomware` under Inherent on the baseline. The card checks
-       `Ransomware` under Inherent, and neither card's hidden marks change.
-    5. Remove A on the baseline, then add a column. Both cards show a new A,
-       not hidden.
-12. **A mirrored card's controls.** The card's boxes, `+` and `×` are
-    disabled, and each box's hover box carries the mirror sentence. Its column
-    titles still hide and show.
-13. **A copy.** Click the baseline's copy button. The new card shows the
-    baseline's columns and checked boxes, and its Mirror is off. Remove both
-    comparison cards.
-
-Checks 14 and 15, on the limit of checked boxes, are not part of this plan.
-The limit and its checks belong to the plan that makes it a limit on curves.
-
-### Part B2 — every chosen comparison card takes part
-
-16. Add a comparison card on `with-controls` and Regional Bank Risk Register,
-    the baseline's own place. It fills with the baseline's boxes, and with
-    **Overlay** chosen the legend lists both cards.
-17. Add a second comparison card. Its two selects offer the first card's branch
-    and tree.
-18. Set the first card to `main`. Switch the baseline's branch to `main`. The
-    first card's selects stay as they were. Switch the baseline back to
-    `with-controls`, and remove both comparison cards.
-
-### Part C — the worked example on the walkthrough's tree
-
-19. Uncheck every box on the baseline. Each step gives the stated result.
-    Every curve drawn is under Inherent, so it is a shade of orange, the
-    first card's Inherent family (MTR-D-33).
-
-    | Step | Checked under Inherent | Marked | Drawn |
-    |---|---|---|---|
-    | run Query A | Cloud Outage, Payment Fraud, Key Supplier Failure, by the run | the same three | three curves |
-    | uncheck Payment Fraud | Cloud Outage, Key Supplier Failure, by the run | the same three as before | two curves |
-    | check Regulatory Fine | as before, and Regulatory Fine by the user | the same three as before | three curves |
-    | run Query B | Regulatory Fine by the user | Regulatory Fine | Regulatory Fine |
-    | switch Pin curves on, run Query A | unchanged | the three Operations leaves | Regulatory Fine |
-    | switch Pin curves off, run Query B | Regulatory Fine by the user | Regulatory Fine | Regulatory Fine |
-
-20. **A rewind runs the query again** (MTR-D-15). Run the walkthrough's
-    residual query from step 9:
-
-    ```
-    Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))
-    ```
-
-    At the latest stop it marks three leaves. Click the third stop, which is
-    before the mitigations. The query runs again, and it marks the six leaves
-    the inherent query marks. Click the rightmost stop.
-
-### Part C — Mirror carries the query
-
-21. Switch the baseline to `main`. Add a comparison card on `with-controls`
-    and Regional Bank Risk Register, and turn its Mirror on. Run the residual
-    query. The baseline marks six leaves, because `main` holds no mitigation.
-    The card marks three, its own matches (MTR-D-17).
-22. Check `Enterprise` under Inherent on the baseline. The card checks
-    `Enterprise` and keeps its three run boxes.
-23. **Pin curves is blocked on the mirrored card** (MTR-D-20). Its hover box
-    says to turn Mirror off.
-24. Turn Mirror off. The card keeps its boxes, and its marks are cleared.
-
-### Part C — a comparison card is filled once (MTR-D-23)
-
-25. With the card from step 24 (Mirror off, on `with-controls`), click the
-    refresh button in the Load Trees title row. Both cards keep their boxes.
-26. Uncheck every box on the card. Click refresh. The card stays empty. Move
-    the baseline's slider to its first stop. The card stays empty. Move the
-    slider back to the rightmost stop.
-27. Set the card's branch to `main`. It fills from the baseline's boxes.
-28. Choose **Design**. In the **Scenarios:** toolbar switch to
-    `with-controls`, and choose **⧉ Create from current…** with the name
-    `scratch`. Back in **Analyze**, set the card's branch to `scratch`. It fills
-    from the baseline. Check `Phishing` on the card if it is not checked.
-29. In **Design**, on `scratch`, delete `Phishing` and click **Update Risk
-    Tree**. Back in **Analyze**, click refresh. The card's `Phishing` box is
-    gone. Remove the card.
-
-### Part C — the pinned baseline (MTR-D-21, rules 9 and 10)
-
-30. Set the baseline to `with-controls` and click an earlier stop. The branch
-    picker and the tree picker are disabled, and their hover box says to
-    return the slider to the latest version. The Load Trees refresh button
-    works.
-31. Click the rightmost stop. Both pickers are enabled.
-32. Set the baseline to `scratch` and click an earlier stop. In **Design**,
-    delete the scenario `scratch`. Back in **Analyze**, the baseline is on
-    `main` at the latest stop, and its tree picker can be used.
-
-### Part F — colours, the cell and the chart's text
-
-33. Set the baseline to `with-controls` on the walkthrough's tree and click
-    **Run**. Each matched leaf's Inherent cell shows a line with a circle, in
-    a shade of orange. Every other cell shows an empty outline.
-34. **A colour for each curve** (MTR-D-26, MTR-D-33). Click the Residual cell
-    of one matched leaf. Its Residual cell shows a line with a triangle, in a
-    shade of aqua. Its Inherent cell and its Inherent curve keep their shade.
-35. The square beside that Residual cell's control is filled with the curve's
-    colour (MTR-D-37). Click it and pick a colour. The Residual curve and its
-    cell take the colour. The Inherent curve keeps its own.
-36. **Hover** (rule 5). With the pointer over the Residual cell, only the
-    Residual curve is emphasised. With the pointer over the leaf's name, both
-    of its curves are. With the pointer over a curve in the chart, its cell is
-    marked.
-37. **The keyboard.** Tab to a cell and press Space. The curve is drawn or
-    removed. The focused cell shows a focus ring.
-38. Turn Mirror on for a comparison card. Its cells are disabled, and their
-    hover text says the boxes mirror the baseline.
-39. **The chart's text** (MTR-D-28). With no curve hovered, the chart shows
-    its vertical lines and no text. With the pointer over a curve or a cell,
-    that curve's labels and its no-loss text are shown, and can be read.
-    Switch **Labels** off in the chart's control panel. No text is shown
-    under the pointer either. Switch it on again.
-
-### Part G — the card's colour, the highlight and the switches
-
-These checks apply once Part G has landed.
-
-40. **The card's colour** (MTR-D-29, MTR-D-30). Open the walkthrough's tree on
-    `with-controls`. Check `Enterprise` under Inherent and under Residual.
-    The Inherent curve is a shade of orange and the Residual curve a shade of
-    aqua (MTR-D-33). Click **Run**. The matched leaves'
-    curves are shades of orange too. Uncheck and check one matched leaf's
-    Inherent cell. Its curve returns in the same shade.
-41. **The match cell.** Each matched leaf's Inherent cell is yellow. Its
-    orange line sample can be told from the yellow, for the lightest and for
-    the darkest orange shade drawn.
-42. **The highlight** (MTR-D-31). Before a run, **Highlight query matches** is
-    disabled, and its hover text says why. After the run it is enabled and
-    off. Switch it on. The matched leaves' curves stay in full, and both
-    `Enterprise` curves fade with their markers and vertical lines. Move the
-    pointer over an `Enterprise` cell. That curve is in full and the others
-    fade. Move the pointer away. The highlight returns. Switch it off. Every
-    curve is in full.
-43. **The highlight with two cards.** Add a comparison card on `main` and run
-    a query on it. With the switch on, the Overlay chart keeps each card's
-    matched curves in full. In Side by side, each panel does.
-44. **The comparison cards' colours.** The first comparison card is purple
-    and the second is aqua. The palette reset on the baseline card returns it
-    to orange.
-45. **The switches** (MTR-D-32). The chart's eight controls, **Pin curves**
-    on each card, the instant-validation control of the query pane and
-    **Show preview** on the Design view's leaf form are switches. Each takes
-    effect at the click. Tab to one and press Space. It flips, and it shows a
-    focus ring.
-
-### Part H — the pairs, the controls, the scenario control and the chart
-
-Part H replaces checks 39, 41 and 44, and the checkbox steps of the Part B
-checks: where one of those says to check a mitigation's box, click its
-control.
-
-46. **The first card's colours.** Add columns A and B, and draw `Cyber`
-    under all four columns. The curves are orange, aqua, lime and red. None
-    is dark.
-47. **The later cards.** Add two comparison cards and do the same. The
-    second card's curves are tangerine, emerald, blue and lemon. The third's
-    are purple, pink, green and yellow. The **+ Compare tree** button is
-    disabled at three cards.
-48. **The palette picker.** Each card's palette box stands at the right end
-    of its picker row, at the same position on every card. Click it. Each
-    line shows a palette as two swatches in a framed box, with its name and
-    no other squares. Picking one recolours the card's curves. **↺ Auto**
-    returns the card's own palette.
-49. **The cell.** With nothing drawn, every node cell shows an unchecked
-    control and an empty square, lined up in each column under the middle of
-    its title. Check one. The square fills with the curve's colour. Click
-    it. The colour picker opens.
-50. **Mitigation rows.** Their Inherent and Residual cells are empty. Add
-    column A. Each mitigation row holds a checkbox under A, lined up with the
-    node rows' controls, with the frame and the width of the line-sample
-    control above it. Node rows hold the line-sample control.
-51. **A mitigation applied at some nodes.** Under A, check
-    `MFA and awareness training` on the Mitigations line, then uncheck its row
-    under `Ransomware`. The Mitigations line shows the checkbox's mixed state,
-    a dash. Click it. The mitigation applies at every node of its scope, and
-    each of its checkboxes under A is checked.
-52. **Hover texts.** Each control's hover text is the sentence
-    `NoticeMessages` gives it.
-53. **Scenario, then tree.** The baseline card shows the scenario control
-    and then the tree select. A new comparison card's button reads "Choose a
-    scenario", and its tree select is disabled. Pick a scenario. The tree
-    select is enabled and lists that scenario's trees. The menu is not
-    clipped by the card.
-54. **The Design view.** Its scenario button and menu look and behave as
-    before this part, with the management actions.
-55. **The chart.** Every switch of the chart's panel is off at the start.
-    Move the pointer over a curve. Its name is drawn above it in its colour.
-    Move the pointer over the curve's cell. The same name is drawn.
+1. **A mitigation changes the curve.** Add column A. Check `Ransomware` under
+   A. In the `MFA and awareness training` row under `Ransomware`, check the box
+   under A, then uncheck it. Pass: after the check the curve moves and changes
+   colour. After the uncheck it returns.
+2. **The chart stays on screen while a curve is recomputed** (MTR-D-57). Add
+   column A, check `Ransomware` under A, and wait for the curve. Check and
+   uncheck `MFA and awareness training` under `Ransomware` in column A. Pass:
+   the axes stay on screen the whole time, and the plain grey area never
+   appears.
+3. **The Mitigations line shows a partial state** (MTR-D-53). Add column A. On
+   the Mitigations line of column A, check `MFA and awareness training`. Then
+   uncheck its row under `Ransomware`. Pass: the Mitigations line's checkbox
+   shows a dash.
+4. **The `×` reason box opens fully visible** (MTR-D-54). Add column A. Click
+   **+ Compare tree**, choose `main` and the tree, and turn Mirror on. Rest the
+   pointer on the `×` beside column A on the new card. Pass: the blue box opens
+   above the button with its whole border visible.
+5. Check 5, on the limit of checked boxes, is not part of this plan. It belongs
+   to `docs/dev/plans/PLAN-CL-CURVE-LIMIT.md`, which makes the limit one on
+   curves.
+6. **A comparison card starts from the baseline, then goes its own way**
+   (Part B2). Check `Cyber` under Inherent. Click **+ Compare tree** and choose
+   `with-controls` and the tree. Set that card's scenario to `main`, then
+   switch the baseline to `main` and back. Pass: the new card arrives with
+   `Cyber` checked, and the chart's legend lists both cards. The new card stays
+   on `main` while the baseline switches. The baseline's switch unchecks its
+   boxes (Part B, rule 5).
+7. **A query sets the checked boxes, and Pin curves stops it** (MTR-D-16). Run
+   `Q[>=]^{1/4} x (leaf(x), child_of(x, node_named("Operations")))`. Switch
+   **Pin curves** on, then run
+   `Q[>=]^{1/10} x (leaf(x), child_of(x, node_named("Compliance")))`. Pass: the
+   first run checks and draws Cloud Outage, Payment Fraud and Key Supplier
+   Failure, and tints their Inherent cells yellow. The second run tints
+   Regulatory Fine's Inherent cell yellow, leaves its box unchecked, and leaves
+   the three boxes and their curves as they were.
+8. **A mirrored card runs the baseline's query on its own tree** (MTR-D-17).
+   Switch the baseline to `main`. Add a comparison card on `with-controls` and
+   the tree, and turn its Mirror on. Run
+   `Q[>=]^{2/3} x (leaf(x), gt_prob(lec(x, 500000, "residual"), 0.05))`, then
+   check `Enterprise` under Inherent on the baseline. Pass: the baseline marks
+   six leaves and the mirrored card marks three. Both cards then have
+   `Enterprise` checked.
+9. **An earlier version locks the pickers** (MTR-D-21). Check `Cyber` under
+   Inherent. Click an earlier stop on the slider under the baseline, then the
+   rightmost stop. Pass: at the earlier stop the scenario and tree pickers are
+   disabled. At the rightmost stop they work again.
+10. **Hiding a card or a column** (MTR-D-45, MTR-D-58). Check `Cyber` under
+    Inherent. Add a comparison card on `with-controls` and the tree. It
+    arrives with `Cyber` checked. Click the eye on the comparison card, then
+    click the Inherent column title on the baseline. Pass: the eye removes the
+    comparison card's curve from the chart. The title click removes the last
+    curve, and the axes stay where they were.
+11. **Highlight query matches** (MTR-D-31). Check `Enterprise` under Inherent.
+    Run the query of check 8, then switch **Highlight query matches** on in the
+    chart's panel. Pass: the matched curves stay full and `Enterprise` fades.
+12. **Choosing a scenario on a new card** (Part H). Click **+ Compare tree** and
+    pick a scenario on the new card. Pass: before the pick, the tree picker is
+    disabled. After it, the tree picker lists that scenario's trees.
+13. **A reason box holds one sentence per line** (MTR-D-46). Add column A.
+    Click **+ Compare tree**, choose `main` and the tree, and turn Mirror on.
+    On the new card, rest the pointer on the `×` beside A, on the `+`, and on a
+    node's checkbox. Pass: each blue box shows two sentences, each on its own
+    line, with no wide gap at the right.
 
 ### Teardown
 
@@ -6101,4 +5838,4 @@ control.
 docker compose --profile persistence --profile frontend down
 ```
 
-The volume keeps both workspaces. `down -v` deletes them.
+The volume keeps the workspace. `down -v` deletes it.

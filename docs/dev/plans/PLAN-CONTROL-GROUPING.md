@@ -213,7 +213,7 @@ down, so removing it narrows an existing capability.
 The correction to `RiskResultTransform.applyDeductible` and
 `RiskResultTransform.insurancePolicy` — the arithmetic computes the insurer's
 payment where it should compute the loss the entity still bears. That
-correctness defect is fixed by `PLAN-RISKTRANSFORM.md` §10, which this plan
+correctness defect is fixed by `docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md` §10, which this plan
 builds on.
 
 `DONE-PLAN-LOSS-SHAPE-ALGEBRA.md`'s own scope: the loss-shape coproduct, the
