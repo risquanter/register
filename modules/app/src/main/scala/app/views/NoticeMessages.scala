@@ -15,8 +15,9 @@ object NoticeMessages:
   def absentMitigations(count: Int): String =
     s"$count selected mitigation(s) not present at this point in time"
 
-  /** A card whose grid follows the baseline's. */
-  val SelectionMirrored: String = "Checked boxes mirror the baseline — turn Mirror off to edit them."
+  /** A card whose grid follows the baseline's. The reason box shows each
+    * sentence on a line of its own. */
+  val SelectionMirrored: String = "This card mirrors the baseline.\nTurn Mirror off to change it."
 
   /** An Inherent cell of a node the card's last query run matched. */
   val MatchedByQuery: String = "Matched by the query."

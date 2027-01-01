@@ -2138,6 +2138,11 @@ button.summary-list-entry:hover {
   z-index: 300;
   width: max-content;
   max-width: 20rem;
+  /* A line break in a reason is kept, so each of its sentences stands on a
+     line of its own and the box is as wide as the longest one. A sentence
+     longer than the box wraps into lines of about equal length. */
+  white-space: pre-line;
+  text-wrap: balance;
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);

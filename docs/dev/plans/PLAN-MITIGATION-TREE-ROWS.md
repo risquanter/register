@@ -1289,11 +1289,11 @@ and `present`.
 
 **Sentences.** In `modules/app/src/main/scala/app/views/BlockedMessages.scala`,
 `selectionCapReached(cap)` gives
-`s"At most $cap nodes can have a checked box. Uncheck a box before checking another."`,
+`s"At most $cap nodes can have a checked box.\nUncheck a box before checking another."`,
 and `def columnsFull(columns: Int): String` gives
 `s"A card holds at most $columns columns."`. In
 `modules/app/src/main/scala/app/views/NoticeMessages.scala`, `SelectionMirrored`
-is `"Checked boxes mirror the baseline — turn Mirror off to edit them."`, and
+is `"This card mirrors the baseline.\nTurn Mirror off to change it."`, and
 `val MatchedByQuery: String = "Matched by the query."` is the tooltip of a
 cell rule 1 fixes.
 
@@ -4382,12 +4382,18 @@ needs no rule of its own.
 
 ### MTR-D-47 — the next plan sets the app's hover texts, and no size plan follows
 
-One finding concerns every screen of the app, and the user ruled that it is
+Two findings concern the app's hover texts, and the user ruled that they are
 the next plan after this one closes.
 
 - **One hover component.** Every native hover text in the app becomes the
   app's own box, in the information colour, with keyboard and screen-reader
   support.
+- **The limit refusal is shown at the box.** A box the limit of 13 nodes
+  refuses shows the reason in the blue reason box over that box, as a
+  disabled control on a mirrored card does. Today the refusal is a notice
+  fixed at the top right corner of the tree card's scrolling area, in another
+  style. On a long tree that corner has scrolled out of view by the time the
+  13th node is checked, so the refusal shows nothing.
 
 The user had also ruled one size scale for the app: one base size, with every
 text and icon sized in proportion to it. The user withdrew that ruling. The
@@ -5909,20 +5915,8 @@ tree:
     baseline's columns and checked boxes, and its Mirror is off. Remove both
     comparison cards.
 
-### The 13-node limit
-
-14. Open the enterprise workspace's address, choose **Analyze**, and choose
-    its tree on the baseline card. Check 13 nodes under Inherent. Checking a
-    14th is refused, and the limit notice shows.
-15. Uncheck every box. Run a query that matches all 21 leaves:
-
-    ```
-    Q[>=]^{1/2} x (leaf(x), gt_prob(lec(x, 1, "inherent"), 0.01))
-    ```
-
-    13 leaves are checked and 21 are marked, and the limit notice shows
-    (MTR-D-13). Return to the walkthrough's workspace with the baseline on
-    `with-controls`.
+Checks 14 and 15, on the limit of checked boxes, are not part of this plan.
+The limit and its checks belong to the plan that makes it a limit on curves.
 
 ### Part B2 — every chosen comparison card takes part
 
