@@ -18,6 +18,9 @@
 # checks, the in-memory gate, the standalone Irmin image, then the full stack
 # that runs on it.
 #
+# It stops before anything is built or run when a hand-built image that a named
+# suite needs is missing: the runner, a builder base, or the Irmin image.
+#
 # It stops at the first failure, including a failed image build, so a suite
 # never starts with an image missing. A missing image would make the suite's
 # `docker compose up` build it while the stack starts, overlapping the build's
@@ -56,14 +59,43 @@ starts_stack() {
   esac
 }
 
-# Whether any named suite runs against the built images.
+# The runner image and the two builder bases are built by hand, once, and their
+# names carry no registry host. Docker sends such a name to Docker Hub when the
+# machine does not hold the image, so a missing one stops the run here, before
+# any build or `docker run` can pull it.
+require_local_image() {
+  if ! docker image inspect "$1" >/dev/null 2>&1; then
+    echo "missing image $1; build it first: $2" >&2
+    exit 1
+  fi
+}
+
+require_local_image local/bats-runner:1.14 \
+  "docker build -f containers/dev/Dockerfile.bats-runner -t local/bats-runner:1.14 containers/dev/"
+
+# Whether any named suite runs against the built images. Suite A's stack builds
+# the Irmin image on the Irmin builder, and suite B runs the Irmin image as it
+# stands.
 needs_images=no
 for suite in "${suites[@]}"; do
   if starts_stack "$suite"; then needs_images=yes; fi
+  case "$suite" in
+    "$SUITE_A")
+      require_local_image local/irmin-builder:3.11-p2 \
+        "docker build -f containers/builders/Dockerfile.irmin-builder -t local/irmin-builder:3.11-p2 containers/builders/" ;;
+    "$SUITE_B")
+      require_local_image local/irmin-prod:3.11-p2 \
+        "docker build -f containers/prod/Dockerfile.irmin-prod -t local/irmin-prod:3.11-p2 containers/prod/" ;;
+    "$SUITE_C"|"$SUITE_D") ;;
+  esac
 done
 
 case "$needs_images" in
   yes)
+    # `register-server` is built on the GraalVM builder.
+    require_local_image local/graalvm-builder:25 \
+      "docker build -f containers/builders/Dockerfile.graalvm-builder -t local/graalvm-builder:25 containers/builders/"
+
     # Each serverIt spec starts its own `register_it_<id>` stack for Irmin or
     # `register_it_authz_<id>` stack for SpiceDB. An interrupted run leaves the
     # containers, networks and volumes behind. The name filter matches both,
