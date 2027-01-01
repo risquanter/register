@@ -61,10 +61,14 @@ all_services() {
         || { echo "$cfg" | jq -c '.services | to_entries[] | {service: .key, cap_drop: .value.cap_drop, read_only: .value.read_only, security_opt: .value.security_opt}' >&2; return 1; }
 }
 
-@test "D04: no service is privileged, shares a host namespace, adds a capability or a device, mounts the Docker socket or replaces a security profile" {
-    local cfg
+# A read-only mount of a directory that holds the Docker socket still lets a
+# process connect to the socket, so every host path a service mounts must lie
+# inside the checkout.
+@test "D04: no service is privileged, shares a host namespace, adds a capability or a device, mounts the Docker socket or a host path outside the checkout, or replaces a security profile" {
+    local cfg root
     cfg="$(all_services)"
-    echo "$cfg" | jq -e '[.services[] | ((.privileged // false) == false) and ((.pid // "") == "") and ((.ipc // "") == "") and ((.network_mode // "") == "") and ((.cap_add // []) | length == 0) and ((.devices // []) | length == 0) and ([.volumes[]? | select((.source // "") | test("docker\\.sock"))] | length == 0) and ([(.security_opt // [])[] | select(test("seccomp|apparmor"))] | length == 0)] | all' \
+    root="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
+    echo "$cfg" | jq -e --arg root "$root/" '[.services[] | ((.privileged // false) == false) and ((.pid // "") == "") and ((.ipc // "") == "") and ((.network_mode // "") == "") and ((.cap_add // []) | length == 0) and ((.devices // []) | length == 0) and ([.volumes[]? | select((.source // "") | test("docker\\.sock"))] | length == 0) and ([.volumes[]? | select(.type == "bind") | select(.source | startswith($root) | not)] | length == 0) and ([(.security_opt // [])[] | select(test("seccomp|apparmor"))] | length == 0)] | all' \
         || { echo "$cfg" | jq -c '.services | to_entries[] | {service: .key, privileged: .value.privileged, pid: .value.pid, ipc: .value.ipc, network_mode: .value.network_mode, cap_add: .value.cap_add, devices: .value.devices, security_opt: .value.security_opt, volumes: .value.volumes}' >&2; return 1; }
 }
 

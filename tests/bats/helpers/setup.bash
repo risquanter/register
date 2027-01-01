@@ -111,7 +111,9 @@ EOF
     WORKSPACE_KEY=$(echo "$BOOTSTRAP_RESPONSE" | jq -r '.workspaceKey')
     TREE_ID=$(echo "$BOOTSTRAP_RESPONSE" | jq -r '.tree.id')
 
-    if [[ -z "$WORKSPACE_KEY" || "$WORKSPACE_KEY" == "null" ]]; then
+    # The key is 22 characters of [A-Za-z0-9_-] (ADR-022). Any other value is
+    # refused here, because the suites expand it into sed programs and paths.
+    if [[ ! "$WORKSPACE_KEY" =~ ^[A-Za-z0-9_-]{22}$ ]]; then
         echo "Failed to create workspace: $BOOTSTRAP_RESPONSE" >&2
         return 1
     fi

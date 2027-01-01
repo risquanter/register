@@ -22,6 +22,8 @@ services:
     volumes:
       - irmin-data:/data
     read_only: true
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:
@@ -40,7 +42,7 @@ services:
     image: authzed/spicedb:v1.57.1@sha256:9ea6df2d3cca23ed63aa7205639cf6babaaf1dc9a264ffb1f50c6455658fd6ba
     # serve + memory datastore: full token enforcement (required for T-S6 invalid-token test).
     # --grpc-preshared-key matches SpiceDbCompose.TestToken; any request with a different
-    # bearer token gets HTTP 401 → AuthServiceUnavailable in the Scala adapter.
+    # bearer token gets HTTP 401, which the Scala adapter reports as an outage.
     # No TLS flags: SpiceDB serves plaintext gRPC/HTTP when no cert paths are given
     # (the old --grpc-no-tls flag was removed upstream; unknown flags crash the container).
     command: >
@@ -52,6 +54,11 @@ services:
       --skip-release-check
     ports:
       - "127.0.0.1::8080"    # loopback only, on a free host port Docker assigns per instance
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       # grpc_health_probe is bundled in the authzed/spicedb image on PATH (the image is
       # distroless: no shell, and the binary is not at /grpc_health_probe in current tags)

@@ -305,3 +305,20 @@ run_example_script() {
     via="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' -X DELETE "${FRONTEND_URL}/admin/workspaces/expired")"
     [[ "$via" != 000* && "$via" != 2* && "$via" != *application/json* ]] || { echo "the frontend answered: $via" >&2; return 1; }
 }
+
+# nginx resolves dot segments and percent-escapes before it picks a location,
+# and it passes a request on only under a prefix it proxies. Each path below
+# starts with such a prefix and names the admin route after it, escaped or as
+# dot segments. --path-as-is sends the path unresolved. No answer may be a
+# success, and curl's 000 for a failed connection fails the test too.
+@test "C29: no path under a proxied prefix reaches the admin route through the frontend" {
+    local path answer
+    for path in \
+        "/w/%252e%252e/admin/workspaces/expired" \
+        "/docs/../admin/workspaces/expired" \
+        "/health/%2e%2e/admin/workspaces/expired" \
+        "/workspaces/..%2fadmin/workspaces/expired"; do
+        answer="$(curl -s --path-as-is -o /dev/null -w '%{http_code}' -X DELETE -H 'Accept: application/json' "${FRONTEND_URL}${path}")"
+        [[ "$answer" != 000 && "$answer" != 2* ]] || { echo "${path} answered ${answer}" >&2; return 1; }
+    done
+}
