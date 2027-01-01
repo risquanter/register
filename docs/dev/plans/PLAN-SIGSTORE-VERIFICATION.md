@@ -97,6 +97,12 @@ images:
     identity: https://github.com/risquanter/register/.github/workflows/release-images.yml@refs/tags/*
   ghcr.io/risquanter/frontend: { ... }
   ghcr.io/risquanter/irmin-prod: { ... }
+  # The build-time images of §3.5. Nothing deploys them. A production
+  # Dockerfile's `FROM` line names the first two, and the BATS runner script
+  # runs the third.
+  ghcr.io/risquanter/irmin-builder: { ... }
+  ghcr.io/risquanter/graalvm-builder: { ... }
+  ghcr.io/risquanter/bats-runner: { ... }
 ```
 
 ### 3.2 The verify component
@@ -145,6 +151,77 @@ Admission-time image verification in k3d uses an off-the-shelf Sigstore
 admission controller — the policy expressed once in §3.1 is projected into
 the controller's CR format (generation script or committed manifests kept
 in sync at elevation). Open decision §5-1 picks the controller.
+
+### 3.5 Build-time images (ruled 2027-01-01)
+
+Three images are used to build or test and are never deployed:
+
+- `irmin-builder` holds the OCaml toolchain and Irmin compiled from source with
+  the project's patch. `containers/builders/Dockerfile.irmin-builder` builds it,
+  and `containers/prod/Dockerfile.irmin-prod` copies the Irmin binary out of it.
+- `graalvm-builder` holds GraalVM and the sbt launcher.
+  `containers/builders/Dockerfile.graalvm-builder` builds it, and
+  `containers/prod/Dockerfile.register-prod` compiles the server in it.
+- `bats-runner` holds BATS and the Docker CLI.
+  `containers/dev/Dockerfile.bats-runner` builds it, and
+  `tests/bats/run-suites.sh` runs every suite in it with the Docker socket
+  mounted.
+
+Each is named `local/<name>:<tag>` today and is built by hand on the machine
+that uses it. A name with no registry host is sent to Docker Hub when the
+machine does not hold the image. So the name does not say who may answer it.
+
+The release workflow builds, pushes by digest, signs and attests these three
+images as it does the deployables (§3.3 row 3, §7.1 stages 4 and 5). The CI
+build of `irmin-builder` compiles Irmin from source with the patch, so the
+supply-chain rule against a prebuilt Irmin distribution still holds.
+
+Each consumer then names its image by registry and digest:
+
+```dockerfile
+FROM ghcr.io/risquanter/irmin-builder:3.11-p2@sha256:<digest> AS builder
+```
+
+`Dockerfile.register-prod` names `ghcr.io/risquanter/graalvm-builder` the same
+way, and `tests/bats/run-suites.sh` names `ghcr.io/risquanter/bats-runner` the
+same way in its `docker run` line.
+
+Two controls then apply, at different moments:
+
+- **The digest, on every build.** Docker fetches by the digest and refuses
+  bytes that do not hash to it. An image pushed later under the same tag has
+  another digest and is not accepted.
+- **The signature, when a digest is edited.** `docker build` does not check a
+  cosign signature on a `FROM` line. The verify script of §3.2 runs on the new
+  `<ref@digest>` at the moment the pin is changed, as §3.3's first row does for
+  a Maven version. It confirms that the release workflow produced that digest.
+
+A change to a builder's Dockerfile is therefore two steps: publish the new
+image, then change the digest in its consumer.
+
+Two checks belong to elevation and have not been run:
+
+- what the licences of GraalVM Community and of the OCaml toolchain require of
+  someone who redistributes them inside a public image;
+- that a developer machine can pull the three images without a login, which
+  depends on open decision §7.6-6.
+
+**Until the release workflow exists**, `tests/bats/run-suites.sh` stops before
+any build or run when a hand-built `local/` image that a named suite needs is
+missing, and names the command that builds it. The images are the three above
+and `local/irmin-prod:3.11-p2`, which suite B runs as it stands. That closes the
+pull from Docker Hub for every build and run the script starts. A
+`docker compose build` run by hand on a machine without the builders is not
+covered until the digest-pinned names land.
+
+**Documents this makes stale at implementation.** Both are decision records, so
+each overwrite is presented for a ruling when this plan is elevated:
+
+- ADR-020 §1 says the two builder `FROM` lines "are not digest-pinned and cannot
+  be", because "there is no publisher digest to pin against". Publishing creates
+  that digest.
+- ADR-026 §4 says "Every builder base is a manual prerequisite. Docker cannot
+  pull a `local/` name". A published builder is pulled.
 
 ## 4. Library-side prerequisite
 
@@ -403,6 +480,11 @@ and per-push CI stages run unattended without it.
 5. **Pipeline trigger granularity**: which stages run per-push vs.
    per-release (serverIt needs the Irmin image in CI; BATS needs the full
    image set — both are cost/latency trade-offs). Shape at elevation.
+6. **Visibility of the build-time image packages** (§3.5): (A) public —
+   every build machine pulls with no credential, and anyone can pull the
+   toolchain images. (B) private — each build machine needs a `docker login`
+   to `ghcr.io`, which is one more credential to hold and rotate. The licence
+   check named in §3.5 bears on A. Decide at elevation.
 
 ## File inventory
 
