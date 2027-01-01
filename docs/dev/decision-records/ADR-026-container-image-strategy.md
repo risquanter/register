@@ -175,5 +175,5 @@ containers/builders/Dockerfile.graalvm-builder
 - [ADR-020: Supply Chain Security](ADR-020-supply-chain-security.md) — base image and package pinning
 - [ADR-027: Frontend nginx Serving](ADR-027-frontend-nginx-serving.md) — the frontend image's routing rules and stage layout
 - [ADR-012: Service Mesh Strategy](ADR-012.md) — Irmin behind mesh, no app-level retries
-- [IMAGE-BUILD-REFERENCE.md](../../user/IMAGE-BUILD-REFERENCE.md) — every build command and its rebuild triggers
-- [DOCKER-DEVELOPMENT.md](../../user/DOCKER-DEVELOPMENT.md) — compose use cases and dev workflow
+- [IMAGE-BUILD-REFERENCE.md](../../operate/IMAGE-BUILD-REFERENCE.md) — every build command and its rebuild triggers
+- [DOCKER-DEVELOPMENT.md](../DOCKER-DEVELOPMENT.md) — compose use cases and dev workflow

@@ -932,5 +932,5 @@ shape.
 - .env.irmin
 - docs/dev/decision-records/ADR-010.md
 - docs/dev/decision-records/ADR-035-error-leakage-prevention.md
-- docs/dev/plans/PLAN-ERROR-REFACTORING.md
+- docs/archive/plans/DONE-PLAN-ERROR-REFACTORING.md
 - docs/archive/plans/DONE-PLAN-RISKTRANSFORM.md

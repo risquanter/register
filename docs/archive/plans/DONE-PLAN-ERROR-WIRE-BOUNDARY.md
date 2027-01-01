@@ -8441,7 +8441,7 @@ is created by this section. Test files in
 `ScenarioMergeServiceItSpec.scala` is already listed.
 
 ```
-docs/dev/plans/PLAN-ERROR-WIRE-BOUNDARY.md
+docs/archive/plans/DONE-PLAN-ERROR-WIRE-BOUNDARY.md
 modules/server/src/main/scala/com/risquanter/register/infra/irmin/IrminClient.scala
 modules/server/src/main/scala/com/risquanter/register/infra/irmin/IrminQueries.scala
 modules/server/src/main/scala/com/risquanter/register/repositories/model/TreeMetadata.scala

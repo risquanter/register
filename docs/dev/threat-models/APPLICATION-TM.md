@@ -135,7 +135,7 @@ k3d elements from the register-infra repository.
 The `persistence` profile starts Irmin and PostgreSQL. register-server uses
 them only when its environment says so: `.env.irmin` sets
 `REGISTER_REPOSITORY_TYPE=irmin` and `REGISTER_WORKSPACE_STORE_BACKEND=postgres`.
-[DOCKER-DEVELOPMENT.md](../../user/DOCKER-DEVELOPMENT.md): "`--profile
+[DOCKER-DEVELOPMENT.md](../DOCKER-DEVELOPMENT.md): "`--profile
 persistence` alone leaves the server on its in-memory defaults". Without both,
 register-server keeps trees and workspaces in its own memory.
 
