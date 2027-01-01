@@ -273,6 +273,11 @@ they run once and the user runs them: for a set of review fixes, when all of the
 are implemented and the other tiers are green; for a plan, at the end of each phase.
 The work is not done until they have run green.
 
+
+BATS suite D reads the compose definition and the Dockerfiles and builds no
+image. It runs after each change to `docker-compose.yml` or to a Dockerfile, as
+`tests/bats/run-suites.sh D`.
+
 Whenever a BATS run is due, the report that says so carries the command verbatim,
 in a block ready to paste: `tests/bats/run-suites.sh` with the suites that are due,
 as in "BATS Smoke Tests" below. This binds in every plan, as the version bump
@@ -689,9 +694,8 @@ docker build -f containers/dev/Dockerfile.bats-runner \
 tests/bats/run-suites.sh C A
 ```
 
-`tests/bats/run-suites.sh` takes the suites to run, `A`, `B` and `C`, in the
-order given, and `all` runs every suite as `C B A`. It stops at the first failure, including a failed image build, so a
-suite never starts with an image missing. That matters because a missing image
+`tests/bats/run-suites.sh` takes the suites to run, `A`, `B`, `C` and `D`, in the
+order given, and `all` runs every suite as `D C B A`. Suite D alone builds no image. It stops at the first failure, including a failed image build, so a suite never starts with an image missing. That matters because a missing image
 makes the suite's own `docker compose up` build it while the stack starts.
 
 Suite C is the in-memory gate and runs after any code change. Suite A is the
