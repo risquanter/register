@@ -12,8 +12,10 @@ services:
       POSTGRES_DB: register
       POSTGRES_USER: register_app
       POSTGRES_PASSWORD: dev-only-password
+    # Published on the host's loopback address only: register-server is the
+    # one designed caller and reaches the service over the compose network.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       # From PostgreSQL 18 the image keeps its data under a version directory
       # inside /var/lib/postgresql, and declares its volume there.
@@ -54,8 +56,10 @@ services:
     pull_policy: build
     # No container_name: the integration tests start further instances of this
     # service beside the development one.
+    # Published on the host's loopback address only: register-server is the
+    # one designed caller and reaches the service over the compose network.
     ports:
-      - "9080:8080"
+      - "127.0.0.1:9080:8080"
     volumes:
       - irmin-data:/data
     read_only: true

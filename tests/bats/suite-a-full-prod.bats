@@ -242,10 +242,11 @@ run_staging_script() {
 }
 
 # ============================================================================
-# Secrets in logs — the workspace key never reaches the frontend's log
+# Secrets in logs — the workspace key never reaches the frontend's log or
+# register-server's
 # ============================================================================
 
-@test "A08: the frontend's logs hold no workspace key" {
+@test "A08: the frontend's and register-server's logs hold no workspace key" {
     create_workspace "${FRONTEND_URL}"
 
     # A proxied API request carrying the key in its path and in its Referer.
@@ -275,6 +276,49 @@ run_staging_script() {
     logs=$(docker compose --profile persistence --profile frontend logs frontend 2>&1)
     [[ "$logs" == *'/w/<key>/risk-trees'* ]]
     [[ "$logs" != *"${WORKSPACE_KEY}"* ]]
+    # register-server received the same requests. Its log holds lines and
+    # the key in none of them.
+    local server_logs
+    server_logs=$(docker compose --profile persistence --profile frontend logs register-server 2>&1)
+    [[ -n "$server_logs" ]]
+    [[ "$server_logs" != *"${WORKSPACE_KEY}"* ]]
+}
+
+# ============================================================================
+# The running containers — their users and their published ports
+# ============================================================================
+# These checks read the running containers from the Docker daemon, so they
+# show what was started and not only what the compose file asks for.
+
+# The user is the one the container is configured to start as: the USER line
+# of its image, or the `user:` of its compose service.
+@test "A12: no container of the stack starts as root" {
+    local id name user
+    for id in $(docker compose --profile persistence --profile frontend ps -q); do
+        name="$(docker inspect --format '{{.Name}}' "$id")"
+        user="$(docker inspect --format '{{.Config.User}}' "$id")"
+        [[ -n "$user" && "$user" != "0" && "$user" != "root" && "$user" != 0:* && "$user" != root:* ]] \
+            || { echo "${name} starts as user '${user}'" >&2; return 1; }
+    done
+}
+
+# register-server and the frontend are the entries a client is designed to
+# call. Irmin and PostgreSQL are published on the loopback address only. A
+# port published on every interface is listed once, for IPv4 and IPv6 alike.
+@test "A13: the running stack publishes exactly the expected host ports" {
+    local published expected
+    published="$(docker compose --profile persistence --profile frontend ps -q \
+        | xargs docker inspect --format '{{json .NetworkSettings.Ports}}' \
+        | jq -r 'to_entries[] | (.value // [])[] | "\(.HostIp | if . == "::" then "0.0.0.0" else . end):\(.HostPort)"' \
+        | LC_ALL=C sort -u)"
+    expected="$(printf '%s\n' \
+        "0.0.0.0:${FRONTEND_PORT}" \
+        "0.0.0.0:${REGISTER_PORT}" \
+        "0.0.0.0:${REGISTER_HEALTH_PORT}" \
+        "127.0.0.1:5432" \
+        "127.0.0.1:${IRMIN_DIRECT_PORT}" \
+        | LC_ALL=C sort -u)"
+    [ "$published" = "$expected" ] || { echo "published: ${published}" >&2; echo "expected: ${expected}" >&2; return 1; }
 }
 
 # ============================================================================

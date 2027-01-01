@@ -2,13 +2,15 @@
 # ============================================================================
 # Suite C — In-Memory Mode (No Irmin Dependency)
 # ============================================================================
-# Compose: register-server:prod (in-memory) + local/frontend:dev (nginx)
+# Compose: local/register-server:${APP_VERSION} (in-memory) +
+#          local/frontend:${APP_VERSION} (nginx)
 # Purpose: Primary ADR-INFRA-007 / ADR-027 validation suite.
 #          Tests the full nginx routing behaviour and register-server in-memory
 #          mode without Irmin complexity.
 #
-# Run:     bats tests/bats/suite-c-in-memory.bats
-# Prereq:  Images built: register-server:prod, local/frontend:dev
+# Run:     tests/bats/run-suites.sh C
+# Prereq:  Images built at the current APP_VERSION: local/register-server,
+#          local/frontend. run-suites.sh builds both before the suite.
 # ============================================================================
 
 setup_file() {
@@ -293,6 +295,34 @@ run_example_script() {
 }
 
 # ============================================================================
+# The admin route
+# ============================================================================
+# register-server's route DELETE /admin/workspaces/expired checks no
+# credential, so the frontend, which is the public entry, must not pass it
+# on. The first request shows that the route exists on register-server. The
+# second shows that nginx answers the same request itself.
+@test "C28: the frontend does not pass /admin on to register-server" {
+    local direct via
+    direct="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' -X DELETE "${REGISTER_URL}/admin/workspaces/expired")"
+    [[ "$direct" == "200 application/json"* ]] || { echo "register-server answered: $direct" >&2; return 1; }
+    via="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' -X DELETE "${FRONTEND_URL}/admin/workspaces/expired")"
+    [[ "$via" != 2* && "$via" != *application/json* ]] || { echo "the frontend answered: $via" >&2; return 1; }
+}
+
+# ============================================================================
+# Image bases
+# ============================================================================
+# The last FROM line of a Dockerfile names the base of the image that runs.
+# The check reads the files and builds nothing.
+@test "C29: the runtime stage of every production image starts from a base named with a digest" {
+    local file last
+    for file in "${BATS_TEST_DIRNAME}"/../../containers/prod/Dockerfile.*; do
+        last="$(grep -E '^FROM ' "$file" | tail -n 1)"
+        [[ "$last" =~ @sha256:[0-9a-f]{64} ]] || { echo "$file: $last" >&2; return 1; }
+    done
+}
+
+# ============================================================================
 # Compose port exposure
 # ============================================================================
 # The collector's OTLP receivers take no credential, so compose must not
@@ -303,6 +333,17 @@ run_example_script() {
     ports="$(docker compose --profile observability config --format json | jq -c '.services["otel-collector"].ports')"
     echo "$ports" | jq -e '(map(select(.target == 4317 or .target == 4318)) | length == 0) and all(.host_ip == "127.0.0.1")' \
         || { echo "collector ports: $ports" >&2; return 1; }
+}
+
+# register-server and the frontend are the entries a client is designed to
+# call, so they alone may be published on every host interface. Each other
+# service, including one added later, publishes on the loopback address only.
+@test "C27: only register-server and the frontend publish a port beyond 127.0.0.1" {
+    local ports
+    ports="$(docker compose --profile persistence --profile observability --profile frontend config --format json \
+        | jq -c '[.services | to_entries[] | select(.key != "register-server" and .key != "frontend") | {service: .key, port: .value.ports[]?} | {service, host_ip: .port.host_ip, published: .port.published}]')"
+    echo "$ports" | jq -e 'all(.host_ip == "127.0.0.1")' \
+        || { echo "published ports: $ports" >&2; return 1; }
 }
 
 # ============================================================================
